@@ -1,0 +1,97 @@
+name: Measure isolated validation cost
+on:
+  pull_request:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'han41858/money-flow' && github.head_ref == 'experiment/ai-validation-cost'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 418eae99136bc96629b617e342efd8363227f95c
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - name: Build a fresh validation image
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/image-timing.log"
+          import { prepareValidation } from './.github/scripts/ai-development/validation.mjs';
+          prepareValidation();
+          NODE
+          grep '^{"event":"validation_image_prepare"' "$RUNNER_TEMP/image-timing.log" |
+            while IFS= read -r line; do printf '::notice title=Fresh image::%s\n' "$line"; done
+      - name: Export and compress the image
+        shell: bash
+        run: |
+          started=$(date +%s%3N)
+          docker save money-flow-ai-validation | zstd -T2 -3 > "$RUNNER_TEMP/validation-image.tar.zst"
+          elapsed=$(( $(date +%s%3N) - started ))
+          bytes=$(wc -c < "$RUNNER_TEMP/validation-image.tar.zst")
+          printf '::notice title=Image export::durationMs=%s bytes=%s\n' "$elapsed" "$bytes"
+      - name: Upload the experimental image
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-image-${{ matrix.sample }}
+          path: ${{ runner.temp }}/validation-image.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - name: Validate the candidate using the fresh image
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/candidate-timing.log"
+          import { validateCandidate } from './.github/scripts/ai-development/validation.mjs';
+          validateCandidate('HEAD');
+          NODE
+          grep '^{"event":"validation_candidate_check"' "$RUNNER_TEMP/candidate-timing.log" |
+            while IFS= read -r line; do printf '::notice title=Fresh candidate::%s\n' "$line"; done
+
+  restore:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 418eae99136bc96629b617e342efd8363227f95c
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - name: Download the experimental image
+        uses: actions/download-artifact@v4
+        with:
+          name: validation-image-${{ matrix.sample }}
+          path: ${{ runner.temp }}
+      - name: Restore the compressed image
+        shell: bash
+        run: |
+          started=$(date +%s%3N)
+          zstd -dc "$RUNNER_TEMP/validation-image.tar.zst" | docker load
+          elapsed=$(( $(date +%s%3N) - started ))
+          printf '::notice title=Image restore::durationMs=%s\n' "$elapsed"
+      - name: Validate the candidate using the restored image
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE' | tee "$RUNNER_TEMP/candidate-timing.log"
+          import { validateCandidate } from './.github/scripts/ai-development/validation.mjs';
+          validateCandidate('HEAD');
+          NODE
+          grep '^{"event":"validation_candidate_check"' "$RUNNER_TEMP/candidate-timing.log" |
+            while IFS= read -r line; do printf '::notice title=Restored candidate::%s\n' "$line"; done

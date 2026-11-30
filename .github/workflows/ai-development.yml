@@ -181,3 +181,59 @@ jobs:
       - run: node .github/scripts/ai-development/run.mjs sync
         env:
           GH_TOKEN: ${{ github.token }}
+
+  find_tracking_parent:
+    needs: complete
+    if: >-
+      always() && !cancelled() &&
+      github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' &&
+      (needs.complete.outputs.completed_issue != '' ||
+       (github.event_name == 'issues' && github.event.action == 'closed' &&
+        github.event.issue.state_reason == 'completed'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      parent: ${{ steps.find.outputs.parent }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - id: find
+        run: node .github/scripts/ai-development/run.mjs find-tracking-parent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPLETED_DEPENDENCY: ${{ needs.complete.outputs.completed_issue }}
+
+  close_tracking_issue:
+    needs: [complete, find_tracking_parent]
+    if: >-
+      always() && !cancelled() && needs.find_tracking_parent.result == 'success' &&
+      needs.find_tracking_parent.outputs.parent != ''
+    concurrency:
+      group: ai-close-tracking-issue-${{ needs.find_tracking_parent.outputs.parent }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - run: node .github/scripts/ai-development/run.mjs close-tracking-issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPLETED_DEPENDENCY: ${{ needs.complete.outputs.completed_issue }}
+          TRACKING_PARENT: ${{ needs.find_tracking_parent.outputs.parent }}

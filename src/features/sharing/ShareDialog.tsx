@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
-import { X, Share2 } from 'lucide-react';
+import { Check, Copy, Share2, X } from 'lucide-react';
 import { snapshot, exportFile } from '../diagrams/library';
 import { measuredSizes } from '../groups/geometry';
 import { exportImage } from '../export/image';
@@ -12,7 +12,7 @@ export function ShareDialog({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [diagram] = useState(snapshot);
   const [link, setLink] = useState('');
-  const [message, setMessage] = useState('');
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { getInternalNode } = useReactFlow();
@@ -21,7 +21,7 @@ export function ShareDialog({ close }: { close: () => void }) {
 
   async function run(action: () => Promise<void>) {
     setError('');
-    setMessage('');
+    setCopied(false);
     setBusy(true);
     try {
       await action();
@@ -42,7 +42,7 @@ export function ShareDialog({ close }: { close: () => void }) {
       <div className="library-top">
         <h2 id="share-title">
           <Share2 size={20} />
-          공유 및 내보내기
+          공유
         </h2>
         <button onClick={close} aria-label="공유 창 닫기">
           <X size={18} />
@@ -82,10 +82,15 @@ export function ShareDialog({ close }: { close: () => void }) {
               onClick={() =>
                 void run(async () => {
                   await navigator.clipboard.writeText(link);
-                  setMessage('링크를 복사했습니다.');
+                  setCopied(true);
                 })
               }
             >
+              {copied ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Copy aria-hidden="true" />
+              )}
               링크 복사
             </button>
           ) : (
@@ -103,7 +108,7 @@ export function ShareDialog({ close }: { close: () => void }) {
         </div>
       </section>
       <section>
-        <h3>파일 내보내기</h3>
+        <h3>파일 다운로드</h3>
         <p>이미지는 화면 밖의 영역을 포함한 전체 흐름을 담습니다.</p>
         <div className="library-actions">
           {(['svg', 'png'] as const).map((format) => (
@@ -123,11 +128,13 @@ export function ShareDialog({ close }: { close: () => void }) {
               {format.toUpperCase()} 저장
             </button>
           ))}
-          <button onClick={exportFile}>JSON 내보내기</button>
+          <button onClick={exportFile}>JSON 파일 다운로드</button>
         </div>
       </section>
       {error && <p role="alert">{error}</p>}
-      <p role="status">{message}</p>
+      <div className="share-copy-status" role="status">
+        {copied ? '링크를 복사했습니다.' : ''}
+      </div>
     </dialog>
   );
 }

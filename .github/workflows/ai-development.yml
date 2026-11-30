@@ -1,20 +1,50 @@
 name: AI development
-run-name: 'AI development for Issue #${{ github.event.issue.number || inputs.issue }}'
+run-name: >-
+  AI development ·
+  ${{ github.event_name == 'schedule' && 'Check dependencies' ||
+      github.event_name == 'workflow_run' && format('Finish after CI · {0}', github.event.workflow_run.head_branch) ||
+      github.event_name == 'pull_request_target' && format('Sync merge · PR #{0}', github.event.pull_request.number) ||
+      format('{0} · Issue #{1}', inputs.phase || 'Develop and review', github.event.issue.number || inputs.issue) }}
 
 on:
   issues:
     types: [labeled]
+  pull_request_target:
+    types: [closed]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: ['ai/issue-*']
+  schedule:
+    - cron: '17,47 * * * *'
   workflow_dispatch:
     inputs:
       issue:
-        description: 'Issue number to resume at CI or closure'
+        description: 'Issue number to resume'
         required: true
         type: number
+      phase:
+        description: 'Resume CI/closure or retry an interrupted Claude review'
+        type: choice
+        default: complete
+        options: [complete, review, dependency, sync]
+      expected_head:
+        description: 'Exact PR HEAD SHA after manually resolving a conflict (review only)'
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: ai-development-${{ github.event.issue.number || inputs.issue }}
+  group: >-
+    ai-development-${{ github.event_name == 'schedule' && 'dependencies' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch) ||
+      (github.event.pull_request.merged && github.event.pull_request.base.ref == 'dev' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.head.ref) ||
+      ((github.event.label.name == 'ai:develop' || inputs.issue) &&
+       format('ai/issue-{0}', github.event.issue.number || inputs.issue)) ||
+      github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -22,8 +52,8 @@ jobs:
     if: >-
       github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/dev' &&
-      github.event_name == 'issues' &&
-      github.event.label.name == 'ai:develop'
+      ((github.event_name == 'issues' && github.event.label.name == 'ai:develop') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.phase == 'review' || inputs.phase == 'dependency')))
     runs-on: ubuntu-24.04
     environment: ai-development
     timeout-minutes: 65
@@ -43,10 +73,12 @@ jobs:
         with:
           node-version: 24
       - name: Install trusted formatting tools
-        run: npx --yes pnpm@11.25.0 install --frozen-lockfile --ignore-scripts
+        run: |
+          manager=$(node -p 'require("./package.json").packageManager')
+          npx --yes "$manager" install --frozen-lockfile --ignore-scripts
       - name: Develop and review
         id: develop
-        run: node .github/scripts/ai-development/run.mjs develop
+        run: node .github/scripts/ai-development/run.mjs ${{ inputs.phase == 'review' && 'resume-review' || 'develop' }}
         env:
           GH_TOKEN: ${{ github.token }}
           AI_AUTOMATION_TOKEN: ${{ secrets.AI_AUTOMATION_TOKEN }}
@@ -61,9 +93,12 @@ jobs:
       always() && !cancelled() &&
       github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/dev' &&
-      (github.event_name == 'workflow_dispatch' || needs.develop.outputs.ready == 'true')
+      ((github.event_name == 'workflow_dispatch' && inputs.phase == 'complete') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository) ||
+       needs.develop.outputs.ready == 'true')
     runs-on: ubuntu-24.04
-    timeout-minutes: 23
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: write
@@ -78,5 +113,51 @@ jobs:
           node-version: 24
       - name: Verify CI, merge, and confirm issue closure
         run: node .github/scripts/ai-development/run.mjs complete
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  dependencies:
+    if: github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - run: node .github/scripts/ai-development/run.mjs schedule-dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  sync:
+    if: >-
+      github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.phase == 'sync') ||
+       (github.event_name == 'pull_request_target' && github.event.pull_request.merged &&
+        github.event.pull_request.base.ref == 'dev' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.event.pull_request.head.ref, 'ai/issue-')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - run: node .github/scripts/ai-development/run.mjs sync
         env:
           GH_TOKEN: ${{ github.token }}

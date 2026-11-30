@@ -287,6 +287,9 @@ export function App() {
           </span>
           Money Flow
         </h1>
+        <a className="cloud-link" href="#cloud">
+          개인 클라우드
+        </a>
         {error && <p role="alert">{error}</p>}
         {entries.length ? (
           <>

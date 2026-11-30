@@ -28,7 +28,40 @@ export function watchCloudAccess(
   return () => document.removeEventListener('test-cloud-access', update);
 }
 
-export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
+export function cloudStorage(app: FirebaseApp, uid: string): CloudStorage {
+  const store = fixtureStorage(app, uid);
+  return {
+    ...store,
+    watch(next, error, connection) {
+      let active = true;
+      const stop = store.watch(next, error, connection);
+      function onStorage(event: StorageEvent) {
+        if (event.key !== `test-cloud-documents:${uid}`) return;
+        void store
+          .list()
+          .then(async (entries) => {
+            const revisions = new Map<string, number>();
+            for (const { id } of entries) {
+              const revision = await store.revisionOf(id);
+              if (revision !== null) revisions.set(id, revision);
+            }
+            if (active) next({ entries, revisions });
+          })
+          .catch((failure: Error) => {
+            if (active) error(failure);
+          });
+      }
+      window.addEventListener('storage', onStorage);
+      return () => {
+        active = false;
+        window.removeEventListener('storage', onStorage);
+        stop();
+      };
+    },
+  };
+}
+
+function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
   const key = `test-cloud-documents:${uid}`;
   const watchers = new Set<(snapshot: CloudSnapshot) => void>();
   const read = (): TestRow[] => JSON.parse(localStorage.getItem(key) ?? '[]');

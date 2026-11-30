@@ -267,18 +267,32 @@ test(
       3,
     );
     await assert.rejects(deleteDoc(viewerRef), denied);
+    const revokedClient = device('fresh-revoked-client', 'bob');
+    let notifyRevoked;
+    const revocationWasSeen = new Promise((resolve) => {
+      notifyRevoked = resolve;
+    });
     const editorSeen = new Promise((resolve, reject) => {
+      let editorVisible = false;
       const stop = other.store.watch(({ entries }) => {
         if (
           entries.some(({ id, role }) => id === sharedKey && role === 'editor')
-        )
+        ) {
+          editorVisible = true;
           resolve();
+        } else if (editorVisible) notifyRevoked();
       }, reject);
       t.after(stop);
     });
     await editorSeen;
     await first.store.changeMember(shared.id, 'bob', null);
-    await assert.rejects(getDocFromServer(viewerRef), denied);
+    // A fresh SDK instance proves server authorization without reusing the live
+    // document listener's last server snapshot while the revocation propagates.
+    await assert.rejects(
+      getDocFromServer(doc(revokedClient.db, sharedPath)),
+      denied,
+    );
+    await revocationWasSeen;
     assert.deepEqual(await other.store.list(), []);
 
     await setDoc(memberRef, membership);
@@ -287,7 +301,10 @@ test(
       ...encodeCloudDocument(shared, 1),
       sharingKey: randomUUID(),
     });
-    await assert.rejects(getDocFromServer(viewerRef), denied);
+    await assert.rejects(
+      getDocFromServer(doc(revokedClient.db, sharedPath)),
+      denied,
+    );
     await deleteDoc(memberRef);
     await deleteDoc(sharedRef);
   },

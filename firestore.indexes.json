@@ -1,0 +1,6 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "diagrams", "fieldPath": "payload", "indexes": [] }
+  ]
+}

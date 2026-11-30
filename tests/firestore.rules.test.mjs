@@ -1,0 +1,120 @@
+import { randomUUID } from 'node:crypto';
+import { env } from 'node:process';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { initializeApp, deleteApp } from 'firebase/app';
+import {
+  Bytes,
+  connectFirestoreEmulator,
+  deleteDoc,
+  disableNetwork,
+  doc,
+  enableNetwork,
+  getDocFromServer,
+  getFirestore,
+  setDoc,
+  terminate,
+} from 'firebase/firestore';
+import { createServer } from 'vite';
+
+const projectId = 'demo-money-flow';
+const emulator = env.FIRESTORE_EMULATOR_HOST;
+if (!emulator || !/^127\.0\.0\.1:\d+$/.test(emulator))
+  throw new Error('Run this test with the local demo Firestore emulator.');
+
+test('개인 흐름 규칙과 두 기기의 버전 충돌을 검증한다', async (t) => {
+  const vite = await createServer({
+    configFile: false,
+    appType: 'custom',
+    server: { middlewareMode: true, watch: null, hmr: false },
+  });
+  t.after(() => vite.close());
+  const { cloudStorage, cloudPayloadLimit, encodeCloudDocument } =
+    await vite.ssrLoadModule('/src/lib/storage/cloud.ts');
+  const { example } = await vite.ssrLoadModule('/src/app/example.ts');
+  const [, port] = emulator.split(':');
+  function device(name, uid) {
+    const app = initializeApp({ projectId }, name);
+    const db = getFirestore(app);
+    connectFirestoreEmulator(
+      db,
+      '127.0.0.1',
+      Number(port),
+      uid ? { mockUserToken: { sub: uid } } : undefined,
+    );
+    t.after(async () => {
+      await terminate(db);
+      await deleteApp(app);
+    });
+    return { db, store: cloudStorage(app, uid ?? 'alice') };
+  }
+  const first = device('desktop', 'alice');
+  const second = device('mobile', 'alice');
+  const other = device('other', 'bob');
+  const guest = device('guest');
+  const diagram = JSON.parse(JSON.stringify(example));
+  diagram.id = randomUUID();
+  diagram.viewport = { x: 23, y: -11, zoom: 0.75 };
+  diagram.groups.push({
+    ...diagram.groups[0],
+    id: 'nested',
+    parentId: diagram.groups[0].id,
+  });
+  diagram.nodes[0].groupId = 'nested';
+  const path = `users/alice/diagrams/${diagram.id}`;
+  const denied = { code: 'permission-denied' };
+  await first.store.insert(diagram);
+  assert.deepEqual(
+    (await second.store.openDiagram(diagram.id)).diagram,
+    diagram,
+  );
+  assert.deepEqual(
+    (await second.store.list()).map(({ id }) => id),
+    [diagram.id],
+  );
+
+  const updateSeen = new Promise((resolve, reject) => {
+    const unsubscribe = second.store.watch(({ revisions }) => {
+      if (revisions.get(diagram.id) === 2) resolve();
+    }, reject);
+    t.after(unsubscribe);
+  });
+  await disableNetwork(first.db);
+  const stale = { ...diagram, name: '오프라인 수정' };
+  await assert.rejects(first.store.save(stale, 1));
+  const newer = { ...diagram, name: '모바일 수정' };
+  assert.equal(await second.store.save(newer, 1), 2);
+  await updateSeen;
+  await enableNetwork(first.db);
+  await assert.rejects(first.store.save(stale, 1), { revision: 2 });
+  await assert.rejects(first.store.removeDiagram(diagram.id, 1), {
+    revision: 2,
+  });
+  assert.equal(
+    (await first.store.openDiagram(diagram.id)).diagram.name,
+    newer.name,
+  );
+
+  for (const client of [other, guest]) {
+    const ref = doc(client.db, path);
+    await assert.rejects(getDocFromServer(ref), denied);
+    await assert.rejects(setDoc(ref, encodeCloudDocument(diagram, 3)), denied);
+    await assert.rejects(deleteDoc(ref), denied);
+  }
+  assert.deepEqual(await other.store.list(), []);
+  await assert.rejects(guest.store.list(), denied);
+  const ownerRef = doc(first.db, path);
+  await assert.rejects(
+    setDoc(ownerRef, encodeCloudDocument(diagram, 2)),
+    denied,
+  );
+  await assert.rejects(
+    setDoc(ownerRef, {
+      ...encodeCloudDocument(diagram, 3),
+      payload: Bytes.fromUint8Array(new Uint8Array(cloudPayloadLimit + 1)),
+    }),
+    denied,
+  );
+  await second.store.removeDiagram(diagram.id, 2);
+  assert.deepEqual(await first.store.list(), []);
+});

@@ -1,0 +1,70 @@
+import type { FirebaseApp } from 'firebase/app';
+import type { Diagram } from '../src/types/diagram';
+import type { CloudSnapshot, CloudStorage } from '../src/lib/storage/cloud';
+import { Conflict } from '../src/lib/storage/database';
+
+type TestRow = { diagram: Diagram; revision: number; fit: false };
+
+export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
+  const key = `test-cloud-documents:${uid}`;
+  const watchers = new Set<(snapshot: CloudSnapshot) => void>();
+  const read = (): TestRow[] => JSON.parse(localStorage.getItem(key) ?? '[]');
+  function snapshot(rows = read()) {
+    return {
+      entries: rows.map(({ diagram: { id, name, updatedAt } }) => ({
+        id,
+        name,
+        updatedAt,
+      })),
+      revisions: new Map(
+        rows.map(({ diagram, revision }) => [diagram.id, revision]),
+      ),
+    };
+  }
+  function write(rows: TestRow[]) {
+    localStorage.setItem(key, JSON.stringify(rows));
+    for (const notify of watchers) notify(snapshot(rows));
+  }
+  async function revisionOf(id: string) {
+    return read().find(({ diagram }) => diagram.id === id)?.revision ?? null;
+  }
+  return {
+    uid,
+    revisionOf,
+    async list() {
+      return snapshot().entries;
+    },
+    async openDiagram(id) {
+      const row = read().find(({ diagram }) => diagram.id === id);
+      if (!row) throw new Error('No such test document.');
+      return row;
+    },
+    async insert(diagram) {
+      const row = { diagram, revision: 1, fit: false } as const;
+      write([...read(), row]);
+      return row;
+    },
+    async save(diagram, expected) {
+      const actual = await revisionOf(diagram.id);
+      if (actual !== expected) throw new Conflict(actual);
+      const revision = expected + 1;
+      write(
+        read().map((row) =>
+          row.diagram.id === diagram.id ? { ...row, diagram, revision } : row,
+        ),
+      );
+      return revision;
+    },
+    async removeDiagram(id, expected) {
+      const actual = await revisionOf(id);
+      if (actual !== expected) throw new Conflict(actual);
+      write(read().filter(({ diagram }) => diagram.id !== id));
+      return null;
+    },
+    watch(next) {
+      watchers.add(next);
+      next(snapshot());
+      return () => watchers.delete(next);
+    },
+  };
+}

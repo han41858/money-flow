@@ -8,7 +8,13 @@ import { copyShared, useLibrary } from '../diagrams/library';
 import { describe } from '../nodes/presentation';
 import { exactAmount } from '../edges/money';
 
-function Viewer({ diagram }: { diagram: Diagram }) {
+function Viewer({
+  diagram,
+  copyEnabled,
+}: {
+  diagram: Diagram;
+  copyEnabled: boolean;
+}) {
   const [selected, setSelected] = useState<Selection>(emptySelection);
   const { busy, error, conflict } = useLibrary();
   const node = diagram.nodes.find((n) => selected.nodes.includes(n.id));
@@ -44,18 +50,24 @@ function Viewer({ diagram }: { diagram: Diagram }) {
           <p>Money Flow · 읽기 전용</p>
           <h1>{diagram.name}</h1>
         </div>
-        <button
-          className="fresh"
-          disabled={busy}
-          onClick={async () => {
-            if (await copyShared(diagram)) window.location.hash = '';
-          }}
-        >
-          내 다이어그램으로 복사
-        </button>
+        {copyEnabled ? (
+          <button
+            className="fresh"
+            disabled={busy}
+            onClick={async () => {
+              if (await copyShared(diagram)) window.location.hash = '';
+            }}
+          >
+            내 다이어그램으로 복사
+          </button>
+        ) : (
+          <a className="cloud-link" href="#cloud">
+            로그인
+          </a>
+        )}
       </header>
-      {error && <p role="alert">{error}</p>}
-      {conflict && (
+      {copyEnabled && error && <p role="alert">{error}</p>}
+      {copyEnabled && conflict && (
         <p role="alert">
           열려 있는 내 흐름의 저장 충돌을 먼저 해결하세요.{' '}
           <a href="#">내 흐름 열기</a>
@@ -142,7 +154,13 @@ function Viewer({ diagram }: { diagram: Diagram }) {
   );
 }
 
-export function SharedPage({ url }: { url: string }) {
+export function SharedPage({
+  url,
+  copyEnabled = true,
+}: {
+  url: string;
+  copyEnabled?: boolean;
+}) {
   const [result, setResult] = useState<Diagram | string | null>(null);
   useEffect(() => {
     let active = true;
@@ -174,7 +192,7 @@ export function SharedPage({ url }: { url: string }) {
     );
   return (
     <ReactFlowProvider>
-      <Viewer diagram={result} />
+      <Viewer diagram={result} copyEnabled={copyEnabled} />
     </ReactFlowProvider>
   );
 }

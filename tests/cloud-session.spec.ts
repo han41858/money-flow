@@ -1,6 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
+import { openExample } from './exampleFixture';
+import { example } from '../src/app/example';
 
 let script: string;
 
@@ -11,7 +13,12 @@ test.beforeAll(async () => {
     envFile: false,
     logLevel: 'error',
     esbuild: { jsx: 'automatic' },
-    resolve: { alias: { 'firebase/auth': file('./cloudAuthFixture.ts') } },
+    resolve: {
+      alias: {
+        'firebase/auth': file('./cloudAuthFixture.ts'),
+        '../../lib/storage/cloud': file('./cloudStorageFixture.ts'),
+      },
+    },
     define: {
       'process.env.NODE_ENV': JSON.stringify('production'),
       'import.meta.env.VITE_FIREBASE_API_KEY': JSON.stringify('test-key'),
@@ -66,7 +73,7 @@ async function openCloud(page: Page) {
       body: '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/cloud-session-test.js"></script>',
     }),
   );
-  await page.goto('/cloud-session-test#cloud');
+  await page.goto('/cloud-session-test');
   await expect(page.getByRole('status')).toHaveText('로그인 상태 확인 중…');
 }
 
@@ -98,7 +105,9 @@ test('설정된 클라우드는 로그인과 로그아웃을 처리하고 새로
   await expect(account).toBeVisible();
   await logout.click();
   await expect(logout).toBeDisabled();
-  await expect(page.getByRole('status')).toHaveText('로그아웃 중…');
+  await expect(
+    page.getByRole('status').filter({ hasText: '로그아웃 중…' }),
+  ).toBeVisible();
   await authEvent(page, 'test-auth-success');
   await expect(login).toBeEnabled();
 
@@ -137,4 +146,122 @@ test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시
     '로그아웃에 실패했습니다',
   );
   await expect(logout).toBeEnabled();
+});
+
+test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클라우드 사본을 다시 연다', async ({
+  page,
+}) => {
+  await openExample(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCloud(page);
+  await restoreSession(page);
+  await expect(
+    page.getByRole('link', { name: '로컬 편집으로 돌아가기' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '새 흐름 시작' })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await expect(page.getByRole('heading', { name: '내 흐름' })).toBeVisible();
+  await page.getByRole('button', { name: '이 브라우저에서 가져오기' }).click();
+  await page.getByRole('button', { name: example.name + ' 가져오기' }).click();
+  await expect(page.getByRole('main', { name: example.name })).toBeVisible();
+  const copiedId = await page.evaluate(async (localId) => {
+    const rows = JSON.parse(
+      localStorage.getItem('test-cloud-documents:test-user') ?? '[]',
+    );
+    const result = await new Promise<string>((resolve, reject) => {
+      const request = indexedDB.open('money-flow', 2);
+      request.onerror = reject;
+      request.onsuccess = () => {
+        const db = request.result;
+        const read = db
+          .transaction('diagrams')
+          .objectStore('diagrams')
+          .get(localId);
+        read.onerror = reject;
+        read.onsuccess = () => {
+          db.close();
+          resolve(read.result?.diagram.id);
+        };
+      };
+    });
+    return { local: result, cloud: rows[0]?.diagram.id };
+  }, example.id);
+  expect(copiedId.local).toBe(example.id);
+  expect(copiedId.cloud).toBeTruthy();
+  expect(copiedId.cloud).not.toBe(example.id);
+  await page.reload();
+  await restoreSession(page);
+  await page
+    .locator('.startup-flow-list')
+    .getByRole('button', { name: example.name })
+    .click();
+  await expect(page.locator('.react-flow__node-money')).toHaveCount(
+    example.nodes.length,
+  );
+});
+
+test('오프라인 편집은 임시 저장되고 연결이 돌아오면 클라우드에 저장된다', async ({
+  page,
+}) => {
+  await openCloud(page);
+  await restoreSession(page);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
+  async function connection(online: boolean) {
+    await page.evaluate((online) => {
+      Object.defineProperty(navigator, 'onLine', {
+        value: online,
+        configurable: true,
+      });
+      window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+    }, online);
+  }
+  await connection(false);
+  await expect(
+    page
+      .getByText('오프라인 · 변경사항은 연결 후 동기화됩니다.', { exact: true })
+      .first(),
+  ).toBeVisible();
+  const title = page.locator('.workspace-title');
+  for (const name of ['임시 이름', '오프라인에서 수정']) {
+    await title.getByRole('button').click();
+    await title.getByRole('textbox').fill(name);
+    await title.getByRole('textbox').press('Enter');
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        sessionStorage.getItem('money-flow:cloud-draft:test-user'),
+      ),
+    )
+    .toContain('오프라인에서 수정');
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem('test-cloud-documents:test-user'),
+    ),
+  ).not.toContain('오프라인에서 수정');
+  await connection(true);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        localStorage.getItem('test-cloud-documents:test-user'),
+      ),
+    )
+    .toContain('오프라인에서 수정');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        sessionStorage.getItem('money-flow:cloud-draft:test-user'),
+      ),
+    )
+    .toBeNull();
+  const rows = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('test-cloud-documents:test-user') ?? '[]'),
+  );
+  expect(rows[0].revision).toBe(2);
 });

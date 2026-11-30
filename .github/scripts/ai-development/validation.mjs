@@ -193,6 +193,7 @@ export function validateCandidate(
   const path = mkdtempSync(join(tmpdir(), 'money-flow-ai-candidate-'));
   const archive = join(path, 'candidate.tar');
   let outcome = 'failure';
+  let failureDetails;
   try {
     run('git', ['archive', '--output', archive, head]);
     chmodSync(archive, 0o644);
@@ -250,12 +251,23 @@ export function validateCandidate(
       const { log, browser } = parseBrowserOutput(error.stdout ?? '');
       if (log) process.stdout.write(log);
       if (error.stderr) process.stderr.write(error.stderr);
-      throw new ValidationFailure(
+      const failure = new ValidationFailure(
         error.status,
         log + (error.stderr ?? ''),
         error.code,
         browser,
       );
+      failureDetails = {
+        failedStage: failure.stage,
+        exitCode: error.status ?? undefined,
+        failureKind:
+          error.code === 'ETIMEDOUT'
+            ? 'timeout'
+            : error.code === 'ENOBUFS'
+              ? 'output_limit'
+              : 'execution',
+      };
+      throw failure;
     } finally {
       console.log(`::${marker}::`);
     }
@@ -264,7 +276,9 @@ export function validateCandidate(
     logValidationTiming('validation_candidate_check', started, {
       head,
       stages: selected,
+      targetCount: targets.length,
       outcome,
+      ...failureDetails,
     });
   }
 }

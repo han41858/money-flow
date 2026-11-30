@@ -14,6 +14,28 @@ import * as library from './library';
 import { LocalImport } from './LocalImport';
 import { useModalDialog } from '../../lib/editing';
 
+export function CloudEntry() {
+  const busy = library.useLibrary((s) => s.busy);
+  const local = new URLSearchParams(location.search).get('mode') === 'local';
+  return (
+    <a
+      className="cloud-link"
+      href={local ? '?#cloud' : '#cloud'}
+      aria-disabled={busy}
+      onClick={async (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        const destination = event.currentTarget.href;
+        if (!busy && (await library.saveBeforeLeaving()))
+          location.assign(destination);
+      }}
+    >
+      개인 클라우드
+    </a>
+  );
+}
+
 export function StorageNotice({ showStatus = true }: { showStatus?: boolean }) {
   const state = library.useLibrary();
   const { error, conflict, busy, dirty, offline, cloudUid } = state;
@@ -99,13 +121,13 @@ export function LibraryDialog({
           {accountAction}
         </>
       ) : (
-        <p className="backup-note">
-          데이터는 이 브라우저에만 저장됩니다. JSON 파일을 다운로드해 백업할 수
-          있습니다.{' '}
-          <a className="cloud-link" href="#cloud">
-            개인 클라우드
-          </a>
-        </p>
+        <>
+          <p className="backup-note">
+            데이터는 이 브라우저에만 저장됩니다. JSON 파일을 다운로드해 백업할
+            수 있습니다.
+          </p>
+          <CloudEntry />
+        </>
       )}
       <StorageNotice />
       <div className="library-list" aria-label="저장된 흐름">

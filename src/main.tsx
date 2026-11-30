@@ -18,14 +18,15 @@ function subscribe(listener: () => void) {
 
 function Root() {
   const url = useSyncExternalStore(subscribe, () => location.href);
-  const { hash } = new URL(url);
+  const { hash, searchParams } = new URL(url);
+  const local = searchParams.get('mode') === 'local';
   return (
     <Suspense fallback={<main role="status">화면을 여는 중…</main>}>
-      {cloudSyncEnabled ? (
+      {cloudSyncEnabled && !local ? (
         <CloudPage sharedUrl={hash.startsWith('#share') ? url : undefined} />
       ) : hash.startsWith('#share') ? (
         <SharedPage key={url} url={url} />
-      ) : hash === '#cloud' ? (
+      ) : hash === '#cloud' && !local ? (
         <CloudPage />
       ) : (
         <App />

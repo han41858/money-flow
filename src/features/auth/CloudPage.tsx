@@ -10,7 +10,7 @@ import {
 import { cloudAuth, loginIssue } from './firebase';
 import { cloudSyncEnabled, firebaseConfigured } from './firebaseConfig';
 import {
-  saveBeforeSignOut,
+  saveBeforeLeaving,
   selectCloud,
   useLibrary,
 } from '../diagrams/library';
@@ -22,6 +22,7 @@ const App = lazy(() =>
 const SharedPage = lazy(() =>
   import('../sharing/SharedPage').then((m) => ({ default: m.SharedPage })),
 );
+const localEditorHref = '?mode=local';
 
 function GoogleGlyph() {
   return (
@@ -130,7 +131,7 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
     setPending(user ? 'logout' : 'login');
     try {
       if (user) {
-        if (await saveBeforeSignOut()) await signOut(auth);
+        if (await saveBeforeLeaving()) await signOut(auth);
       } else await signInWithPopup(auth, new GoogleAuthProvider());
     } catch (error) {
       setIssue(
@@ -151,7 +152,12 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
     !failed && access === 'approved' && Boolean(user && user.uid === cloudUid);
   if (sharedUrl)
     return (
-      <SharedPage key={sharedUrl} url={sharedUrl} copyEnabled={connected} />
+      <SharedPage
+        key={sharedUrl}
+        url={sharedUrl}
+        copyEnabled={connected}
+        localCopyHref={localEditorHref + new URL(sharedUrl).hash}
+      />
     );
 
   const feedback = (
@@ -179,6 +185,15 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
                 onClick={() => void changeSession(session)}
               >
                 로그아웃
+              </button>
+              <button
+                disabled={busy || pending !== null}
+                onClick={async () => {
+                  if (await saveBeforeLeaving())
+                    location.assign(localEditorHref);
+                }}
+              >
+                이 브라우저에서 편집
               </button>
               {feedback}
             </div>
@@ -242,7 +257,11 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
           {feedback}
         </>
       )}
-      {!cloudSyncEnabled && (
+      {cloudSyncEnabled ? (
+        <a className="local-edit-link" href={localEditorHref}>
+          이 브라우저에서 편집
+        </a>
+      ) : (
         <a className="cloud-link" href="#">
           로컬 편집으로 돌아가기
         </a>

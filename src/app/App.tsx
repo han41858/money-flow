@@ -24,6 +24,7 @@ import { insertionPoint } from '../features/editor/placement';
 import { newNodeName } from '../features/nodes/presentation';
 
 import {
+  CloudEntry,
   LibraryDialog,
   StorageNotice,
 } from '../features/diagrams/LibraryDialog';
@@ -303,9 +304,7 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
           </>
         ) : (
           <>
-            <a className="cloud-link" href="#cloud">
-              개인 클라우드
-            </a>
+            <CloudEntry />
             {error && <p role="alert">{error}</p>}
           </>
         )}

@@ -206,6 +206,17 @@
   background: #f4f7fd;
 }
 
+.local-edit-link {
+  padding: 8px 12px;
+  border: 1px solid #c7cbd2;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.local-edit-link:hover {
+  background: #f4f7fd;
+}
+
 .cloud-account-actions,
 .local-import {
   margin-block: 12px;

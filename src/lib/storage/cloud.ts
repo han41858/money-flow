@@ -2,6 +2,7 @@ import type { FirebaseApp } from 'firebase/app';
 import {
   Bytes,
   collection,
+  deleteDoc,
   doc,
   getDocFromServer,
   getDocsFromServer,
@@ -162,10 +163,13 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
       requireConnection();
       const [own, grants] = await Promise.all([
         getDocsFromServer(flows),
-        getDocsFromServer(memberships),
+        getDocsFromServer(memberships).catch((error: unknown) => {
+          if (isDenied(error)) return null;
+          throw error;
+        }),
       ]);
       const others = await Promise.all(
-        grants.docs.map(async (grant) => {
+        (grants?.docs ?? []).map(async (grant) => {
           const access = member(grant.data());
           if (!access) return [];
           try {
@@ -196,10 +200,11 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
       const access = member(grant?.data());
       if (diagramId && (!access || access.sharingKey !== data.sharingKey))
         throw new Error('이 흐름을 열 수 있는 권한이 없습니다.');
+      const role: CloudRole = access?.role ?? 'owner';
       return {
         ...decodeCloudDocument(row.id, data),
         key: id,
-        role: access?.role ?? ('owner' as CloudRole),
+        role,
       };
     },
     async insert(diagram: Diagram) {
@@ -263,9 +268,7 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
         `${uid}:${id}`,
       );
       if (role === null) {
-        await runTransaction(db, async (tx) => {
-          tx.delete(grant);
-        });
+        await deleteDoc(grant);
         return;
       }
       await runTransaction(db, async (tx) => {
@@ -324,9 +327,9 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
         (snapshot) => {
           if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)
             return;
-          const active = new Set(snapshot.docs.map(({ id }) => id));
+          const activeKeys = new Set(snapshot.docs.map(({ id }) => id));
           for (const [key, listener] of listeners) {
-            if (active.has(key)) continue;
+            if (activeKeys.has(key)) continue;
             listener.stop?.();
             listeners.delete(key);
           }
@@ -368,7 +371,17 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
           grantsReceived = true;
           publish();
         },
-        error,
+        (failure) => {
+          if (!isDenied(failure)) {
+            error(failure);
+            return;
+          }
+          // Deployments using the previous rules can still open owned flows.
+          for (const listener of listeners.values()) listener.stop?.();
+          listeners.clear();
+          grantsReceived = true;
+          publish();
+        },
       );
       return () => {
         active = false;

@@ -22,6 +22,7 @@ export const developmentSchema = object({
   status: { type: 'string', enum: ['completed', 'in_progress', 'needs_human'] },
   title: string,
   summary: string,
+  protectedPaths: { type: 'array', items: string },
   edits: {
     type: 'array',
     items: object({ path: string, before: nullableText, after: nullableText }),
@@ -170,6 +171,8 @@ export function validateDevelopment(
     throw new ModelError(
       `개발 요약 길이 초과 (${value.summary.length}/${developmentSummaryLimit}).`,
     );
+  if (value.protectedPaths.length > 6)
+    throw new ModelError('보호 파일 경로는 최대 6개입니다.');
   if (value.edits.length > maxEdits)
     throw new ModelError(
       `개발 편집 개수 초과 (${value.edits.length}/${maxEdits}).`,

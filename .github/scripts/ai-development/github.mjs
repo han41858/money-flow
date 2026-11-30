@@ -167,7 +167,9 @@ export function canRestartUnpublished(state, event, approval) {
 export function canRestartAfterHuman(state, issue, approval, expectedRun) {
   return Boolean(
     state?.status === 'needs_human' &&
-    state.code === 'run_error' &&
+    ['run_error', 'model_needs_human', 'protected_paths_required'].includes(
+      state.code,
+    ) &&
     /^[1-9]\d*$/.test(expectedRun ?? '') &&
     String(state.run) === expectedRun &&
     /^[a-f0-9]{40}$/.test(state.base ?? '') &&
@@ -270,7 +272,7 @@ export function createGitHub({
   // Actions serializes workflows for the same issue. Queue calls within a
   // process as well so each write reads the latest saved comment first.
   const writes = new Map();
-  async function writeProgress(state, message, visible) {
+  async function writeProgress(state, message, visible, modelExplanation) {
     const records = stateRecords(
       await pages(`/issues/${state.issue}/comments`),
       state.issue,
@@ -284,6 +286,7 @@ export function createGitHub({
       state,
       message,
       visible,
+      modelExplanation,
     );
     if (!event) return;
     if (
@@ -327,7 +330,7 @@ export function createGitHub({
       status,
       message,
       code = status,
-      { visible = true } = {},
+      { visible = true, modelExplanation } = {},
     ) {
       state.status = status;
       state.code = code;
@@ -335,7 +338,7 @@ export function createGitHub({
       const checkpoint = { ...state };
       const previous = writes.get(state.issue);
       const next = (previous?.catch(() => {}) ?? Promise.resolve()).then(() =>
-        writeProgress(checkpoint, message, visible),
+        writeProgress(checkpoint, message, visible, modelExplanation),
       );
       writes.set(state.issue, next);
       try {

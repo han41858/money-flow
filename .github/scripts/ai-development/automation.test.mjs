@@ -313,6 +313,7 @@ for (const retrySucceeds of [true, false]) {
       status: 'completed',
       title: '🐛 화면: 표시 수정',
       summary: '표시를 수정합니다.',
+      protectedPaths: [],
       edits: [{ path: 'src/example.ts', before: 'old', after: 'new' }],
     };
     const models = createModels({
@@ -369,6 +370,7 @@ for (const agent of ['codex', 'claude']) {
             status: 'completed',
             title: '🐛 화면: 표시 수정',
             summary: '표시를 수정합니다.',
+            protectedPaths: [],
             edits: [{ path: 'src/app/View.tsx', before: 'old', after: 'new' }],
           }
         : { status: 'pass', summary: '검토했습니다.', findings: [] };

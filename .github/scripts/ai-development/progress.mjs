@@ -38,7 +38,14 @@ function compare(a, b) {
   return a.id - b.id || a.attempt - b.attempt;
 }
 
-export function appendProgress(history, execution, state, message, visible) {
+export function appendProgress(
+  history,
+  execution,
+  state,
+  message,
+  visible,
+  modelExplanation,
+) {
   const { runs, archived } = history;
   if (archived && compare(execution, archived.through) <= 0) return null;
   let run = runs.find((item) => compare(item, execution) === 0);
@@ -49,7 +56,17 @@ export function appendProgress(history, execution, state, message, visible) {
   }
   const { status, code, head, pr, attempts, updatedAt } = state;
   const key = createHash('sha256')
-    .update(JSON.stringify([status, code, head, pr, attempts, message]))
+    .update(
+      JSON.stringify([
+        status,
+        code,
+        head,
+        pr,
+        attempts,
+        message,
+        ...(modelExplanation ? [modelExplanation] : []),
+      ]),
+    )
     .digest('base64url');
   if (run.entries.some((entry) => entry.key === key))
     return {
@@ -60,7 +77,16 @@ export function appendProgress(history, execution, state, message, visible) {
         !terminal.has(run.current.status),
     };
   const latest = runs.at(-1) === run && !terminal.has(run.current?.status);
-  const entry = { key, status, code, message, visible, at: updatedAt, pr };
+  const entry = {
+    key,
+    status,
+    code,
+    message,
+    visible,
+    at: updatedAt,
+    pr,
+    modelExplanation,
+  };
   run.entries.push(entry);
   if (latest) run.current = entry;
   return { latest };
@@ -90,6 +116,7 @@ export function importLegacyProgress(records) {
 }
 
 function statusLabel(status, code) {
+  if (code === 'manual_merge_unverified') return '병합 확인 불가';
   if (code === 'review_verification_needed') return '추가 검증 필요';
   return labels[status] ?? status;
 }
@@ -110,6 +137,11 @@ export function renderProgress(history, state, repository, stateMarker) {
         : '';
     const actions = ({ id, attempt }) =>
       `https://github.com/${repository}/actions/runs/${id}/attempts/${attempt}`;
+    const active = runs.at(-1);
+    const currentActions =
+      current.status === 'needs_human' && active.id
+        ? `[중단된 Actions 실행](${actions(active)})`
+        : '';
     const count = archived?.count ?? 0;
     const parts = runs.flatMap(({ id, attempt, entries, legacy }, index) => {
       const link = id ? ` · [Actions](${actions({ id, attempt })})` : '';
@@ -131,6 +163,10 @@ export function renderProgress(history, state, repository, stateMarker) {
       `**AI 개발 · ${count + runs.length}차 실행 · ${statusLabel(current.status, current.code)}**`,
       current.message,
       handoff,
+      currentActions,
+      current.modelExplanation
+        ? `**모델 설명**\n\n${current.modelExplanation}`
+        : '',
       '**진행 기록**',
       archived
         ? `댓글 길이 제한으로 이전 ${count}개 실행 기록을 줄였습니다. [이전 Actions 실행](${actions(archived.through)})`

@@ -41,6 +41,18 @@ function isEditable(path) {
   );
 }
 
+export function confirmedProtectedPaths(paths, files) {
+  return [...new Set(paths ?? [])]
+    .slice(0, 6)
+    .filter(
+      (path) =>
+        files.has(path) &&
+        !isEditable(path) &&
+        path.length <= 250 &&
+        /^(?:[\p{L}\p{N}_.-]+\/)*[\p{L}\p{N}_.-]+$/u.test(path),
+    );
+}
+
 class WorkspaceError extends Error {
   constructor(message) {
     super(message);

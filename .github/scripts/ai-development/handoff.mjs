@@ -36,7 +36,10 @@ export async function syncClosedIssue(gh, state, number) {
   const completed = (issue) =>
     issue.state === 'closed' && issue.state_reason === 'completed';
   const issue = await gh.repo(path);
-  if (!completed(issue)) return;
+  if (!completed(issue)) {
+    if (issue.state === 'open') await gh.recordClosureNotice(number, false);
+    return;
+  }
   const pull = await issueClosingPull(gh, issue);
   if (!completed(await gh.repo(path))) return;
   if (Number.isSafeInteger(pull?.number)) {
@@ -47,12 +50,7 @@ export async function syncClosedIssue(gh, state, number) {
       `수동 완료를 확인했습니다. ${link}의 병합 커밋이 현재 dev에 있습니다.`,
       'manual_completed',
     );
-  } else if (state.code !== 'manual_merge_unverified') {
-    await gh.record(
-      state,
-      'needs_human',
-      '이슈는 완료로 닫혔습니다. 연결된 PR의 dev 병합을 확인한 뒤 Actions에서 phase: sync로 다시 확인하세요.',
-      'manual_merge_unverified',
-    );
+  } else {
+    await gh.recordClosureNotice(number, true);
   }
 }

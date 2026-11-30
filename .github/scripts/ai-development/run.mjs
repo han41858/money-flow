@@ -772,7 +772,10 @@ async function main() {
   )
     throw new Stop('실행 저장소, 브랜치 또는 이슈 번호가 잘못됐습니다.');
   if (mode === 'sync' && env.GITHUB_EVENT_NAME === 'issues') {
-    if (event.action === 'closed' && !event.issue?.pull_request)
+    if (
+      ['closed', 'reopened'].includes(event.action) &&
+      !event.issue?.pull_request
+    )
       await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
     return;
   }

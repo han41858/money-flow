@@ -9,7 +9,7 @@ run-name: >-
 
 on:
   issues:
-    types: [labeled, closed]
+    types: [labeled, closed, reopened]
   pull_request_target:
     types: [closed]
   workflow_run:
@@ -46,7 +46,7 @@ concurrency:
       (github.event.pull_request.merged && github.event.pull_request.base.ref == 'dev' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.pull_request.head.ref) ||
-      ((github.event.label.name == 'ai:develop' || (github.event_name == 'issues' && github.event.action == 'closed') || inputs.issue) &&
+      ((github.event.label.name == 'ai:develop' || (github.event_name == 'issues' && (github.event.action == 'closed' || github.event.action == 'reopened')) || inputs.issue) &&
        format('ai/issue-{0}', github.event.issue.number || inputs.issue)) ||
       github.run_id }}
   cancel-in-progress: false
@@ -160,7 +160,8 @@ jobs:
     if: >-
       github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' &&
       ((github.event_name == 'workflow_dispatch' && inputs.phase == 'sync') ||
-       (github.event_name == 'issues' && github.event.action == 'closed' && github.event.issue.state_reason == 'completed') ||
+       (github.event_name == 'issues' && (github.event.action == 'reopened' ||
+        (github.event.action == 'closed' && github.event.issue.state_reason == 'completed'))) ||
        (github.event_name == 'pull_request_target' && github.event.pull_request.merged &&
         github.event.pull_request.base.ref == 'dev' &&
         github.event.pull_request.head.repo.full_name == github.repository &&

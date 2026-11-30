@@ -298,12 +298,16 @@ export function createGitHub({
         ))
     )
       return;
-    const text = renderProgress(
+    if (event.latest) delete history.manualMergeUnverified;
+    await saveProgress(
+      existing,
       history,
       event.latest ? state : existing.state,
-      repository,
-      stateMarker,
     );
+  }
+
+  async function saveProgress(existing, history, state) {
+    const text = renderProgress(history, state, repository, stateMarker);
     if (existing?.id) {
       try {
         await repo(`/issues/comments/${existing.id}`, {
@@ -324,6 +328,20 @@ export function createGitHub({
     comment,
     async state(issue) {
       return readState(await pages(`/issues/${issue}/comments`), issue);
+    },
+    async recordClosureNotice(issue, unverified) {
+      const records = stateRecords(
+        await pages(`/issues/${issue}/comments`),
+        issue,
+      );
+      const current = currentProgress(records);
+      const existing = current ?? records.at(-1);
+      if (!existing || existing.state.status === 'completed') return;
+      const history = current?.history ?? importLegacyProgress(records);
+      if (Boolean(history.manualMergeUnverified) === unverified) return;
+      if (unverified) history.manualMergeUnverified = true;
+      else delete history.manualMergeUnverified;
+      await saveProgress(existing, history, existing.state);
     },
     async record(
       state,

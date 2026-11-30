@@ -91,10 +91,14 @@ test('재개는 기존과 새 중단 코드 모두 정확한 실행 번호와 �
 test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 한 번만 바꾼다', async () => {
   const records = [];
   let pull;
+  let reopened = false;
+  const notices = [];
   const gh = {
     async repo(path) {
       if (path === '/issues/10')
-        return { ...issue, state: 'closed', state_reason: 'completed' };
+        return reopened
+          ? issue
+          : { ...issue, state: 'closed', state_reason: 'completed' };
       assert.equal(path, `/compare/${sha}...dev`);
       return { merge_base_commit: { sha } };
     },
@@ -108,6 +112,10 @@ test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 
           },
         },
       };
+    },
+    async recordClosureNotice(number, unverified) {
+      assert.equal(number, 10);
+      notices.push(unverified);
     },
     async record(state, status, message, code) {
       records.push({ status, message, code });
@@ -125,14 +133,20 @@ test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 
     repository: { nameWithOwner: repository },
   };
   await syncClosedIssue(gh, state, 10);
+  assert.deepEqual(state, checkpoint);
+  reopened = true;
+  await syncClosedIssue(gh, state, 10);
+  assert.equal(notices.at(-1), false);
+  assert.deepEqual(state, checkpoint);
+  reopened = false;
   pull.baseRefName = 'dev';
   await syncClosedIssue(gh, state, 10);
   await syncClosedIssue(gh, state, 10);
   assert.deepEqual(
     records.map(({ code }) => code),
-    ['manual_merge_unverified', 'manual_completed'],
+    ['manual_completed'],
   );
-  assert.match(records[1].message, /pull\/117/);
+  assert.match(records[0].message, /pull\/117/);
 });
 
 test('병합을 조회하는 동안 이슈가 다시 열리면 완료 댓글을 쓰지 않는다', async () => {

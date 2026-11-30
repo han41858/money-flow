@@ -116,7 +116,6 @@ export function importLegacyProgress(records) {
 }
 
 function statusLabel(status, code) {
-  if (code === 'manual_merge_unverified') return '병합 확인 불가';
   if (code === 'review_verification_needed') return '추가 검증 필요';
   return labels[status] ?? status;
 }
@@ -161,6 +160,9 @@ export function renderProgress(history, state, repository, stateMarker) {
     });
     return [
       `**AI 개발 · ${count + runs.length}차 실행 · ${statusLabel(current.status, current.code)}**`,
+      history.manualMergeUnverified
+        ? '**병합 확인 불가** · 이슈는 완료로 닫혔습니다. 연결 PR의 dev 병합을 확인한 뒤 Actions에서 `phase: sync`로 다시 확인하세요.'
+        : '',
       current.message,
       handoff,
       currentActions,

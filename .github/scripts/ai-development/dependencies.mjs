@@ -94,14 +94,52 @@ export function dependencyRetry(state, devMoved) {
   return { status: 'needs_human', code: 'dependency_blocked' };
 }
 
-export async function dispatchReadyDependencies(gh) {
-  const issues = await gh.pages(
-    `/issues?state=open&labels=${encodeURIComponent(approvalLabel)}`,
-  );
+export function dependencyScan(eventName, event, { completed, waiting }) {
+  if (event.repository?.full_name !== repository) return null;
+  const completedIssue = Number(completed);
+  const waitingIssue = Number(waiting);
+  if (Number.isSafeInteger(completedIssue) && completedIssue > 0)
+    return { completed: completedIssue };
+  if (Number.isSafeInteger(waitingIssue) && waitingIssue > 0)
+    return { waiting: waitingIssue };
+  if (eventName === 'schedule') return {};
+  if (
+    eventName === 'issues' &&
+    event.action === 'closed' &&
+    !event.issue?.pull_request &&
+    event.issue?.state_reason === 'completed' &&
+    Number.isSafeInteger(event.issue.number) &&
+    event.issue.number > 0
+  )
+    return { completed: event.issue.number };
+  if (
+    eventName === 'pull_request_target' &&
+    event.action === 'closed' &&
+    event.pull_request?.merged &&
+    event.pull_request.base.ref === baseBranch
+  )
+    return {};
+  return null;
+}
+
+export async function dispatchReadyDependencies(
+  gh,
+  { completed, waiting } = {},
+) {
+  const issues = waiting
+    ? [await gh.repo(`/issues/${waiting}`)]
+    : await gh.pages(
+        `/issues?state=open&labels=${encodeURIComponent(approvalLabel)}`,
+      );
   for (const issue of issues) {
     if (issue.pull_request || !authorized(issue)) continue;
     try {
-      if (!dependencyNumbers(issue).length) continue;
+      const dependencies = dependencyNumbers(issue);
+      if (
+        !dependencies.length ||
+        (completed && !dependencies.includes(completed))
+      )
+        continue;
       const state = await gh.state(issue.number);
       if (state?.status !== 'waiting_dependency') continue;
       const approval = await gh.approval(issue.number);

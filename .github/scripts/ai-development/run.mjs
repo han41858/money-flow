@@ -4,6 +4,7 @@ import { ciIssue, createCompletion } from './completion.mjs';
 import {
   canResumeDependency,
   dependencyRetry,
+  dependencyScan,
   dispatchReadyDependencies,
   pendingDependencies,
 } from './dependencies.mjs';
@@ -258,6 +259,7 @@ async function develop() {
       'waiting_dependency',
       `선행 이슈 ${pending.map((number) => `#${number}`).join(', ')}의 dev 병합을 기다립니다.`,
     );
+    appendFileSync(env.GITHUB_OUTPUT, `waiting_issue=${issueNumber}\n`);
     return;
   }
   const { createModels } = await import('./models.mjs');
@@ -308,7 +310,13 @@ async function develop() {
   };
   dependencyPreflight = false;
   developmentStarted = true;
-  await gh.record(state, 'developing', '격리 검증 환경을 준비합니다.');
+  await gh.record(
+    state,
+    'developing',
+    dependencyResume
+      ? '선행 이슈의 dev 병합을 확인하여 개발을 자동으로 재개합니다.'
+      : '격리 검증 환경을 준비합니다.',
+  );
   prepareValidation();
   await guard();
   const initialUi = targets.length ? probeBrowser(base, targets) : [];
@@ -710,8 +718,14 @@ async function main() {
     env.GITHUB_REF !== 'refs/heads/dev'
   )
     throw new Stop('실행 저장소 또는 브랜치가 잘못됐습니다.');
-  if (mode === 'schedule-dependencies' && env.GITHUB_EVENT_NAME === 'schedule')
-    return dispatchReadyDependencies(gh);
+  if (mode === 'scan-dependencies') {
+    const scan = dependencyScan(env.GITHUB_EVENT_NAME, event, {
+      completed: env.COMPLETED_DEPENDENCY,
+      waiting: env.WAITING_DEPENDENT,
+    });
+    if (scan) await dispatchReadyDependencies(gh, scan);
+    return;
+  }
   if (ciEvent && (mode !== 'complete' || !issueNumber)) return;
   if (
     event.repository?.full_name !== repository ||
@@ -753,7 +767,11 @@ async function main() {
       return;
     return completion.syncManualMerge();
   }
-  return completion.complete(ciEvent ? event.workflow_run : undefined);
+  const completed = await completion.complete(
+    ciEvent ? event.workflow_run : undefined,
+  );
+  if (completed)
+    appendFileSync(env.GITHUB_OUTPUT, `completed_issue=${completed}\n`);
 }
 
 try {

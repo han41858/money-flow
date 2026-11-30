@@ -136,6 +136,9 @@ button:focus-visible {
   grid-template-columns: 188px minmax(0, 1fr);
   min-height: calc(100dvh - 62px);
 }
+.workspace-body > main:only-child {
+  grid-column: 1 / -1;
+}
 .sidebar {
   background: #fafbfd;
   border-right: 1px solid #dbdde2;

@@ -94,7 +94,8 @@ export function LibraryDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const diagram = editor.useDiagram((s) => s.diagram);
-  const { entries, busy, cloudUid } = library.useLibrary();
+  const { entries, busy, cloudUid, flowKey, cloudRole } = library.useLibrary();
+  const isOwner = cloudRole === null || cloudRole === 'owner';
   const [name, setName] = useState(diagram.name);
   useModalDialog(ref);
   return (
@@ -135,17 +136,23 @@ export function LibraryDialog({
           <button
             key={item.id}
             disabled={busy}
-            aria-current={diagram.id === item.id ? 'true' : undefined}
+            aria-current={flowKey === item.id ? 'true' : undefined}
             onClick={() => {
-              if (item.id === diagram.id) close();
+              if (item.id === flowKey) close();
               else void library.open(item.id);
             }}
           >
             <span>{item.name}</span>
-            {item.id === diagram.id ? (
+            {flowKey === item.id ? (
               <Check size={16} aria-label="현재 흐름" />
             ) : (
-              <span>열기</span>
+              <span>
+                {item.role === 'viewer'
+                  ? '읽기 전용'
+                  : item.role === 'editor'
+                    ? '편집 가능'
+                    : '열기'}
+              </span>
             )}
           </button>
         ))}
@@ -172,50 +179,56 @@ export function LibraryDialog({
         />
       </div>
       {cloudUid && <LocalImport />}
-      <section className="document-actions">
-        <h3>현재 흐름 관리</h3>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void library.rename(name);
-          }}
-        >
-          <label className="field">
-            흐름 이름
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </label>
-          <button
-            disabled={busy || !name.trim() || name.trim() === diagram.name}
-          >
-            이름 변경
-          </button>
-        </form>
-        <div className="library-actions">
-          <button disabled={busy} onClick={() => void library.duplicate()}>
-            <Copy />
-            복제
-          </button>
-          <button onClick={library.exportFile}>
-            <Download />
-            JSON 파일 다운로드
-          </button>
-          <button
-            className="danger"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm('“' + diagram.name + '” 흐름을 삭제할까요?'))
-                void library.remove();
+      {cloudRole !== 'viewer' && (
+        <section className="document-actions">
+          <h3>현재 흐름 관리</h3>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void library.rename(name);
             }}
           >
-            <Trash2 />
-            삭제
-          </button>
-        </div>
-      </section>
+            <label className="field">
+              흐름 이름
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </label>
+            <button
+              disabled={busy || !name.trim() || name.trim() === diagram.name}
+            >
+              이름 변경
+            </button>
+          </form>
+          {isOwner && (
+            <div className="library-actions">
+              <button disabled={busy} onClick={() => void library.duplicate()}>
+                <Copy />
+                복제
+              </button>
+              <button onClick={library.exportFile}>
+                <Download />
+                JSON 파일 다운로드
+              </button>
+              <button
+                className="danger"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm('“' + diagram.name + '” 흐름을 삭제할까요?')
+                  )
+                    void library.remove();
+                }}
+              >
+                <Trash2 />
+                삭제
+              </button>
+            </div>
+          )}
+        </section>
+      )}
     </dialog>
   );
 }

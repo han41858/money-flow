@@ -5,12 +5,14 @@ import { test } from 'node:test';
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   Bytes,
+  collection,
   connectFirestoreEmulator,
   deleteDoc,
   disableNetwork,
   doc,
   enableNetwork,
   getDocFromServer,
+  getDocsFromServer,
   getFirestore,
   setDoc,
   terminate,
@@ -196,5 +198,97 @@ test(
     await setApproval('alice', true);
     await second.store.removeDiagram(diagram.id, 2);
     assert.deepEqual(await first.store.list(), []);
+
+    const shared = { ...diagram, id: randomUUID() };
+    const sharedPath = `users/alice/diagrams/${shared.id}`;
+    const sharedRef = doc(first.db, sharedPath);
+    await first.store.insert(shared);
+    const memberPath = `users/bob/diagramMemberships/alice:${shared.id}`;
+    const memberRef = doc(first.db, memberPath);
+    const viewerRef = doc(other.db, sharedPath);
+    await assert.rejects(getDocFromServer(viewerRef), denied);
+    await first.store.changeMember(shared.id, 'bob', 'viewer');
+    const { sharingKey } = (await getDocFromServer(sharedRef)).data();
+    const membership = {
+      ownerId: 'alice',
+      diagramId: shared.id,
+      sharingKey,
+      role: 'viewer',
+    };
+    await assert.rejects(setDoc(doc(other.db, memberPath), membership), denied);
+    await assert.rejects(
+      setDoc(memberRef, { ...membership, role: 'owner' }),
+      denied,
+    );
+    await assert.rejects(
+      setDoc(
+        doc(first.db, `users/blocked/diagramMemberships/alice:${shared.id}`),
+        membership,
+      ),
+      denied,
+    );
+    const sharedKey = `alice/${shared.id}`;
+    assert.equal((await other.store.openDiagram(sharedKey)).role, 'viewer');
+    assert.equal((await other.store.list())[0].id, sharedKey);
+    assert.equal(
+      (
+        await getDocsFromServer(
+          collection(other.db, 'users/bob/diagramMemberships'),
+        )
+      ).size,
+      1,
+    );
+    await assert.rejects(
+      getDocsFromServer(collection(other.db, 'users/alice/diagrams')),
+      denied,
+    );
+    await assert.rejects(other.store.save(shared, 2, sharedKey), denied);
+    await assert.rejects(deleteDoc(viewerRef), denied);
+    await assert.rejects(deleteDoc(doc(other.db, memberPath)), denied);
+
+    await first.store.changeMember(shared.id, 'bob', 'editor');
+    await assert.rejects(
+      setDoc(viewerRef, {
+        ...encodeCloudDocument(shared, 3),
+        sharingKey: randomUUID(),
+      }),
+      denied,
+    );
+    await assert.rejects(
+      setDoc(viewerRef, {
+        ...encodeCloudDocument(shared, 3),
+        sharingKey,
+        ownerId: 'bob',
+      }),
+      denied,
+    );
+    assert.equal(
+      await other.store.save({ ...shared, name: 'Editor 수정' }, 2, sharedKey),
+      3,
+    );
+    await assert.rejects(deleteDoc(viewerRef), denied);
+    const editorSeen = new Promise((resolve, reject) => {
+      const stop = other.store.watch(({ entries }) => {
+        if (
+          entries.some(({ id, role }) => id === sharedKey && role === 'editor')
+        )
+          resolve();
+      }, reject);
+      t.after(stop);
+    });
+    await editorSeen;
+    await first.store.changeMember(shared.id, 'bob', null);
+    await assert.rejects(getDocFromServer(viewerRef), denied);
+    assert.deepEqual(await other.store.list(), []);
+
+    await setDoc(memberRef, membership);
+    await deleteDoc(sharedRef);
+    await setDoc(sharedRef, {
+      ...encodeCloudDocument(shared, 1),
+      sharingKey: randomUUID(),
+    });
+    await assert.rejects(getDocFromServer(viewerRef), denied);
+    await deleteDoc(memberRef);
+    await deleteDoc(sharedRef);
   },
 );

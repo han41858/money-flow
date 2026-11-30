@@ -157,6 +157,61 @@ test('승인된 계정만 개인 흐름을 열고 승인 취소를 반영한다'
   await expect(login).toBeVisible();
 });
 
+test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시한다', async ({
+  page,
+}) => {
+  await openCloud(page);
+  await page.evaluate((diagram) => {
+    localStorage.setItem(
+      'test-cloud-documents:test-user',
+      JSON.stringify([
+        {
+          diagram: { ...diagram, name: '공유 읽기' },
+          key: `first/${diagram.id}`,
+          role: 'viewer',
+          revision: 1,
+          fit: false,
+        },
+        {
+          diagram: { ...diagram, name: '공유 편집' },
+          key: `second/${diagram.id}`,
+          role: 'editor',
+          revision: 1,
+          fit: false,
+        },
+      ]),
+    );
+  }, example);
+  await restoreSession(page);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+
+  await page.getByRole('button', { name: /공유 읽기/ }).click();
+  await expect(page.getByRole('main', { name: '공유 읽기' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '수입 추가' })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '공유', exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: '삭제', exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: /공유 편집/ }).click();
+
+  await expect(page.getByRole('main', { name: '공유 편집' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '공유', exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: '수입 추가' }).click();
+  await expect(page.locator('.react-flow__node-money')).toHaveCount(
+    example.nodes.length + 1,
+  );
+  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: '삭제', exact: true }),
+  ).toHaveCount(0);
+});
+
 test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시도할 수 있다', async ({
   page,
 }) => {

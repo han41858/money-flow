@@ -8,6 +8,7 @@ import {
   getFirestore,
   onSnapshot,
   runTransaction,
+  type DocumentSnapshot,
   type DocumentData,
 } from 'firebase/firestore';
 import type { Diagram } from '../../types/diagram';
@@ -16,6 +17,53 @@ import { decodeDiagram } from './format';
 
 export const cloudPayloadLimit = 850 * 1024;
 const encoder = new TextEncoder();
+
+export type CloudRole = 'owner' | 'editor' | 'viewer';
+export type CloudSummary = Summary & { role?: CloudRole };
+type Member = {
+  ownerId: string;
+  diagramId: string;
+  sharingKey: string;
+  role: 'editor' | 'viewer';
+};
+
+function member(data: DocumentData | undefined): Member | null {
+  if (
+    !data ||
+    typeof data.ownerId !== 'string' ||
+    typeof data.diagramId !== 'string' ||
+    typeof data.sharingKey !== 'string' ||
+    (data.role !== 'editor' && data.role !== 'viewer')
+  )
+    return null;
+  return {
+    ownerId: data.ownerId,
+    diagramId: data.diagramId,
+    sharingKey: data.sharingKey,
+    role: data.role,
+  };
+}
+
+function summarize(
+  rows: { id: string; data(): DocumentData; role?: CloudRole }[],
+): CloudSnapshot {
+  const entries: CloudSummary[] = [];
+  const revisions = new Map<string, number>();
+  for (const row of rows) {
+    const { name, updatedAt, revision } = row.data();
+    if (
+      typeof name !== 'string' ||
+      typeof updatedAt !== 'string' ||
+      !Number.isSafeInteger(revision) ||
+      revision < 1
+    )
+      continue;
+    entries.push({ id: row.id, name, updatedAt, role: row.role });
+    revisions.set(row.id, revision);
+  }
+  entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return { entries, revisions };
+}
 
 export function encodeCloudDocument(diagram: Diagram, revision: number) {
   const checked = decodeDiagram(diagram);
@@ -58,8 +106,9 @@ function decodeCloudDocument(id: string, data: DocumentData) {
 }
 
 export type CloudSnapshot = {
-  entries: Summary[];
+  entries: CloudSummary[];
   revisions: Map<string, number>;
+  pending?: Set<string>;
 };
 
 export function watchCloudAccess(
@@ -82,26 +131,26 @@ export function watchCloudAccess(
 export function cloudStorage(app: FirebaseApp, uid: string) {
   const db = getFirestore(app);
   const flows = collection(db, 'users', uid, 'diagrams');
-  const reference = (id: string) => doc(flows, id);
-  function summarize(
-    rows: { id: string; data(): DocumentData }[],
-  ): CloudSnapshot {
-    const entries = [];
-    const revisions = new Map<string, number>();
-    for (const row of rows) {
-      const { name, updatedAt, revision } = row.data();
-      if (
-        typeof name !== 'string' ||
-        typeof updatedAt !== 'string' ||
-        !Number.isSafeInteger(revision) ||
-        revision < 1
-      )
-        continue;
-      entries.push({ id: row.id, name, updatedAt });
-      revisions.set(row.id, revision);
-    }
-    entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return { entries, revisions };
+  const memberships = collection(db, 'users', uid, 'diagramMemberships');
+  const owned = (id: string) => doc(flows, id);
+  const shared = (owner: string, id: string) =>
+    doc(db, 'users', owner, 'diagrams', id);
+  function reference(key: string) {
+    const [owner, id] = key.split('/');
+    return id === undefined ? owned(key) : shared(owner, id);
+  }
+  const isDenied = (error: unknown) =>
+    (error as { code?: string })?.code === 'permission-denied';
+  function sharedRow(row: DocumentSnapshot, access: Member) {
+    const data = row.data();
+    if (!data || data.sharingKey !== access.sharingKey) return [];
+    return [
+      {
+        id: `${access.ownerId}/${access.diagramId}`,
+        role: access.role,
+        data: () => data,
+      },
+    ];
   }
   function requireConnection() {
     if (navigator.onLine === false)
@@ -111,13 +160,47 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
     uid,
     async list() {
       requireConnection();
-      return summarize((await getDocsFromServer(flows)).docs).entries;
+      const [own, grants] = await Promise.all([
+        getDocsFromServer(flows),
+        getDocsFromServer(memberships),
+      ]);
+      const others = await Promise.all(
+        grants.docs.map(async (grant) => {
+          const access = member(grant.data());
+          if (!access) return [];
+          try {
+            const row = await getDocFromServer(
+              shared(access.ownerId, access.diagramId),
+            );
+            return sharedRow(row, access);
+          } catch (error) {
+            if (isDenied(error)) return [];
+            throw error;
+          }
+        }),
+      );
+      return summarize([...own.docs, ...others.flat()]).entries;
     },
     async openDiagram(id: string) {
       requireConnection();
-      const row = await getDocFromServer(reference(id));
+      const ref = reference(id);
+      const [owner, diagramId] = id.split('/');
+      const [row, grant] = await Promise.all([
+        getDocFromServer(ref),
+        diagramId
+          ? getDocFromServer(doc(memberships, `${owner}:${diagramId}`))
+          : undefined,
+      ]);
       if (!row.exists()) throw new Error('이미 삭제된 다이어그램입니다.');
-      return decodeCloudDocument(row.id, row.data());
+      const data = row.data();
+      const access = member(grant?.data());
+      if (diagramId && (!access || access.sharingKey !== data.sharingKey))
+        throw new Error('이 흐름을 열 수 있는 권한이 없습니다.');
+      return {
+        ...decodeCloudDocument(row.id, data),
+        key: id,
+        role: access?.role ?? ('owner' as CloudRole),
+      };
     },
     async insert(diagram: Diagram) {
       requireConnection();
@@ -128,18 +211,24 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
         if (old.exists()) throw new Conflict(old.data().revision);
         tx.set(ref, data);
       });
-      return { diagram, revision: 1, fit: false };
+      return {
+        diagram,
+        revision: 1,
+        fit: false,
+        key: diagram.id,
+        role: 'owner' as const,
+      };
     },
-    async save(diagram: Diagram, expected: number) {
+    async save(diagram: Diagram, expected: number, key = diagram.id) {
       requireConnection();
-      const ref = reference(diagram.id);
+      const ref = reference(key);
       const data = encodeCloudDocument(diagram, expected + 1);
       return runTransaction(db, async (tx) => {
         const old = await tx.get(ref);
         const actual = old.exists() ? old.data().revision : null;
         if (actual !== expected) throw new Conflict(actual);
         decodeCloudDocument(old.id, old.data()!);
-        tx.set(ref, data);
+        tx.update(ref, data);
         return data.revision;
       });
     },
@@ -159,27 +248,134 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
       const row = await getDocFromServer(reference(id));
       return row.exists() ? (row.data().revision as number) : null;
     },
+    async changeMember(
+      id: string,
+      recipient: string,
+      role: Member['role'] | null,
+    ) {
+      requireConnection();
+      const diagram = owned(id);
+      const grant = doc(
+        db,
+        'users',
+        recipient,
+        'diagramMemberships',
+        `${uid}:${id}`,
+      );
+      if (role === null) {
+        await runTransaction(db, async (tx) => {
+          tx.delete(grant);
+        });
+        return;
+      }
+      await runTransaction(db, async (tx) => {
+        const row = await tx.get(diagram);
+        if (!row.exists()) throw new Error('이미 삭제된 다이어그램입니다.');
+        const data = row.data();
+        const sharingKey = data.sharingKey ?? crypto.randomUUID();
+        if (!data.sharingKey)
+          tx.update(diagram, { sharingKey, revision: data.revision + 1 });
+        tx.set(grant, { ownerId: uid, diagramId: id, sharingKey, role });
+      });
+    },
     watch(
       next: (snapshot: CloudSnapshot) => void,
       error: (failure: Error) => void,
       connection?: (online: boolean) => void,
     ) {
-      let seenServer = false;
-      return onSnapshot(
+      let active = true;
+      let ownRows: { id: string; data(): DocumentData }[] | undefined;
+      let grantsReceived = false;
+      const listeners = new Map<
+        string,
+        { access: Member; row?: DocumentSnapshot | null; stop?: () => void }
+      >();
+      function publish() {
+        if (!active || !ownRows || !grantsReceived) return;
+        const others = [...listeners.values()].flatMap(({ row, access }) =>
+          row ? sharedRow(row, access) : [],
+        );
+        const pending = new Set(
+          [...listeners.values()]
+            .filter(({ row }) => row === undefined)
+            .map(({ access }) => `${access.ownerId}/${access.diagramId}`),
+        );
+        next({ ...summarize([...ownRows, ...others]), pending });
+      }
+      const stopOwn = onSnapshot(
         flows,
         { includeMetadataChanges: true },
         (snapshot) => {
           if (snapshot.metadata.fromCache) {
-            if (seenServer) connection?.(false);
+            if (ownRows) connection?.(false);
             return;
           }
-          seenServer = true;
           connection?.(true);
-          if (!snapshot.metadata.hasPendingWrites)
-            next(summarize(snapshot.docs));
+          if (!snapshot.metadata.hasPendingWrites) {
+            ownRows = snapshot.docs;
+            publish();
+          }
         },
         error,
       );
+      const stopGrants = onSnapshot(
+        memberships,
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)
+            return;
+          const active = new Set(snapshot.docs.map(({ id }) => id));
+          for (const [key, listener] of listeners) {
+            if (active.has(key)) continue;
+            listener.stop?.();
+            listeners.delete(key);
+          }
+          for (const row of snapshot.docs) {
+            const access = member(row.data());
+            if (!access) continue;
+            const previous = listeners.get(row.id);
+            if (
+              previous &&
+              previous.row !== null &&
+              previous.access.sharingKey === access.sharingKey
+            ) {
+              previous.access = access;
+              continue;
+            }
+            previous?.stop?.();
+            const listener: {
+              access: Member;
+              row?: DocumentSnapshot | null;
+              stop?: () => void;
+            } = { access };
+            listeners.set(row.id, listener);
+            listener.stop = onSnapshot(
+              shared(access.ownerId, access.diagramId),
+              { includeMetadataChanges: true },
+              (value) => {
+                if (value.metadata.fromCache || value.metadata.hasPendingWrites)
+                  return;
+                listener.row = value;
+                publish();
+              },
+              (failure) => {
+                listener.row = null;
+                if (!isDenied(failure)) error(failure);
+                publish();
+              },
+            );
+          }
+          grantsReceived = true;
+          publish();
+        },
+        error,
+      );
+      return () => {
+        active = false;
+        stopOwn();
+        stopGrants();
+        for (const listener of listeners.values()) listener.stop?.();
+      };
     },
   };
 }

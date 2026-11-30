@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -28,7 +30,19 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Test Firestore rules and synchronization
-        run: npx --yes --ignore-scripts firebase-tools@15.37.0 emulators:exec --only firestore --project demo-money-flow "node --test tests/firestoreRules.mjs"
+        run: node .github/scripts/verification.mjs firestore
+      - name: Verify the isolated Firestore check
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- .github/scripts/ai-development/validation.mjs .github/scripts/verification.mjs .github/workflows/ci.yml; then
+            exit 0
+          fi
+          node --input-type=module <<'NODE'
+          import { firestoreStage } from './.github/scripts/verification.mjs';
+          import { prepareValidation, validateCandidate } from './.github/scripts/ai-development/validation.mjs';
+          prepareValidation();
+          validateCandidate('HEAD', { stages: [firestoreStage] });
+          NODE
       - run: pnpm exec playwright install --with-deps chromium
       - name: Run browser tests
         run: node .github/scripts/verification.mjs browser

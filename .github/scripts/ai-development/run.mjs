@@ -15,7 +15,7 @@ import {
   pendingDependencies,
 } from './dependencies.mjs';
 import { uiReproductionTargets } from './reproduction.mjs';
-import { createRepairBudget } from './repair-budget.mjs';
+import { createRepairBudget, RepairLimit } from './repair-budget.mjs';
 import {
   closeTrackingIssue,
   findTrackingParent,
@@ -345,6 +345,7 @@ async function develop() {
   let candidateHead = state.head;
   let failedCheck;
   for (let round = 1; ; round++) {
+    repairBudget.startCandidate();
     const context = feedback.context(issue, uiBaseline);
     if (context.length > 30_000)
       throw new Stop('이슈 설명이 자동화 입력 한도를 초과합니다.');
@@ -858,7 +859,7 @@ try {
     const code =
       error instanceof ClaudeThinkingRejection && state.status === 'reviewing'
         ? 'review_api_thinking'
-        : error instanceof ModelHandoff
+        : error instanceof ModelHandoff || error instanceof RepairLimit
           ? error.code
           : error instanceof BaselineFailure
             ? 'validation_baseline_failed'

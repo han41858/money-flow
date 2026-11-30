@@ -167,9 +167,13 @@ export function canRestartUnpublished(state, event, approval) {
 export function canRestartAfterHuman(state, issue, approval, expectedRun) {
   return Boolean(
     state?.status === 'needs_human' &&
-    ['run_error', 'model_needs_human', 'protected_paths_required'].includes(
-      state.code,
-    ) &&
+    [
+      'run_error',
+      'model_needs_human',
+      'protected_paths_required',
+      'codex_request_limit',
+      'development_time_limit',
+    ].includes(state.code) &&
     /^[1-9]\d*$/.test(expectedRun ?? '') &&
     String(state.run) === expectedRun &&
     /^[a-f0-9]{40}$/.test(state.base ?? '') &&

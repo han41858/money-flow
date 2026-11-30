@@ -60,3 +60,11 @@ test('공급자 재시도도 개발 요청 한도를 적용받는다', async () 
   );
   assert.equal(requests, 1);
 });
+
+test('실측 최소 요청 수에 못 미치면 새 후보를 시작하지 않는다', () => {
+  const budget = createRepairBudget(100, () => 0);
+  for (let i = 0; i < 33; i++) budget.beforeRequest('codex');
+  budget.startCandidate();
+  budget.beforeRequest('codex');
+  assert.throws(() => budget.startCandidate(), { code: 'codex_request_limit' });
+});

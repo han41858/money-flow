@@ -75,6 +75,8 @@ test('재개는 기존과 새 중단 코드 모두 정확한 실행 번호와 �
     'run_error',
     'model_needs_human',
     'protected_paths_required',
+    'codex_request_limit',
+    'development_time_limit',
   ]) {
     const state = { ...checkpoint, code };
     assert(canRestartAfterHuman(state, issue, approval, '22'));

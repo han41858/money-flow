@@ -27,6 +27,7 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_FIREBASE_PROJECT_ID':
         JSON.stringify('test-project'),
       'import.meta.env.VITE_FIREBASE_APP_ID': JSON.stringify('test-app'),
+      'import.meta.env.VITE_FIREBASE_CLOUD_ENABLED': JSON.stringify('true'),
     },
     build: {
       write: false,

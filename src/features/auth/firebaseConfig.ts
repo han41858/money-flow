@@ -15,4 +15,7 @@ export const firebaseConfigured = Boolean(
   apiKey && authDomain && projectId && appId,
 );
 
+export const cloudSyncEnabled =
+  firebaseConfigured && import.meta.env.VITE_FIREBASE_CLOUD_ENABLED === 'true';
+
 export const firebaseConfig = { apiKey, authDomain, projectId, appId };

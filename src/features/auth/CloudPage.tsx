@@ -8,7 +8,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { cloudAuth, loginIssue } from './firebase';
-import { firebaseConfigured } from './firebaseConfig';
+import { cloudSyncEnabled, firebaseConfigured } from './firebaseConfig';
 import {
   saveBeforeSignOut,
   selectCloud,
@@ -79,7 +79,7 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
             setSession({ auth, user });
             const uid = user?.uid;
             void selectCloud(null);
-            if (!uid) {
+            if (!uid || !cloudSyncEnabled) {
               return;
             }
             const current = () =>
@@ -200,6 +200,17 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
         <p role="alert">
           인증을 시작할 수 없습니다. 새로고침 후 다시 시도하세요.
         </p>
+      ) : session && user && !cloudSyncEnabled ? (
+        <>
+          <p>이 환경에서는 클라우드 동기화가 아직 활성화되지 않았습니다.</p>
+          <button
+            disabled={pending !== null}
+            onClick={() => void changeSession(session)}
+          >
+            로그아웃
+          </button>
+          {feedback}
+        </>
       ) : session && user && (access === 'denied' || access === 'failed') ? (
         <>
           <p role="alert">
@@ -230,6 +241,11 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
           </button>
           {feedback}
         </>
+      )}
+      {!cloudSyncEnabled && (
+        <a className="cloud-link" href="#">
+          로컬 편집으로 돌아가기
+        </a>
       )}
     </main>
   );

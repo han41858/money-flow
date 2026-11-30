@@ -212,6 +212,66 @@ test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시
   ).toHaveCount(0);
 });
 
+test('소유자가 이메일 초대를 만들고 역할을 변경한 뒤 취소한다', async ({
+  page,
+}) => {
+  await openCloud(page);
+  await restoreSession(page);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '내 흐름' });
+  await dialog.getByLabel('Google 계정 이메일').fill('invite@example.test');
+  await dialog.getByRole('button', { name: '초대 만들기' }).click();
+  await expect(
+    dialog.getByText('invite@example.test · 수락 대기'),
+  ).toBeVisible();
+  const link = dialog.getByLabel('invite@example.test 초대 링크');
+  await expect(link).toHaveValue(/#invite=test-user\/[^/]+\/[0-9a-f-]{36}$/);
+  expect(await link.inputValue()).not.toContain('invite@example.test');
+  const role = dialog.getByLabel('invite@example.test 역할');
+  await role.selectOption('editor');
+  await expect(role).toHaveValue('editor');
+  await dialog.getByRole('button', { name: '초대 취소' }).click();
+  await expect(link).toHaveCount(0);
+});
+
+test('로그인 전의 초대 링크가 수락 화면까지 유지된다', async ({ page }) => {
+  await openCloud(page);
+  const token = '2952cff9-aba7-42a3-80b7-1eb992df6a88';
+  await page.evaluate(
+    ({ diagram, token }) => {
+      localStorage.setItem(
+        'test-invitations:' + diagram.id,
+        JSON.stringify([{ email: 'test@example.test', token, role: 'viewer' }]),
+      );
+      localStorage.setItem(
+        'test-cloud-documents:test-user',
+        JSON.stringify([
+          {
+            diagram,
+            key: 'owner/' + diagram.id,
+            role: 'viewer',
+            revision: 1,
+            fit: false,
+          },
+        ]),
+      );
+      location.hash = 'invite=owner/' + diagram.id + '/' + token;
+    },
+    { diagram: example, token },
+  );
+  await restoreSession(page);
+  await expect(page.getByRole('heading', { name: '흐름 초대' })).toBeVisible();
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await expect(page).toHaveURL(/#invite=/);
+  await page.getByRole('button', { name: '초대 수락' }).click();
+  await expect(page.getByRole('main', { name: example.name })).toBeVisible();
+  await expect(page.getByRole('button', { name: '수입 추가' })).toHaveCount(0);
+});
+
 test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시도할 수 있다', async ({
   page,
 }) => {

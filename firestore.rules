@@ -31,13 +31,50 @@ service cloud.firestore {
         && (!('sharingKey' in data) || (data.sharingKey is string && data.sharingKey.matches('^[0-9a-f-]{36}$')));
     }
 
-    function validMembership(member, key, data) {
-      return data.keys().hasOnly(['ownerId', 'diagramId', 'sharingKey', 'role'])
-        && owns(data.ownerId) && data.ownerId.matches('^[^:]+$') && member != data.ownerId
-        && data.diagramId is string && data.diagramId.matches('^[^/]+$')
+    function verifiedEmail(email) {
+      return request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email.lower() == email;
+    }
+
+    function invitationPath(owner, id, email) {
+      return /databases/$(database)/documents/users/$(owner)/diagrams/$(id)/invitations/$(email);
+    }
+
+    function membershipPath(uid, owner, id) {
+      let key = owner + ':' + id;
+      return /databases/$(database)/documents/users/$(uid)/diagramMemberships/$(key);
+    }
+
+    function validInvitation(owner, id, email, data) {
+      return data.keys().hasOnly(['token', 'role', 'sharingKey', 'memberId'])
+        && email.size() <= 254 && email == email.lower() && email.matches('^[^/@ ]+@[^/@ ]+[.][^/@ ]+$')
+        && data.token is string && data.token.matches('^[0-9a-f-]{36}$')
+        && data.role in ['editor', 'viewer']
+        && getAfter(/databases/$(database)/documents/users/$(owner)/diagrams/$(id)).data.sharingKey == data.sharingKey;
+    }
+
+    function matchesInvitation(owner, id, email, invitation) {
+      let grant = getAfter(membershipPath(invitation.memberId, owner, id)).data;
+      return grant.ownerId == owner && grant.diagramId == id
+        && grant.inviteEmail == email && grant.inviteToken == invitation.token
+        && grant.role == invitation.role && grant.sharingKey == invitation.sharingKey;
+    }
+
+    function validAcceptedMembership(uid, key, data) {
+      let path = invitationPath(data.ownerId, data.diagramId, data.inviteEmail);
+      let invite = getAfter(path).data;
+      return data.keys().hasOnly(['ownerId', 'diagramId', 'sharingKey', 'role', 'inviteEmail', 'inviteToken'])
+        && data.ownerId.matches('^[^:]+$') && uid != data.ownerId
         && key == data.ownerId + ':' + data.diagramId
-        && data.role in ['editor', 'viewer'] && approved(member)
+        && invite.memberId == uid && invite.token == data.inviteToken
+        && invite.role == data.role && invite.sharingKey == data.sharingKey
         && getAfter(/databases/$(database)/documents/users/$(data.ownerId)/diagrams/$(data.diagramId)).data.sharingKey == data.sharingKey;
+    }
+
+    function initializesSharingKey() {
+      return !('sharingKey' in resource.data) && 'sharingKey' in request.resource.data
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sharingKey']);
     }
 
     match /cloudAccess/{uid} {
@@ -51,17 +88,40 @@ service cloud.firestore {
       allow create: if signedInAndApproved() && owns(uid) && valid(request.resource.data)
         && request.resource.data.revision == 1;
       allow update: if signedInAndApproved() && valid(request.resource.data)
-        && request.resource.data.revision == resource.data.revision + 1
-        && (owns(uid) || memberRole(uid, id, resource.data) == 'editor')
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['sharingKey'])
-            || (owns(uid) && !('sharingKey' in resource.data)));
+        && ((owns(uid) && initializesSharingKey()) || (
+          request.resource.data.revision == resource.data.revision + 1
+          && (owns(uid) || memberRole(uid, id, resource.data) == 'editor')
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sharingKey'])
+        ));
+
+      match /invitations/{email} {
+        allow get: if signedInAndApproved() && (owns(uid) || verifiedEmail(email));
+        allow list: if signedInAndApproved() && owns(uid);
+        allow create: if signedInAndApproved() && owns(uid)
+          && validInvitation(uid, id, email, request.resource.data)
+          && request.resource.data.memberId == '';
+        allow update: if signedInAndApproved() && validInvitation(uid, id, email, request.resource.data)
+          && ((owns(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+            && (resource.data.memberId == '' || matchesInvitation(uid, id, email, request.resource.data)))
+          || (verifiedEmail(email) && request.auth.uid != uid && resource.data.memberId == ''
+            && request.resource.data.memberId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberId'])
+            && matchesInvitation(uid, id, email, request.resource.data)));
+        allow delete: if signedInAndApproved() && owns(uid)
+          && (resource.data.memberId == '' || !existsAfter(membershipPath(resource.data.memberId, uid, id)));
+      }
     }
 
     match /users/{uid}/diagramMemberships/{key} {
-      allow get: if signedInAndApproved() && (owns(uid) || owns(resource.data.ownerId));
+      allow get: if signedInAndApproved() && (owns(uid) || owns(key.split(':')[0]));
       allow list: if signedInAndApproved() && owns(uid);
-      allow create, update: if signedInAndApproved()
-        && validMembership(uid, key, request.resource.data);
+      allow create: if signedInAndApproved() && owns(uid)
+        && verifiedEmail(request.resource.data.inviteEmail)
+        && get(invitationPath(request.resource.data.ownerId, request.resource.data.diagramId, request.resource.data.inviteEmail)).data.memberId == ''
+        && validAcceptedMembership(uid, key, request.resource.data);
+      allow update: if signedInAndApproved() && owns(resource.data.ownerId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+        && validAcceptedMembership(uid, key, request.resource.data);
       allow delete: if signedInAndApproved() && owns(resource.data.ownerId);
     }
   }

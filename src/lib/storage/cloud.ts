@@ -2,7 +2,6 @@ import type { FirebaseApp } from 'firebase/app';
 import {
   Bytes,
   collection,
-  deleteDoc,
   doc,
   getDocFromServer,
   getDocsFromServer,
@@ -15,6 +14,7 @@ import {
 import type { Diagram } from '../../types/diagram';
 import { Conflict, type Summary } from './database';
 import { decodeDiagram } from './format';
+import { cloudInvites } from './cloudInvites';
 
 export const cloudPayloadLimit = 850 * 1024;
 const encoder = new TextEncoder();
@@ -159,6 +159,7 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
   }
   return {
     uid,
+    invites: cloudInvites(db, uid),
     async list() {
       requireConnection();
       const [own, grants] = await Promise.all([
@@ -252,34 +253,6 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
       requireConnection();
       const row = await getDocFromServer(reference(id));
       return row.exists() ? (row.data().revision as number) : null;
-    },
-    async changeMember(
-      id: string,
-      recipient: string,
-      role: Member['role'] | null,
-    ) {
-      requireConnection();
-      const diagram = owned(id);
-      const grant = doc(
-        db,
-        'users',
-        recipient,
-        'diagramMemberships',
-        `${uid}:${id}`,
-      );
-      if (role === null) {
-        await deleteDoc(grant);
-        return;
-      }
-      await runTransaction(db, async (tx) => {
-        const row = await tx.get(diagram);
-        if (!row.exists()) throw new Error('이미 삭제된 다이어그램입니다.');
-        const data = row.data();
-        const sharingKey = data.sharingKey ?? crypto.randomUUID();
-        if (!data.sharingKey)
-          tx.update(diagram, { sharingKey, revision: data.revision + 1 });
-        tx.set(grant, { ownerId: uid, diagramId: id, sharingKey, role });
-      });
     },
     watch(
       next: (snapshot: CloudSnapshot) => void,

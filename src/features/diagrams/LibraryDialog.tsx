@@ -12,6 +12,7 @@ import {
 import { editor } from '../editor/store';
 import * as library from './library';
 import { LocalImport } from './LocalImport';
+import { InvitationPanel } from '../sharing/InvitationPanel';
 import { useModalDialog } from '../../lib/editing';
 
 export function CloudEntry() {
@@ -179,6 +180,9 @@ export function LibraryDialog({
         />
       </div>
       {cloudUid && <LocalImport />}
+      {cloudUid && cloudRole === 'owner' && flowKey && (
+        <InvitationPanel key={flowKey} id={flowKey} owner={cloudUid} />
+      )}
       {cloudRole !== 'viewer' && (
         <section className="document-actions">
           <h3>현재 흐름 관리</h3>

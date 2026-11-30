@@ -164,6 +164,25 @@ export function canRestartUnpublished(state, event, approval) {
   );
 }
 
+export function canRestartAfterHuman(state, issue, approval, expectedRun) {
+  return Boolean(
+    state?.status === 'needs_human' &&
+    state.code === 'run_error' &&
+    /^[1-9]\d*$/.test(expectedRun ?? '') &&
+    String(state.run) === expectedRun &&
+    /^[a-f0-9]{40}$/.test(state.base ?? '') &&
+    state.head === state.base &&
+    !state.published &&
+    !state.pr &&
+    !state.observedHead &&
+    authorized(issue) &&
+    state.issueHash === fingerprint(issue) &&
+    approval?.event === 'labeled' &&
+    approval.actor?.login &&
+    approval.id === state.approval,
+  );
+}
+
 export function canResumeReview(state, issue, expectedHead) {
   const statusAllows = expectedHead
     ? [

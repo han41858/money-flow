@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   assertPull,
   authorized,
+  canRestartAfterHuman,
   canRestartUnpublished,
   canResumeReview,
   createGitHub,
@@ -528,6 +529,48 @@ test('새 승인으로만 미게시 준비 실패를 한 번 재개한다', () =
     { status: 'waiting_ci' },
   ]) {
     assert(!canRestartUnpublished({ ...state, ...change }, event, approval));
+  }
+});
+
+test('게시 전 일반 중단은 정확한 실행 번호와 유지된 승인으로만 수동 재시작한다', () => {
+  const state = {
+    status: 'needs_human',
+    code: 'run_error',
+    run: 46349180032,
+    head,
+    base: head,
+    issueHash: fingerprint(issue),
+    approval: 41,
+  };
+  const approval = { id: 41, event: 'labeled', actor: { login: 'owner' } };
+  const run = String(state.run);
+  assert(canRestartAfterHuman(state, issue, approval, run));
+  assert(!canRestartAfterHuman(state, issue, approval, '46349180031'));
+  assert(!canRestartAfterHuman(state, issue, { ...approval, id: 42 }, run));
+  assert(
+    !canRestartAfterHuman(state, issue, { ...approval, actor: null }, run),
+  );
+  for (const change of [
+    { published: true },
+    { pr: 20 },
+    { observedHead: head },
+    { head: 'b'.repeat(40) },
+    { status: 'developing' },
+    { code: 'dependency_blocked' },
+  ]) {
+    assert(
+      !canRestartAfterHuman({ ...state, ...change }, issue, approval, run),
+    );
+  }
+  for (const change of [
+    { body: 'changed' },
+    { labels: [] },
+    { labels: [...issue.labels, { name: 'ai:stop' }] },
+    { state: 'closed' },
+  ]) {
+    assert(
+      !canRestartAfterHuman(state, { ...issue, ...change }, approval, run),
+    );
   }
 });
 

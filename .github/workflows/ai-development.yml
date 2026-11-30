@@ -24,10 +24,13 @@ on:
         required: true
         type: number
       phase:
-        description: 'Resume CI/closure or retry an interrupted Claude review'
+        description: 'Resume development, review, CI/closure, or merge synchronization'
         type: choice
         default: complete
-        options: [complete, review, dependency, sync]
+        options: [complete, review, restart, dependency, sync]
+      expected_run:
+        description: 'Run ID from the current stopped issue checkpoint (restart only)'
+        type: string
       expected_head:
         description: 'Exact PR HEAD SHA after manually resolving a conflict (review only)'
         type: string
@@ -53,7 +56,7 @@ jobs:
       github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/dev' &&
       ((github.event_name == 'issues' && github.event.label.name == 'ai:develop') ||
-       (github.event_name == 'workflow_dispatch' && (inputs.phase == 'review' || inputs.phase == 'dependency')))
+       (github.event_name == 'workflow_dispatch' && (inputs.phase == 'review' || inputs.phase == 'restart' || inputs.phase == 'dependency')))
     runs-on: ubuntu-24.04
     environment: ai-development
     timeout-minutes: 65

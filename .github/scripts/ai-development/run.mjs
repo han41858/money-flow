@@ -15,6 +15,7 @@ import {
   approvalLabel,
   assertPull,
   authorized,
+  canRestartAfterHuman,
   canRestartUnpublished,
   canResumeReview,
   baseBranch,
@@ -52,7 +53,7 @@ const sha = /^[a-f0-9]{40}$/;
 let state;
 let reviewResumeStarted = false;
 let dependencyPreflight = false;
-let dependencyStarted = false;
+let developmentStarted = false;
 class DependencyBaseChanged extends Stop {}
 
 class ReviewStop extends Stop {
@@ -155,8 +156,12 @@ async function develop() {
   const dependencyResume =
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
     event.inputs?.phase === 'dependency';
+  const manualRestart =
+    env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+    event.inputs?.phase === 'restart';
   if (
     !dependencyResume &&
+    !manualRestart &&
     (env.GITHUB_EVENT_NAME !== 'issues' ||
       event.action !== 'labeled' ||
       event.label?.name !== approvalLabel)
@@ -172,7 +177,13 @@ async function develop() {
     !state.published &&
     approval?.event === 'labeled' &&
     approval.id !== state.approval;
-  if (state && !restarting && !dependencyResume && !reapprovedDependency) {
+  if (
+    state &&
+    !restarting &&
+    !dependencyResume &&
+    !manualRestart &&
+    !reapprovedDependency
+  ) {
     console.log(
       `이슈 #${issueNumber}의 작업 기록이 있어 중복 실행을 건너뜁니다. 현재 상태: ${safeText(state.status)}. 이슈의 마지막 AI 개발 기록을 확인하세요.`,
     );
@@ -181,15 +192,27 @@ async function develop() {
   const issue = await gh.repo(issuePath);
   if (dependencyResume && !canResumeDependency(state, issue, approval)) return;
   if (
+    manualRestart &&
+    !canRestartAfterHuman(state, issue, approval, event.inputs?.expected_run)
+  )
+    throw new Stop(
+      '재시작하려면 현재 중단된 실행 번호, 변경되지 않은 이슈와 기존 승인, 게시 전 상태가 필요합니다.',
+    );
+  if (
     !authorized(issue) ||
-    (!dependencyResume && fingerprint(issue) !== fingerprint(event.issue))
+    (!dependencyResume &&
+      !manualRestart &&
+      fingerprint(issue) !== fingerprint(event.issue))
   )
     throw new Stop('이슈 또는 승인 라벨이 바뀌었습니다.');
   if (
     approval?.event !== 'labeled' ||
-    (!dependencyResume && approval.actor?.login !== event.sender.login)
+    (!dependencyResume &&
+      !manualRestart &&
+      approval.actor?.login !== event.sender.login)
   )
     throw new Stop('실행 이벤트와 현재 ai:develop 승인자가 일치하지 않습니다.');
+  if (manualRestart) await gh.assertMaintainer(approval.actor.login);
   if (dependencyResume) {
     dependencyPreflight = true;
     await gh.assertMaintainer(approval.actor.login);
@@ -284,7 +307,7 @@ async function develop() {
       (state?.uiSpecRestarts ?? 0) + Number(Boolean(restartingUiSpec)),
   };
   dependencyPreflight = false;
-  dependencyStarted = true;
+  developmentStarted = true;
   await gh.record(state, 'developing', '격리 검증 환경을 준비합니다.');
   prepareValidation();
   await guard();
@@ -751,7 +774,8 @@ try {
   } else if (
     state &&
     mode !== 'sync' &&
-    (event.inputs?.phase !== 'dependency' || dependencyStarted) &&
+    (!['dependency', 'restart'].includes(event.inputs?.phase) ||
+      developmentStarted) &&
     (mode !== 'resume-review' || reviewResumeStarted) &&
     state.status !== 'ci_failed' &&
     state.status !== 'completed'

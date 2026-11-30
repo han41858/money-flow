@@ -15,6 +15,7 @@ import {
   useLibrary,
 } from '../diagrams/library';
 import { Logo } from '../../app/Logo';
+import { InvitationPage } from '../sharing/InvitationPage';
 
 const App = lazy(() =>
   import('../../app/App').then((m) => ({ default: m.App })),
@@ -50,7 +51,9 @@ function GoogleGlyph() {
 type Session = { auth: Auth; user: User | null };
 type CloudAccess = 'checking' | 'approved' | 'denied' | 'failed';
 
-function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
+type CloudPageProps = { sharedUrl?: string; invitationHash?: string };
+
+function CloudSession({ sharedUrl, invitationHash }: CloudPageProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
   const [access, setAccess] = useState<CloudAccess>('checking');
@@ -174,6 +177,18 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
   );
 
   if (connected && session) {
+    if (invitationHash && user) {
+      return (
+        <InvitationPage
+          key={user.uid + invitationHash}
+          hash={invitationHash}
+          email={user.email ?? ''}
+          signOut={() => void changeSession(session)}
+          signingOut={pending !== null}
+          feedback={feedback}
+        />
+      );
+    }
     return (
       <section aria-label="개인 클라우드 계정">
         <App
@@ -209,7 +224,7 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
         <span className="logo-tile">
           <Logo size={30} />
         </span>{' '}
-        Money Flow
+        {invitationHash ? '흐름 초대' : 'Money Flow'}
       </h1>
       {failed ? (
         <p role="alert">
@@ -270,8 +285,8 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
   );
 }
 
-export default function CloudPage({ sharedUrl }: { sharedUrl?: string }) {
-  if (firebaseConfigured) return <CloudSession sharedUrl={sharedUrl} />;
+export default function CloudPage(props: CloudPageProps) {
+  if (firebaseConfigured) return <CloudSession {...props} />;
   return (
     <main className="library-start cloud-page">
       <h1>개인 클라우드</h1>

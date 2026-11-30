@@ -14,6 +14,8 @@ import {
   retainCloudDraft,
 } from '../../lib/storage/cloudDraft';
 import { downloadBlob } from '../../lib/download';
+import type { Invitation, InviteRole } from '../../lib/storage/cloudInvites';
+import type { InviteLink } from '../sharing/inviteLink';
 import {
   blankDiagram,
   copyDiagram,
@@ -463,6 +465,45 @@ export function open(id: string) {
   });
 }
 
+function ownerInvites(id: string) {
+  if (!cloud || state().cloudRole !== 'owner' || state().flowKey !== id)
+    throw new Error('소유자만 초대를 관리할 수 있습니다.');
+  return cloud.invites;
+}
+
+export async function listCloudInvitations(id: string) {
+  return ownerInvites(id).list(id);
+}
+
+export function createCloudInvitation(
+  id: string,
+  email: string,
+  role: InviteRole,
+) {
+  return enqueue(async () => {
+    const invites = ownerInvites(id);
+    await flush();
+    await invites.create(id, email, role);
+  });
+}
+
+export function changeCloudInvitation(
+  id: string,
+  invite: Invitation,
+  role: InviteRole | null,
+) {
+  return enqueue(() => ownerInvites(id).change(id, invite, role));
+}
+
+export function acceptCloudInvitation(invite: InviteLink, email: string) {
+  return action(async () => {
+    if (!cloud) throw new Error('개인 클라우드에 연결되지 않았습니다.');
+    await flush();
+    const key = await cloud.invites.accept(invite, email);
+    activate(await cloud.openDiagram(key));
+  });
+}
+
 async function createFrom(diagram: Diagram) {
   activate(await storage().insert(diagram));
   advertise(diagram.id);
@@ -530,9 +571,10 @@ export function remove() {
     const { cloudRole } = state();
     if (cloudRole && cloudRole !== 'owner')
       throw new Error('소유자만 흐름을 삭제할 수 있습니다.');
-    await flush();
+    if (!cloud) await flush();
     const id = editor.current().id;
     const next = await storage().removeDiagram(id, revision);
+    if (cloud && state().dirty) clearDraft();
     if (next) activate(next);
     else deactivate();
     advertise(id);

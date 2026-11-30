@@ -5,6 +5,7 @@ import type {
   CloudSnapshot,
   CloudStorage,
 } from '../src/lib/storage/cloud';
+import type { Invitation } from '../src/lib/storage/cloudInvites';
 import { Conflict } from '../src/lib/storage/database';
 
 type TestRow = {
@@ -99,8 +100,41 @@ export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
       write(read().filter(({ diagram }) => diagram.id !== id));
       return null;
     },
-    async changeMember() {
-      throw new Error('Use the Firestore emulator for membership writes.');
+    invites: {
+      async clearForDeletion() {},
+      async list(id) {
+        return JSON.parse(
+          localStorage.getItem(`test-invitations:${id}`) ?? '[]',
+        ) as Invitation[];
+      },
+      async create(id, input, role) {
+        const email = input.trim().toLowerCase();
+        const rows = await this.list(id);
+        if (rows.some((row) => row.email === email))
+          throw new Error('이미 초대했거나 공유 중인 이메일입니다.');
+        rows.push({
+          email,
+          role,
+          token: crypto.randomUUID(),
+          memberId: '',
+          sharingKey: 'fixture',
+        });
+        localStorage.setItem(`test-invitations:${id}`, JSON.stringify(rows));
+      },
+      async change(id, invite, role) {
+        const rows = (await this.list(id)).filter(
+          (row) => row.token !== invite.token,
+        );
+        if (role) rows.push({ ...invite, role });
+        localStorage.setItem(`test-invitations:${id}`, JSON.stringify(rows));
+      },
+      async accept({ ownerId, diagramId, token }, email) {
+        const row = (await this.list(diagramId)).find(
+          (row) => row.token === token && row.email === email,
+        );
+        if (!row) throw new Error('No matching test invitation.');
+        return ownerId + '/' + diagramId;
+      },
     },
     watch(next) {
       watchers.add(next);

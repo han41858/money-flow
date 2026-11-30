@@ -221,3 +221,22 @@
 .local-import {
   margin-block: 12px;
 }
+
+.invitation-list {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.invitation-list li {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.invitation-list input {
+  width: 100%;
+  min-width: 0;
+}

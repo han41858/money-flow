@@ -2,7 +2,6 @@ import type { FirebaseApp } from 'firebase/app';
 import {
   Bytes,
   collection,
-  deleteDoc,
   doc,
   getDocFromServer,
   getDocsFromServer,
@@ -15,6 +14,7 @@ import {
 import type { Diagram } from '../../types/diagram';
 import { Conflict, type Summary } from './database';
 import { decodeDiagram } from './format';
+import { cloudInvites } from './cloudInvites';
 
 export const cloudPayloadLimit = 850 * 1024;
 const encoder = new TextEncoder();
@@ -133,6 +133,7 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
   const db = getFirestore(app);
   const flows = collection(db, 'users', uid, 'diagrams');
   const memberships = collection(db, 'users', uid, 'diagramMemberships');
+  const invites = cloudInvites(db, uid);
   const owned = (id: string) => doc(flows, id);
   const shared = (owner: string, id: string) =>
     doc(db, 'users', owner, 'diagrams', id);
@@ -159,6 +160,7 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
   }
   return {
     uid,
+    invites,
     async list() {
       requireConnection();
       const [own, grants] = await Promise.all([
@@ -240,46 +242,34 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
     async removeDiagram(id: string, expected: number) {
       requireConnection();
       const ref = reference(id);
-      await runTransaction(db, async (tx) => {
+      const shared = await runTransaction(db, async (tx) => {
         const old = await tx.get(ref);
-        const actual = old.exists() ? old.data().revision : null;
+        const data = old.data();
+        const actual = data?.revision ?? null;
         if (actual !== expected) throw new Conflict(actual);
-        tx.delete(ref);
+        if (!data?.sharingKey) {
+          tx.delete(ref);
+          return false;
+        }
+        if (!data.sharingClosed) tx.update(ref, { sharingClosed: true });
+        return true;
       });
+      if (shared) {
+        await invites.clearForDeletion(id);
+        await runTransaction(db, async (tx) => {
+          const current = (await tx.get(ref)).data();
+          if (!current) return;
+          if (current.revision !== expected || !current.sharingClosed)
+            throw new Conflict(current.revision);
+          tx.delete(ref);
+        });
+      }
       return null;
     },
     async revisionOf(id: string) {
       requireConnection();
       const row = await getDocFromServer(reference(id));
       return row.exists() ? (row.data().revision as number) : null;
-    },
-    async changeMember(
-      id: string,
-      recipient: string,
-      role: Member['role'] | null,
-    ) {
-      requireConnection();
-      const diagram = owned(id);
-      const grant = doc(
-        db,
-        'users',
-        recipient,
-        'diagramMemberships',
-        `${uid}:${id}`,
-      );
-      if (role === null) {
-        await deleteDoc(grant);
-        return;
-      }
-      await runTransaction(db, async (tx) => {
-        const row = await tx.get(diagram);
-        if (!row.exists()) throw new Error('이미 삭제된 다이어그램입니다.');
-        const data = row.data();
-        const sharingKey = data.sharingKey ?? crypto.randomUUID();
-        if (!data.sharingKey)
-          tx.update(diagram, { sharingKey, revision: data.revision + 1 });
-        tx.set(grant, { ownerId: uid, diagramId: id, sharingKey, role });
-      });
     },
     watch(
       next: (snapshot: CloudSnapshot) => void,

@@ -4,8 +4,8 @@ export const browserLocalPersistence = {};
 export const browserPopupRedirectResolver = {};
 export class GoogleAuthProvider {}
 
-type TestUser = { uid: string };
-const user: TestUser = { uid: 'test-user' };
+type TestUser = { uid: string; email: string };
+const user: TestUser = { uid: 'test-user', email: 'test@example.test' };
 const storageKey = 'test-cloud-session';
 const auth = {
   app: undefined as unknown,

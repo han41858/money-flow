@@ -23,7 +23,10 @@ function Root() {
   return (
     <Suspense fallback={<main role="status">화면을 여는 중…</main>}>
       {cloudSyncEnabled && !local ? (
-        <CloudPage sharedUrl={hash.startsWith('#share') ? url : undefined} />
+        <CloudPage
+          sharedUrl={hash.startsWith('#share') ? url : undefined}
+          invitationHash={hash.startsWith('#invite=') ? hash : undefined}
+        />
       ) : hash.startsWith('#share') ? (
         <SharedPage key={url} url={url} />
       ) : hash === '#cloud' && !local ? (

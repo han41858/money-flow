@@ -12,9 +12,10 @@ export function dependencyReferences(issue) {
   const references = new Map();
   for (const line of (issue.body ?? '').split('\n')) {
     const declaration = line.trim();
-    const kind =
-      /^선행 (이슈)\s*:/.exec(declaration)?.[1] ??
-      /^선행 (PR)(?=\s|[:：#]|$)/.exec(declaration)?.[1];
+    // Recognize misspelled PR declarations before enforcing the canonical syntax.
+    const kind = /^선행\s*PR(?=\s|[:：#]|$)/i.test(declaration)
+      ? 'PR'
+      : /^선행 (이슈)\s*:/.exec(declaration)?.[1];
     if (!kind) continue;
     const number = Number(
       /^선행 (이슈|PR)\s*:\s*#([1-9]\d*)$/.exec(declaration)?.[2],

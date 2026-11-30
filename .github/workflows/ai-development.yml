@@ -2,13 +2,14 @@ name: AI development
 run-name: >-
   AI development ·
   ${{ github.event_name == 'schedule' && 'Check dependencies' ||
+      (github.event_name == 'issues' && github.event.action == 'closed' && format('Check dependencies · Issue #{0}', github.event.issue.number)) ||
       github.event_name == 'workflow_run' && format('Finish after CI · {0}', github.event.workflow_run.head_branch) ||
       github.event_name == 'pull_request_target' && format('Sync merge · PR #{0}', github.event.pull_request.number) ||
       format('{0} · Issue #{1}', inputs.phase || 'Develop and review', github.event.issue.number || inputs.issue) }}
 
 on:
   issues:
-    types: [labeled]
+    types: [labeled, closed]
   pull_request_target:
     types: [closed]
   workflow_run:
@@ -67,6 +68,7 @@ jobs:
       pull-requests: write
     outputs:
       ready: ${{ steps.develop.outputs.ready }}
+      waiting_issue: ${{ steps.develop.outputs.waiting_issue }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -107,6 +109,8 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+    outputs:
+      completed_issue: ${{ steps.complete.outputs.completed_issue }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -115,12 +119,22 @@ jobs:
         with:
           node-version: 24
       - name: Verify CI, merge, and confirm issue closure
+        id: complete
         run: node .github/scripts/ai-development/run.mjs complete
         env:
           GH_TOKEN: ${{ github.token }}
 
   dependencies:
-    if: github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' && github.event_name == 'schedule'
+    needs: [develop, complete]
+    if: >-
+      always() && !cancelled() &&
+      github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' &&
+      (github.event_name == 'schedule' || needs.develop.outputs.waiting_issue != '' ||
+       needs.complete.outputs.completed_issue != '' ||
+       (github.event_name == 'issues' && github.event.action == 'closed' &&
+        github.event.issue.state_reason == 'completed') ||
+       (github.event_name == 'pull_request_target' && github.event.pull_request.merged &&
+        github.event.pull_request.base.ref == 'dev'))
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
@@ -131,13 +145,16 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: dev
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
-      - run: node .github/scripts/ai-development/run.mjs schedule-dependencies
+      - run: node .github/scripts/ai-development/run.mjs scan-dependencies
         env:
           GH_TOKEN: ${{ github.token }}
+          COMPLETED_DEPENDENCY: ${{ needs.complete.outputs.completed_issue }}
+          WAITING_DEPENDENT: ${{ needs.develop.outputs.waiting_issue }}
 
   sync:
     if: >-

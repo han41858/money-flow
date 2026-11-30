@@ -182,6 +182,7 @@ export function createCompletion({
       'completed',
       `PR #${state.pr}를 dev에 squash merge했고 이슈 완료를 확인했습니다. ${cleanup}`,
     );
+    return issueNumber;
   }
 
   async function complete(ciRun) {
@@ -231,7 +232,7 @@ export function createCompletion({
       pull = await gh.repo(path);
       if (!pull.merged) throw error;
     }
-    await closeIssue(await gh.repo(path));
+    return closeIssue(await gh.repo(path));
   }
 
   async function syncManualMerge() {

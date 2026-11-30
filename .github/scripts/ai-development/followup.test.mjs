@@ -11,6 +11,7 @@ import {
   canResumeDependency,
   dependencyRetry,
   dependencyNumbers,
+  dependencyScan,
   dispatchReadyDependencies,
   pendingDependencies,
 } from './dependencies.mjs';
@@ -114,6 +115,78 @@ const waiting = {
   approval: approval.id,
 };
 
+test('외부 종료·dev 병합과 자동 완료에서 후속 검사를 시작한다', () => {
+  const event = { repository: { full_name: repository } };
+  assert.deepEqual(dependencyScan('workflow_run', event, { completed: '3' }), {
+    completed: 3,
+  });
+  assert.deepEqual(
+    dependencyScan(
+      'issues',
+      {
+        ...event,
+        action: 'closed',
+        issue: { number: 3, state_reason: 'completed' },
+      },
+      {},
+    ),
+    { completed: 3 },
+  );
+  assert.deepEqual(
+    dependencyScan(
+      'pull_request_target',
+      {
+        ...event,
+        action: 'closed',
+        pull_request: { merged: true, base: { ref: 'dev' } },
+      },
+      {},
+    ),
+    {},
+  );
+  assert.deepEqual(dependencyScan('schedule', event, {}), {});
+  assert.deepEqual(
+    dependencyScan(
+      'issues',
+      { ...event, action: 'labeled' },
+      { waiting: '10' },
+    ),
+    { waiting: 10 },
+  );
+  assert.equal(
+    dependencyScan(
+      'issues',
+      {
+        ...event,
+        action: 'closed',
+        issue: { number: 3, state_reason: 'not_planned' },
+      },
+      {},
+    ),
+    null,
+  );
+  assert.equal(
+    dependencyScan(
+      'pull_request_target',
+      {
+        ...event,
+        action: 'closed',
+        pull_request: { merged: true, base: { ref: 'main' } },
+      },
+      {},
+    ),
+    null,
+  );
+  assert.equal(
+    dependencyScan(
+      'schedule',
+      { repository: { full_name: 'another/repo' } },
+      {},
+    ),
+    null,
+  );
+});
+
 test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 모두 확인한다', async () => {
   assert.deepEqual(dependencyNumbers(issue), [3]);
   assert.throws(() => dependencyNumbers({ ...issue, body: '선행 이슈: #10' }));
@@ -142,6 +215,17 @@ test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 �
     }),
   };
   assert.deepEqual(await pendingDependencies(gh, issue), []);
+  assert.deepEqual(
+    await pendingDependencies(
+      {
+        ...gh,
+        repo: async (path) =>
+          path === '/issues/4' ? { state: 'open' } : gh.repo(path),
+      },
+      { ...issue, body: issue.body + '\n선행 이슈: #4' },
+    ),
+    [4],
+  );
   assert.deepEqual(
     await pendingDependencies(
       {
@@ -179,7 +263,8 @@ test('후속 재개는 원래 승인과 범위가 유지된 대기 이슈에만 
   assert(!canResumeDependency(waiting, { ...issue, body: '' }, approval));
   assert(!canResumeDependency(waiting, issue, { ...approval, id: 20 }));
   const calls = [];
-  await dispatchReadyDependencies({
+  let currentState = waiting;
+  const gh = {
     pages: async () => [
       issue,
       {
@@ -188,7 +273,7 @@ test('후속 재개는 원래 승인과 범위가 유지된 대기 이슈에만 
         labels: [{ name: 'ai:develop' }, { name: 'ai:stop' }],
       },
     ],
-    state: async () => waiting,
+    state: async () => currentState,
     approval: async () => approval,
     assertMaintainer: async (login) => assert.equal(login, 'maintainer'),
     repo: async (path, request) => {
@@ -215,7 +300,12 @@ test('후속 재개는 원래 승인과 범위가 유지된 대기 이슈에만 
         },
       },
     }),
-  });
+  };
+  await dispatchReadyDependencies(gh, { completed: 4 });
+  assert.deepEqual(calls, []);
+  await dispatchReadyDependencies(gh, { completed: 3 });
+  currentState = { ...waiting, status: 'developing' };
+  await dispatchReadyDependencies(gh);
   assert.deepEqual(calls, [
     { ref: 'dev', inputs: { issue: '10', phase: 'dependency' } },
   ]);
@@ -361,4 +451,44 @@ test('CI 실행 중에는 바로 반환하고 완료된 현재 시도의 verify�
   settled = true;
   await assert.rejects(completion.complete(run), /필수 CI를 통과하지/);
   assert.deepEqual(actions, ['ci_failed']);
+});
+
+test('자동 완료는 dev 머지와 완료 종료를 확인한 뒤에만 후속 검사에 번호를 전달한다', async () => {
+  const state = {
+    issue: 10,
+    pr: 26,
+    branch,
+    head,
+    reviewedHead: head,
+    status: 'waiting_ci',
+  };
+  const statuses = [];
+  let issue = { state: 'closed', state_reason: 'not_planned' };
+  const completion = createCompletion({
+    gh: {
+      async repo(path) {
+        if (path === '/pulls/26')
+          return {
+            ...pull,
+            number: 26,
+            merge_commit_sha: head,
+            body: issueMarker(10),
+          };
+        if (path.startsWith('/compare/'))
+          return { merge_base_commit: { sha: head } };
+        if (path === '/issues/10') return issue;
+        return { delete_branch_on_merge: false };
+      },
+      async record(_, status) {
+        statuses.push(status);
+      },
+    },
+    state,
+    issueNumber: 10,
+  });
+  await assert.rejects(completion.complete(), /완료 사유/);
+  assert.deepEqual(statuses, ['merged']);
+  issue = { state: 'closed', state_reason: 'completed' };
+  assert.equal(await completion.complete(), 10);
+  assert.deepEqual(statuses, ['merged', 'merged', 'completed']);
 });

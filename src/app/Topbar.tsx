@@ -2,7 +2,7 @@ import { useStore } from 'zustand';
 import { FilePlus2, FolderOpen, Redo2, Share2, Undo2 } from 'lucide-react';
 import type { Diagram } from '../types/diagram';
 import { FlowName } from '../features/diagrams/FlowName';
-import { createBlank } from '../features/diagrams/library';
+import { createBlank, useLibrary } from '../features/diagrams/library';
 import { editor } from '../features/editor/store';
 import { Logo } from './Logo';
 
@@ -17,6 +17,8 @@ export function Topbar({
 }) {
   const undoable = useStore(editor.history, (s) => s.pastStates.length > 0);
   const redoable = useStore(editor.history, (s) => s.futureStates.length > 0);
+  const role = useLibrary((s) => s.cloudRole);
+  const readOnly = role === 'viewer';
   return (
     <header className="topbar">
       <div className="brand">
@@ -24,33 +26,43 @@ export function Topbar({
         Money Flow
       </div>
       <span className="header-divider" />
-      <FlowName key={diagram.id} name={diagram.name} />
+      {readOnly ? (
+        <p className="workspace-title">{diagram.name} · 읽기 전용</p>
+      ) : (
+        <FlowName key={diagram.id} name={diagram.name} />
+      )}
       <div className="history-tools">
-        <button
-          aria-label="실행 취소"
-          title="실행 취소 (Ctrl/⌘ Z)"
-          disabled={!undoable}
-          onClick={() => editor.history.getState().undo()}
-        >
-          <Undo2 size={17} />
-        </button>
-        <button
-          aria-label="다시 실행"
-          title="다시 실행 (Ctrl/⌘ Shift Z)"
-          disabled={!redoable}
-          onClick={() => editor.history.getState().redo()}
-        >
-          <Redo2 size={17} />
-        </button>
-        <button
-          className="fresh share-trigger"
-          aria-label="공유"
-          title="공유"
-          onClick={() => setShareOpen(true)}
-        >
-          <Share2 size={15} />
-          <span>공유</span>
-        </button>
+        {!readOnly && (
+          <>
+            <button
+              aria-label="실행 취소"
+              title="실행 취소 (Ctrl/⌘ Z)"
+              disabled={!undoable}
+              onClick={() => editor.history.getState().undo()}
+            >
+              <Undo2 size={17} />
+            </button>
+            <button
+              aria-label="다시 실행"
+              title="다시 실행 (Ctrl/⌘ Shift Z)"
+              disabled={!redoable}
+              onClick={() => editor.history.getState().redo()}
+            >
+              <Redo2 size={17} />
+            </button>
+          </>
+        )}
+        {role !== 'editor' && !readOnly && (
+          <button
+            className="fresh share-trigger"
+            aria-label="공유"
+            title="공유"
+            onClick={() => setShareOpen(true)}
+          >
+            <Share2 size={15} />
+            <span>공유</span>
+          </button>
+        )}
         <button className="fresh" onClick={() => setLibraryOpen(true)}>
           <FolderOpen size={15} />내 흐름
         </button>

@@ -5,19 +5,39 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    function hasCloudAccess(uid) {
-      return owns(uid)
-        && get(/databases/$(database)/documents/cloudAccess/$(uid)).data.enabled == true;
+    function approved(uid) {
+      return get(/databases/$(database)/documents/cloudAccess/$(uid)).data.enabled == true;
+    }
+
+    function signedInAndApproved() {
+      return request.auth != null && approved(request.auth.uid);
+    }
+
+    function memberRole(owner, id, diagram) {
+      let key = owner + ':' + id;
+      let membership = get(/databases/$(database)/documents/users/$(request.auth.uid)/diagramMemberships/$(key)).data;
+      return 'sharingKey' in diagram && membership.sharingKey == diagram.sharingKey
+        ? membership.role : '';
     }
 
     function valid(data) {
       return data.keys().hasAll(['name', 'updatedAt', 'schemaVersion', 'revision', 'payload'])
-        && data.keys().hasOnly(['name', 'updatedAt', 'schemaVersion', 'revision', 'payload'])
+        && data.keys().hasOnly(['name', 'updatedAt', 'schemaVersion', 'revision', 'payload', 'sharingKey'])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 1024
         && data.updatedAt is string && data.updatedAt.size() <= 40
         && data.schemaVersion == 2
         && data.revision is int
-        && data.payload is bytes && data.payload.size() > 0 && data.payload.size() <= 870400;
+        && data.payload is bytes && data.payload.size() > 0 && data.payload.size() <= 870400
+        && (!('sharingKey' in data) || (data.sharingKey is string && data.sharingKey.matches('^[0-9a-f-]{36}$')));
+    }
+
+    function validMembership(member, key, data) {
+      return data.keys().hasOnly(['ownerId', 'diagramId', 'sharingKey', 'role'])
+        && owns(data.ownerId) && data.ownerId.matches('^[^:]+$') && member != data.ownerId
+        && data.diagramId is string && data.diagramId.matches('^[^/]+$')
+        && key == data.ownerId + ':' + data.diagramId
+        && data.role in ['editor', 'viewer'] && approved(member)
+        && getAfter(/databases/$(database)/documents/users/$(data.ownerId)/diagrams/$(data.diagramId)).data.sharingKey == data.sharingKey;
     }
 
     match /cloudAccess/{uid} {
@@ -25,11 +45,24 @@ service cloud.firestore {
     }
 
     match /users/{uid}/diagrams/{id} {
-      allow read, delete: if hasCloudAccess(uid);
-      allow create: if hasCloudAccess(uid) && valid(request.resource.data)
+      allow list, delete: if signedInAndApproved() && owns(uid);
+      allow get: if signedInAndApproved()
+        && (owns(uid) || memberRole(uid, id, resource.data) in ['editor', 'viewer']);
+      allow create: if signedInAndApproved() && owns(uid) && valid(request.resource.data)
         && request.resource.data.revision == 1;
-      allow update: if hasCloudAccess(uid) && valid(request.resource.data)
-        && request.resource.data.revision == resource.data.revision + 1;
+      allow update: if signedInAndApproved() && valid(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1
+        && (owns(uid) || memberRole(uid, id, resource.data) == 'editor')
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['sharingKey'])
+            || (owns(uid) && !('sharingKey' in resource.data)));
+    }
+
+    match /users/{uid}/diagramMemberships/{key} {
+      allow get: if signedInAndApproved() && (owns(uid) || owns(resource.data.ownerId));
+      allow list: if signedInAndApproved() && owns(uid);
+      allow create, update: if signedInAndApproved()
+        && validMembership(uid, key, request.resource.data);
+      allow delete: if signedInAndApproved() && owns(resource.data.ownerId);
     }
   }
 }

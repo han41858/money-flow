@@ -1,9 +1,19 @@
 import type { FirebaseApp } from 'firebase/app';
 import type { Diagram } from '../src/types/diagram';
-import type { CloudSnapshot, CloudStorage } from '../src/lib/storage/cloud';
+import type {
+  CloudRole,
+  CloudSnapshot,
+  CloudStorage,
+} from '../src/lib/storage/cloud';
 import { Conflict } from '../src/lib/storage/database';
 
-type TestRow = { diagram: Diagram; revision: number; fit: false };
+type TestRow = {
+  diagram: Diagram;
+  revision: number;
+  fit: false;
+  key?: string;
+  role?: CloudRole;
+};
 
 export function watchCloudAccess(
   _app: FirebaseApp,
@@ -23,13 +33,14 @@ export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
   const read = (): TestRow[] => JSON.parse(localStorage.getItem(key) ?? '[]');
   function snapshot(rows = read()) {
     return {
-      entries: rows.map(({ diagram: { id, name, updatedAt } }) => ({
-        id,
+      entries: rows.map(({ diagram: { id, name, updatedAt }, key, role }) => ({
+        id: key ?? id,
         name,
         updatedAt,
+        role,
       })),
       revisions: new Map(
-        rows.map(({ diagram, revision }) => [diagram.id, revision]),
+        rows.map(({ diagram, revision, key }) => [key ?? diagram.id, revision]),
       ),
     };
   }
@@ -38,7 +49,10 @@ export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
     for (const notify of watchers) notify(snapshot(rows));
   }
   async function revisionOf(id: string) {
-    return read().find(({ diagram }) => diagram.id === id)?.revision ?? null;
+    return (
+      read().find(({ diagram, key }) => (key ?? diagram.id) === id)?.revision ??
+      null
+    );
   }
   return {
     uid,
@@ -47,22 +61,34 @@ export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
       return snapshot().entries;
     },
     async openDiagram(id) {
-      const row = read().find(({ diagram }) => diagram.id === id);
+      const row = read().find(({ diagram, key }) => (key ?? diagram.id) === id);
       if (!row) throw new Error('No such test document.');
-      return row;
+      return {
+        ...row,
+        key: row.key ?? row.diagram.id,
+        role: row.role ?? 'owner',
+      };
     },
     async insert(diagram) {
-      const row = { diagram, revision: 1, fit: false } as const;
+      const row = {
+        diagram,
+        revision: 1,
+        fit: false,
+        key: diagram.id,
+        role: 'owner',
+      } as const;
       write([...read(), row]);
       return row;
     },
-    async save(diagram, expected) {
-      const actual = await revisionOf(diagram.id);
+    async save(diagram, expected, key = diagram.id) {
+      const actual = await revisionOf(key);
       if (actual !== expected) throw new Conflict(actual);
       const revision = expected + 1;
       write(
         read().map((row) =>
-          row.diagram.id === diagram.id ? { ...row, diagram, revision } : row,
+          (row.key ?? row.diagram.id) === key
+            ? { ...row, diagram, revision }
+            : row,
         ),
       );
       return revision;
@@ -72,6 +98,9 @@ export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
       if (actual !== expected) throw new Conflict(actual);
       write(read().filter(({ diagram }) => diagram.id !== id));
       return null;
+    },
+    async changeMember() {
+      throw new Error('Use the Firestore emulator for membership writes.');
     },
     watch(next) {
       watchers.add(next);

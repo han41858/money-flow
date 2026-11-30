@@ -2,7 +2,12 @@ import { create } from 'zustand';
 import { editor } from '../editor/store';
 import type { Diagram } from '../../types/diagram';
 import * as db from '../../lib/storage/database';
-import type { CloudSnapshot, CloudStorage } from '../../lib/storage/cloud';
+import type {
+  CloudRole,
+  CloudSnapshot,
+  CloudStorage,
+  CloudSummary,
+} from '../../lib/storage/cloud';
 import {
   clearCloudDraft,
   readCloudDraft,
@@ -20,11 +25,13 @@ type View = Diagram['viewport'];
 type LibraryState = {
   session: number;
   cloudUid: string | null;
+  cloudRole: CloudRole | null;
+  flowKey: string | null;
   ready: boolean;
   offline: boolean;
   saving: boolean;
   fit: boolean;
-  entries: db.Summary[];
+  entries: CloudSummary[];
   busy: boolean;
   dirty: boolean;
   conflict: { revision: number | null } | null;
@@ -33,6 +40,8 @@ type LibraryState = {
 export const useLibrary = create<LibraryState>(() => ({
   session: 0,
   cloudUid: null,
+  cloudRole: null,
+  flowKey: null,
   ready: false,
   offline: false,
   saving: false,
@@ -50,7 +59,9 @@ export function cloudSaveMessage({
   session,
   error,
   conflict,
+  cloudRole,
 }: LibraryState) {
+  if (cloudRole === 'viewer') return '읽기 전용';
   if (offline) return '오프라인 · 변경사항은 연결 후 동기화됩니다.';
   if (conflict) return '자동 저장 일시 중지';
   if (saving) return '클라우드에 저장 중…';
@@ -99,7 +110,11 @@ function report(error: unknown) {
 function retainDraft() {
   if (!cloud || !state().dirty) return;
   try {
-    retainCloudDraft(cloud.uid, { diagram: snapshot(), revision });
+    retainCloudDraft(cloud.uid, {
+      diagram: snapshot(),
+      revision,
+      key: state().flowKey ?? undefined,
+    });
   } catch {
     update({
       error: '임시 저장 공간이 부족합니다. 현재 흐름을 JSON 파일로 백업하세요.',
@@ -111,10 +126,17 @@ function clearDraft() {
   if (cloud) clearCloudDraft(cloud.uid);
 }
 
-function restoreDraft(uid: string) {
-  const draft = readCloudDraft(uid);
+async function restoreDraft(current: CloudStorage) {
+  const draft = readCloudDraft(current.uid);
   if (!draft) return;
-  activate({ ...draft, fit: false });
+  if (draft.key?.includes('/')) {
+    const latest = await current.openDiagram(draft.key);
+    if (latest.role === 'viewer') {
+      activate(latest);
+      return;
+    }
+    activate({ ...draft, fit: false, role: latest.role });
+  } else activate({ ...draft, fit: false });
   update({ dirty: true });
   // The server transaction compares the recovered revision before writing.
   if (navigator.onLine) saveSoon();
@@ -131,7 +153,15 @@ function deactivate() {
   view = editor.current().viewport;
   modifiedAt = editor.current().updatedAt;
   revision = 0;
-  update({ session: 0, fit: false, dirty: false, conflict: null, error: '' });
+  update({
+    session: 0,
+    flowKey: null,
+    cloudRole: null,
+    fit: false,
+    dirty: false,
+    conflict: null,
+    error: '',
+  });
 }
 
 export function selectCloud(next: CloudStorage | null) {
@@ -152,7 +182,7 @@ export function selectCloud(next: CloudStorage | null) {
     if (next) {
       watchCloud(next);
       try {
-        restoreDraft(next.uid);
+        await restoreDraft(next);
       } catch (error) {
         report(error);
       }
@@ -164,7 +194,11 @@ export function saveBeforeLeaving() {
   return action(async () => {
     if (!state().dirty) return;
     if (cloud && (state().offline || state().conflict)) {
-      retainCloudDraft(cloud.uid, { diagram: snapshot(), revision });
+      retainCloudDraft(cloud.uid, {
+        diagram: snapshot(),
+        revision,
+        key: state().flowKey ?? undefined,
+      });
     } else await flush();
   });
 }
@@ -192,11 +226,27 @@ function watchCloud(current: CloudStorage) {
 
 async function checkCloudUpdate(
   current: CloudStorage,
-  { entries, revisions }: CloudSnapshot,
+  { entries, revisions, pending }: CloudSnapshot,
 ) {
   update({ entries, ready: true });
-  if (!state().session) return;
-  const id = editor.current().id;
+  const id = state().flowKey;
+  if (!id || pending?.has(id)) return;
+  if (id.includes('/')) {
+    const role = entries.find((entry) => entry.id === id)?.role;
+    if (!role) {
+      retainDraft();
+      deactivate();
+      update({ error: '이 흐름의 접근 권한이 회수됐습니다.' });
+      return;
+    }
+    if (role === 'viewer' && state().cloudRole === 'editor') {
+      retainDraft();
+      deactivate();
+      activate(await current.openDiagram(id));
+      return;
+    }
+    update({ cloudRole: role });
+  }
   const announced = revisions.get(id);
   if (
     announced === revision ||
@@ -219,7 +269,7 @@ async function checkCloudUpdate(
 }
 
 function changed() {
-  if (!state().session || loading) return;
+  if (!state().session || loading || state().cloudRole === 'viewer') return;
   modifiedAt = new Date().toISOString();
   change++;
   update({ dirty: true });
@@ -247,14 +297,16 @@ async function refresh() {
 }
 
 async function flush() {
-  const { dirty, conflict } = state();
+  const { dirty, conflict, flowKey, cloudRole } = state();
   if (conflict) throw new db.Conflict(conflict.revision);
   if (!dirty) return;
   const tick = change;
   const diagram = snapshot();
   update({ saving: true });
   try {
-    revision = await storage().save(diagram, revision);
+    revision = cloud
+      ? await cloud.save(diagram, revision, flowKey ?? diagram.id)
+      : await db.save(diagram, revision);
     if (tick === change) {
       clearDraft();
       update({ dirty: false, error: '' });
@@ -265,13 +317,24 @@ async function flush() {
   advertise(diagram.id);
   update((s) => ({
     entries: [
-      { id: diagram.id, name: diagram.name, updatedAt: diagram.updatedAt },
-      ...s.entries.filter((d) => d.id !== diagram.id),
+      {
+        id: flowKey ?? diagram.id,
+        name: diagram.name,
+        updatedAt: diagram.updatedAt,
+        role: cloudRole ?? undefined,
+      },
+      ...s.entries.filter((d) => d.id !== (flowKey ?? diagram.id)),
     ],
   }));
 }
 
-function activate(row: { diagram: Diagram; revision: number; fit: boolean }) {
+function activate(row: {
+  diagram: Diagram;
+  revision: number;
+  fit: boolean;
+  key?: string;
+  role?: CloudRole;
+}) {
   clearTimeout(timer);
   revision = row.revision;
   view = row.diagram.viewport;
@@ -284,6 +347,8 @@ function activate(row: { diagram: Diagram; revision: number; fit: boolean }) {
   }
   update({
     session: ++sessionCounter,
+    flowKey: row.key ?? row.diagram.id,
+    cloudRole: cloud ? (row.role ?? 'owner') : null,
     dirty: false,
     fit: row.fit,
     conflict: null,
@@ -431,6 +496,9 @@ export const listLocal = db.list;
 
 export function duplicate() {
   return action(async () => {
+    const { cloudRole } = state();
+    if (cloudRole && cloudRole !== 'owner')
+      throw new Error('소유자만 흐름을 복제할 수 있습니다.');
     await flush();
     await createFrom(
       copyDiagram(snapshot(), editor.current().name + ' 복사본'),
@@ -448,6 +516,8 @@ export function importFile(file: File) {
 
 export function rename(name: string) {
   return action(async () => {
+    if (state().cloudRole === 'viewer')
+      throw new Error('이 흐름은 읽기 전용입니다.');
     if (!name.trim()) throw new Error('다이어그램 이름을 입력하세요.');
     if (state().conflict) throw new db.Conflict(state().conflict!.revision);
     editor.rename(name);
@@ -457,6 +527,9 @@ export function rename(name: string) {
 
 export function remove() {
   return action(async () => {
+    const { cloudRole } = state();
+    if (cloudRole && cloudRole !== 'owner')
+      throw new Error('소유자만 흐름을 삭제할 수 있습니다.');
     await flush();
     const id = editor.current().id;
     const next = await storage().removeDiagram(id, revision);
@@ -469,7 +542,7 @@ export function remove() {
 
 export function reloadLatest() {
   return action(async () => {
-    const id = editor.current().id;
+    const id = state().flowKey ?? editor.current().id;
     if ((await storage().revisionOf(id)) === null) {
       clearDraft();
       if (cloud) deactivate();

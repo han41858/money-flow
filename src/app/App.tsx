@@ -51,7 +51,9 @@ function Workspace({
   const { nodes, edges } = diagram;
   const [shareOpen, setShareOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const { busy } = useLibrary();
+  const { busy, cloudRole } = useLibrary();
+  const readOnly = cloudRole === 'viewer';
+  const canShare = cloudRole !== 'viewer' && cloudRole !== 'editor';
   const [selection, setSelected] = useState<Selection>(emptySelection);
   const selected = {
     groups: selection.groups.filter((id) =>
@@ -104,7 +106,7 @@ function Workspace({
     setMobile(null);
   }, []);
   useShortcuts({
-    blocked: libraryOpen || shareOpen,
+    blocked: readOnly || libraryOpen || shareOpen,
     copyNodes,
     pasteNodes,
     remove,
@@ -193,7 +195,9 @@ function Workspace({
         setShareOpen={setShareOpen}
         setLibraryOpen={setLibraryOpen}
       />
-      {shareOpen && <ShareDialog close={() => setShareOpen(false)} />}
+      {shareOpen && canShare && (
+        <ShareDialog close={() => setShareOpen(false)} />
+      )}
       {libraryOpen ? (
         <LibraryDialog
           close={() => setLibraryOpen(false)}
@@ -203,34 +207,38 @@ function Workspace({
         <StorageNotice showStatus={false} />
       )}
       <div className="workspace-body">
-        <ResponsivePanel
-          open={mobile === 'tools'}
-          side="left"
-          label="편집 도구"
-          close={() => setMobile(null)}
-        >
-          <Sidebar
-            diagram={diagram}
-            mobile={mobile}
-            setMobile={setMobile}
-            clipboard={clipboard}
-            add={add}
-            addGroup={addGroup}
-            pasteNodes={pasteNodes}
-            select={select}
-          />
-        </ResponsivePanel>
-        <main id="editor-main" tabIndex={-1} aria-label={diagram.name}>
-          <button
-            className="mobile-only node-list-toggle"
-            aria-label="편집 도구 열기"
-            aria-haspopup="dialog"
-            aria-expanded={mobile === 'tools'}
-            onClick={() => setMobile('tools')}
+        {!readOnly && (
+          <ResponsivePanel
+            open={mobile === 'tools'}
+            side="left"
+            label="편집 도구"
+            close={() => setMobile(null)}
           >
-            <PanelLeft size={16} />
-            편집
-          </button>
+            <Sidebar
+              diagram={diagram}
+              mobile={mobile}
+              setMobile={setMobile}
+              clipboard={clipboard}
+              add={add}
+              addGroup={addGroup}
+              pasteNodes={pasteNodes}
+              select={select}
+            />
+          </ResponsivePanel>
+        )}
+        <main id="editor-main" tabIndex={-1} aria-label={diagram.name}>
+          {!readOnly && (
+            <button
+              className="mobile-only node-list-toggle"
+              aria-label="편집 도구 열기"
+              aria-haspopup="dialog"
+              aria-expanded={mobile === 'tools'}
+              onClick={() => setMobile('tools')}
+            >
+              <PanelLeft size={16} />
+              편집
+            </button>
+          )}
           <Metrics diagram={diagram} />
           <div className="editor-area">
             <Canvas
@@ -239,8 +247,9 @@ function Workspace({
               selected={selected}
               setSelected={setSelected}
               openInspector={() => setMobile('details')}
+              readOnly={readOnly}
             />
-            {count > 0 && (
+            {!readOnly && count > 0 && (
               <ResponsivePanel
                 open={mobile === 'details'}
                 side="right"
@@ -321,6 +330,8 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
                       onClick={() => void openDiagram(entry.id)}
                     >
                       <span>{entry.name}</span>
+                      {entry.role === 'editor' && <span>편집 가능</span>}
+                      {entry.role === 'viewer' && <span>읽기 전용</span>}
                       {Number.isFinite(timestamp) && (
                         <time dateTime={entry.updatedAt}>
                           {savedAt.format(timestamp)}

@@ -11,9 +11,11 @@ import { exactAmount } from '../edges/money';
 function Viewer({
   diagram,
   copyEnabled,
+  localCopyHref,
 }: {
   diagram: Diagram;
   copyEnabled: boolean;
+  localCopyHref?: string;
 }) {
   const [selected, setSelected] = useState<Selection>(emptySelection);
   const { busy, error, conflict } = useLibrary();
@@ -61,8 +63,8 @@ function Viewer({
             내 다이어그램으로 복사
           </button>
         ) : (
-          <a className="cloud-link" href="#cloud">
-            로그인
+          <a className="cloud-link" href={localCopyHref}>
+            로컬 모드로 열기
           </a>
         )}
       </header>
@@ -157,9 +159,11 @@ function Viewer({
 export function SharedPage({
   url,
   copyEnabled = true,
+  localCopyHref,
 }: {
   url: string;
   copyEnabled?: boolean;
+  localCopyHref?: string;
 }) {
   const [result, setResult] = useState<Diagram | string | null>(null);
   useEffect(() => {
@@ -192,7 +196,11 @@ export function SharedPage({
     );
   return (
     <ReactFlowProvider>
-      <Viewer diagram={result} copyEnabled={copyEnabled} />
+      <Viewer
+        diagram={result}
+        copyEnabled={copyEnabled}
+        localCopyHref={localCopyHref}
+      />
     </ReactFlowProvider>
   );
 }

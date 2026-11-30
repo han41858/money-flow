@@ -160,10 +160,10 @@ export function selectCloud(next: CloudStorage | null) {
   });
 }
 
-export function saveBeforeSignOut() {
+export function saveBeforeLeaving() {
   return action(async () => {
-    if (!cloud || !state().dirty) return;
-    if (state().offline || state().conflict) {
+    if (!state().dirty) return;
+    if (cloud && (state().offline || state().conflict)) {
       retainCloudDraft(cloud.uid, { diagram: snapshot(), revision });
     } else await flush();
   });

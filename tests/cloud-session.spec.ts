@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
-import { openExample } from './exampleFixture';
+import { chooseSavedFlow, openExample } from './exampleFixture';
 import { example } from '../src/app/example';
 
 let script: string;
@@ -68,11 +68,13 @@ async function openCloud(page: Page) {
   await page.route('**/cloud-session-test.js', (route) =>
     route.fulfill({ contentType: 'application/javascript', body: script }),
   );
-  await page.route('**/cloud-session-test', (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body: '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/cloud-session-test.js"></script>',
-    }),
+  await page.route(
+    (url) => url.pathname === '/cloud-session-test',
+    (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/cloud-session-test.js"></script>',
+      }),
   );
   await page.goto('/cloud-session-test');
   await expect(page.getByRole('status')).toHaveText('로그인 상태 확인 중…');
@@ -184,6 +186,40 @@ test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시
   await expect(logout).toBeEnabled();
 });
 
+test('로그인 없이 로컬 흐름을 저장하고 미승인 계정으로도 다시 열 수 있다', async ({
+  page,
+}) => {
+  await openCloud(page);
+  const localLink = page.getByRole('link', { name: '이 브라우저에서 편집' });
+  await localLink.click();
+  await expect(page).toHaveURL(/\?mode=local$/);
+  await page.getByRole('button', { name: '수입 추가' }).click();
+  await expect(page.locator('.react-flow__node-money')).toHaveCount(1);
+  await expect(
+    page.getByRole('status').filter({ hasText: '이 브라우저에 저장됨' }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem('test-cloud-documents:test-user'),
+    ),
+  ).toBeNull();
+
+  await page.reload();
+  await page.getByRole('link', { name: '개인 클라우드' }).click();
+  await restoreSession(page);
+  await page.evaluate(() =>
+    localStorage.setItem('test-cloud-access', 'denied'),
+  );
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await expect(page.getByRole('alert')).toHaveText(
+    '이 계정은 개인 클라우드 사용 승인이 필요합니다.',
+  );
+  await localLink.click();
+  await chooseSavedFlow(page, '새 자금 흐름');
+  await expect(page.locator('.react-flow__node-money')).toHaveCount(1);
+});
+
 test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클라우드 사본을 다시 연다', async ({
   page,
 }) => {
@@ -192,8 +228,8 @@ test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클
   await openCloud(page);
   await restoreSession(page);
   await expect(
-    page.getByRole('link', { name: '로컬 편집으로 돌아가기' }),
-  ).toHaveCount(0);
+    page.getByRole('link', { name: '이 브라우저에서 편집' }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: '새 흐름 시작' })).toHaveCount(
     0,
   );

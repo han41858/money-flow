@@ -76,7 +76,10 @@ export function LibraryDialog({ close }: { close: () => void }) {
       </div>
       <p className="backup-note">
         데이터는 이 브라우저에만 저장됩니다. JSON 파일을 다운로드해 백업할 수
-        있습니다.
+        있습니다.{' '}
+        <a className="cloud-link" href="#cloud">
+          개인 클라우드
+        </a>
       </p>
       <StorageNotice />
       <div className="library-list" aria-label="저장된 흐름">

@@ -224,35 +224,49 @@ test('그룹 내부 빈 곳과 제목에서 이동하고 내부 요소의 조작
   expect((await root.boundingBox())!.x).toBeCloseTo(beforeChild.x, 0);
 
   const path = page.locator('.react-flow__edge-path');
+  const edge = page.locator('.react-flow__edge').filter({ has: path });
   async function exposedEdgePoint() {
-    return path.evaluate((edge: SVGPathElement, group) => {
-      const transform = edge.getScreenCTM()!;
-      const length = edge.getTotalLength();
+    const group = await root.boundingBox();
+    if (!group) return null;
+    return path.evaluate((line: SVGPathElement, group) => {
+      const wrapper = line.closest('.react-flow__edge');
+      const transform = line.getScreenCTM();
+      if (!wrapper || !transform) return null;
+      const bounds = wrapper.getBoundingClientRect();
+      const length = line.getTotalLength();
+      const offsets = [-2, 0, 2];
       for (let fraction = 0.1; fraction < 0.9; fraction += 0.025) {
-        const { x, y } = edge
+        const point = line
           .getPointAtLength(length * fraction)
           .matrixTransform(transform);
+        const x = Math.round(point.x);
+        const y = Math.round(point.y);
         if (
-          x <= group.x ||
-          x >= group.x + group.width ||
-          y <= group.y ||
-          y >= group.y + group.height
+          x <= group.x + 2 ||
+          x >= group.x + group.width - 2 ||
+          y <= group.y + 2 ||
+          y >= group.y + group.height - 2
         )
           continue;
-        const hit = document.elementFromPoint(x, y);
-        if (
-          hit?.closest('.react-flow__edge') ===
-          edge.closest('.react-flow__edge')
-        )
-          return { x, y };
+        const hitsEdge = offsets.every((dx) =>
+          offsets.every(
+            (dy) =>
+              document
+                .elementFromPoint(x + dx, y + dy)
+                ?.closest('.react-flow__edge') === wrapper,
+          ),
+        );
+        if (hitsEdge) {
+          return { x, y, position: { x: x - bounds.x, y: y - bounds.y } };
+        }
       }
       return null;
-    }, beforeChild);
+    }, group);
   }
   const sampled: { point: Awaited<ReturnType<typeof exposedEdgePoint>> } = {
     point: null,
   };
-  // An editable amount label can cover the line at different positions as fonts vary.
+  // Leave room at the hit point so rounding cannot move the click onto a label.
   await expect
     .poll(
       async () => {
@@ -265,7 +279,7 @@ test('그룹 내부 빈 곳과 제목에서 이동하고 내부 요소의 조작
   const edgePoint = sampled.point;
   if (!edgePoint) throw new Error('그룹 안의 연결선에 포인터가 닿지 않습니다.');
   expect(await cursorAt(page, edgePoint)).not.toBe('grab');
-  await page.mouse.click(edgePoint.x, edgePoint.y);
+  await edge.click({ position: edgePoint.position });
   await expect(
     page.getByRole('heading', { name: '연결선 상세' }),
   ).toBeVisible();

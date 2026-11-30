@@ -114,6 +114,22 @@
   align-items: flex-start;
   gap: 12px;
 }
+.cloud-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cloud-page {
+  display: grid;
+  justify-items: start;
+  padding-inline: 16px;
+}
+.cloud-page h1 {
+  font-size: 22px;
+  font-weight: 700;
+}
+.cloud-page button:disabled {
+  opacity: 0.6;
+}
 .startup-flow-list {
   align-self: stretch;
   display: grid;

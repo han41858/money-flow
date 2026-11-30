@@ -16,6 +16,9 @@ import {
 } from '../diagrams/library';
 import { Logo } from '../../app/Logo';
 import { InvitationPage } from '../sharing/InvitationPage';
+import { parseDiagramHash } from '../sharing/diagramLink';
+
+const CloudDiagramPage = lazy(() => import('../sharing/CloudDiagramPage'));
 
 const App = lazy(() =>
   import('../../app/App').then((m) => ({ default: m.App })),
@@ -51,9 +54,17 @@ function GoogleGlyph() {
 type Session = { auth: Auth; user: User | null };
 type CloudAccess = 'checking' | 'approved' | 'denied' | 'failed';
 
-type CloudPageProps = { sharedUrl?: string; invitationHash?: string };
+type CloudPageProps = {
+  sharedUrl?: string;
+  invitationHash?: string;
+  diagramHash?: string;
+};
 
-function CloudSession({ sharedUrl, invitationHash }: CloudPageProps) {
+function CloudSession({
+  sharedUrl,
+  invitationHash,
+  diagramHash,
+}: CloudPageProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
   const [access, setAccess] = useState<CloudAccess>('checking');
@@ -176,8 +187,33 @@ function CloudSession({ sharedUrl, invitationHash }: CloudPageProps) {
     </>
   );
 
-  if (connected && session) {
-    if (invitationHash && user) {
+  if (connected && session && user) {
+    const target = diagramHash ? parseDiagramHash(diagramHash) : null;
+    if (target) {
+      return (
+        <CloudDiagramPage
+          key={JSON.stringify([user.uid, target.ownerId, target.diagramId])}
+          app={session.auth.app}
+          uid={user.uid}
+          {...target}
+          accountAction={
+            <div className="cloud-account-actions">
+              <a className="cloud-link" href="#">
+                내 흐름
+              </a>
+              <button
+                disabled={busy || pending !== null}
+                onClick={() => void changeSession(session)}
+              >
+                로그아웃
+              </button>
+              {feedback}
+            </div>
+          }
+        />
+      );
+    }
+    if (invitationHash) {
       return (
         <InvitationPage
           key={user.uid + invitationHash}
@@ -224,7 +260,11 @@ function CloudSession({ sharedUrl, invitationHash }: CloudPageProps) {
         <span className="logo-tile">
           <Logo size={30} />
         </span>{' '}
-        {invitationHash ? '흐름 초대' : 'Money Flow'}
+        {diagramHash
+          ? '공유 흐름'
+          : invitationHash
+            ? '흐름 초대'
+            : 'Money Flow'}
       </h1>
       {failed ? (
         <p role="alert">
@@ -286,6 +326,24 @@ function CloudSession({ sharedUrl, invitationHash }: CloudPageProps) {
 }
 
 export default function CloudPage(props: CloudPageProps) {
+  if (props.diagramHash) {
+    const message = !parseDiagramHash(props.diagramHash)
+      ? '공유 링크 형식이 올바르지 않습니다.'
+      : !cloudSyncEnabled || !firebaseConfigured
+        ? '이 환경에서는 클라우드 공유 링크를 열 수 없습니다.'
+        : null;
+    if (message) {
+      return (
+        <main className="library-start cloud-page">
+          <h1>공유 흐름</h1>
+          <p role="alert">{message}</p>
+          <a className="cloud-link" href="#">
+            홈으로 돌아가기
+          </a>
+        </main>
+      );
+    }
+  }
   if (firebaseConfigured) return <CloudSession {...props} />;
   return (
     <main className="library-start cloud-page">

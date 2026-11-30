@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import type { Diagram } from '../../types/diagram';
 import { decodeShare } from './codec';
@@ -8,15 +8,19 @@ import { copyShared, useLibrary } from '../diagrams/library';
 import { describe } from '../nodes/presentation';
 import { exactAmount } from '../edges/money';
 
+type SharedDiagramProps = {
+  diagram: Diagram;
+  copyEnabled: boolean;
+  localCopyHref?: string;
+  headerAction?: ReactNode;
+};
+
 function Viewer({
   diagram,
   copyEnabled,
   localCopyHref,
-}: {
-  diagram: Diagram;
-  copyEnabled: boolean;
-  localCopyHref?: string;
-}) {
+  headerAction,
+}: SharedDiagramProps) {
   const [selected, setSelected] = useState<Selection>(emptySelection);
   const { busy, error, conflict } = useLibrary();
   const node = diagram.nodes.find((n) => selected.nodes.includes(n.id));
@@ -52,21 +56,22 @@ function Viewer({
           <p>Money Flow · 읽기 전용</p>
           <h1>{diagram.name}</h1>
         </div>
-        {copyEnabled ? (
-          <button
-            className="fresh"
-            disabled={busy}
-            onClick={async () => {
-              if (await copyShared(diagram)) window.location.hash = '';
-            }}
-          >
-            내 다이어그램으로 복사
-          </button>
-        ) : (
-          <a className="cloud-link" href={localCopyHref}>
-            로컬 모드로 열기
-          </a>
-        )}
+        {headerAction ??
+          (copyEnabled ? (
+            <button
+              className="fresh"
+              disabled={busy}
+              onClick={async () => {
+                if (await copyShared(diagram)) window.location.hash = '';
+              }}
+            >
+              내 다이어그램으로 복사
+            </button>
+          ) : (
+            <a className="cloud-link" href={localCopyHref}>
+              로컬 모드로 열기
+            </a>
+          ))}
       </header>
       {copyEnabled && error && <p role="alert">{error}</p>}
       {copyEnabled && conflict && (
@@ -195,12 +200,18 @@ export function SharedPage({
       </main>
     );
   return (
+    <SharedDiagram
+      diagram={result}
+      copyEnabled={copyEnabled}
+      localCopyHref={localCopyHref}
+    />
+  );
+}
+
+export function SharedDiagram(props: SharedDiagramProps) {
+  return (
     <ReactFlowProvider>
-      <Viewer
-        diagram={result}
-        copyEnabled={copyEnabled}
-        localCopyHref={localCopyHref}
-      />
+      <Viewer {...props} />
     </ReactFlowProvider>
   );
 }

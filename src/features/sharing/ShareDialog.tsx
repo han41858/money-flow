@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import { Check, Copy, Share2, X } from 'lucide-react';
-import { snapshot, exportFile } from '../diagrams/library';
+import { snapshot, exportFile, useLibrary } from '../diagrams/library';
+import { diagramLink } from './diagramLink';
 import { measuredSizes } from '../groups/geometry';
 import { exportImage } from '../export/image';
 import { exactAmount } from '../edges/money';
@@ -11,6 +12,7 @@ import { useModalDialog } from '../../lib/editing';
 export function ShareDialog({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [diagram] = useState(snapshot);
+  const cloudUid = useLibrary((s) => s.cloudUid);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
@@ -51,8 +53,9 @@ export function ShareDialog({ close }: { close: () => void }) {
       <section>
         <h3>공유 링크</h3>
         <p>
-          링크를 가진 사람은 누구나 이름, 금액, 메모 등 흐름 전체를 읽고 복사할
-          수 있습니다. 링크에 담긴 데이터는 암호화되지 않습니다.
+          {cloudUid
+            ? 'Google에 로그인하고 클라우드 사용 승인과 이 흐름의 접근 권한을 받은 사람만 최신 저장본을 볼 수 있습니다. 링크를 만들어도 권한은 바뀌지 않습니다.'
+            : '링크를 가진 사람은 누구나 이름, 금액, 메모 등 흐름 전체를 읽고 복사할 수 있습니다. 링크에 담긴 데이터는 암호화되지 않습니다.'}
         </p>
         <details>
           <summary>공유할 이름과 금액 확인</summary>
@@ -97,9 +100,13 @@ export function ShareDialog({ close }: { close: () => void }) {
             <button
               disabled={busy}
               onClick={() =>
-                void run(async () =>
-                  setLink(await encodeShare(diagram, location.href)),
-                )
+                void run(async () => {
+                  setLink(
+                    cloudUid
+                      ? diagramLink(cloudUid, diagram.id, location.href)
+                      : await encodeShare(diagram, location.href),
+                  );
+                })
               }
             >
               공유 링크 만들기

@@ -63,7 +63,14 @@ export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
     },
     async openDiagram(id) {
       const row = read().find(({ diagram, key }) => (key ?? diagram.id) === id);
-      if (!row) throw new Error('No such test document.');
+      if (!row) {
+        if (id.includes('/')) {
+          throw Object.assign(new Error('No access to this test document.'), {
+            code: 'permission-denied',
+          });
+        }
+        throw new Error('No such test document.');
+      }
       return {
         ...row,
         key: row.key ?? row.diagram.id,

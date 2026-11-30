@@ -29,7 +29,6 @@ test.beforeAll(async () => {
       'import.meta.env.VITE_FIREBASE_PROJECT_ID':
         JSON.stringify('test-project'),
       'import.meta.env.VITE_FIREBASE_APP_ID': JSON.stringify('test-app'),
-      'import.meta.env.VITE_FIREBASE_CLOUD_ENABLED': JSON.stringify('true'),
     },
     build: {
       write: false,
@@ -66,7 +65,7 @@ async function restoreSession(page: Page) {
   await authEvent(page, 'test-auth-restore');
 }
 
-async function openCloud(page: Page, hash = '') {
+async function openConfiguredApp(page: Page, hash = '') {
   await page.route('**/cloud-session-test.js', (route) =>
     route.fulfill({ contentType: 'application/javascript', body: script }),
   );
@@ -79,6 +78,10 @@ async function openCloud(page: Page, hash = '') {
       }),
   );
   await page.goto('/cloud-session-test' + hash);
+}
+
+async function openCloud(page: Page, hash = '') {
+  await openConfiguredApp(page, hash);
   await expect(page.getByRole('status')).toHaveText('로그인 상태 확인 중…');
 }
 
@@ -460,8 +463,9 @@ test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시
 test('로그인 없이 로컬 흐름을 저장하고 미승인 계정으로도 다시 열 수 있다', async ({
   page,
 }) => {
-  await openCloud(page);
+  await openConfiguredApp(page);
   const localLink = page.getByRole('link', { name: '이 브라우저에서 편집' });
+  await expect(localLink).toBeVisible();
   await localLink.click();
   await expect(page).toHaveURL(/\?mode=local$/);
   await page.getByRole('button', { name: '수입 추가' }).click();

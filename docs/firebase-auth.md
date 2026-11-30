@@ -6,7 +6,7 @@ Firebase가 설정된 환경에서는 Google 로그인과 UID 승인을 마친 �
 
 1. 운영과 비운영용 Firebase 프로젝트를 분리한다. 각 프로젝트에 웹 앱을 등록하고 Firebase Console의 **Authentication → Sign-in method**에서 Google을 활성화한다.
 2. **Authentication → Settings → Authorized domains**에 해당 환경의 앱 호스트만 추가한다. 개발 프로젝트에서 로컬로 테스트하려면 `localhost`를 명시적으로 등록한다. 프리뷰도 실제로 테스트할 호스트를 등록해야 한다.
-3. 웹 앱의 공개 SDK 설정을 다음 이름으로 입력한다. 로컬에서는 커밋하지 않는 `.env.local`을 사용한다. Vercel에서는 Preview와 Production에 해당 프로젝트 값을 각각 등록하고 다시 빌드한다. 네 값 중 하나라도 비어 있으면 해당 환경에서 Google 로그인이 비활성화된다.
+3. 웹 앱의 공개 SDK 설정을 다음 이름으로 입력한다. 로컬에서는 커밋하지 않는 `.env.local`을 사용한다. Vercel에서는 Preview와 Production에 해당 프로젝트 값을 각각 등록하고 다시 빌드한다. 네 값을 모두 설정하면 Google 로그인과 클라우드 저장·동기화·권한 기반 공유 기능이 활성화된다. 네 값 중 하나라도 비어 있으면 클라우드 기능은 비활성화되지만 로컬 편집은 사용할 수 있다.
 
 | Vite 변수                   | Firebase 웹 앱 값 |
 | --------------------------- | ----------------- |
@@ -39,7 +39,7 @@ Firestore 규칙은 검증된 Google 이메일과 승인된 UID를 확인하고,
 
 ### 배포 순서와 UID 등록
 
-개발과 운영 프로젝트 각각에서 **Firestore 규칙·인덱스 적용 → 허용 UID 등록 → 클라우드 활성화 및 Vercel 배포** 순서로 진행합니다. 빌드 환경에서 `VITE_FIREBASE_CLOUD_ENABLED`를 `true`로 설정하기 전까지는 기존 로컬 편집과 Google 로그인만 제공하며, 앱이 Firestore에 연결하지 않습니다. 이 변수는 배포 시점 제어용이고 실제 접근 권한은 Firestore 규칙이 검사합니다.
+개발과 운영 프로젝트 각각에 Firestore 규칙과 인덱스를 적용한 뒤 Firebase 웹 앱 설정을 포함해 Vercel에 배포합니다. 실제 클라우드 데이터 접근 권한은 Firestore 규칙이 허용 UID를 확인해 결정합니다.
 
 1. 대상 프로젝트에 Firestore를 활성화합니다. 프로젝트 ID를 확인한 뒤 저장소 루트에서 규칙과 인덱스를 적용합니다.
 
@@ -47,9 +47,10 @@ Firestore 규칙은 검증된 Google 이메일과 승인된 UID를 확인하고,
    npx --yes --ignore-scripts firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes --project "$MONEY_FLOW_FIREBASE_PROJECT_ID"
    ```
 
-2. Firebase Console의 **Authentication → Users**에서 허용할 계정의 UID를 확인합니다. 목록에 계정이 없으면 대상 환경에서 Google로 로그인한 뒤 확인합니다.
-3. **Firestore Database → Data**에서 `cloudAccess` 컬렉션에 문서를 추가합니다. **문서 ID**는 해당 UID이고, 필드는 **`enabled`**, 타입은 **boolean**, 값은 **`true`**입니다. 프로젝트마다 해당 프로젝트의 UID를 사용합니다.
-4. Vercel에서 `VITE_FIREBASE_CLOUD_ENABLED=true`를 Config 변수로 등록하고 해당 환경을 배포합니다. `dev`는 Preview에서 `dev` 브랜치를 지정하고, `main`은 Production에 설정합니다. 승인된 계정으로 두 기기에서 저장·열기·수정을 확인합니다. 미승인 계정에는 로그인 후 승인 필요 안내가 표시됩니다.
+2. 위의 웹 앱 설정 네 값을 Vercel에 등록한 뒤 해당 환경을 배포합니다. `dev`는 Preview에서 `dev` 브랜치를 지정하고, `main`은 Production에 설정합니다.
+3. Firebase Console의 **Authentication → Users**에서 허용할 계정의 UID를 확인합니다. 목록에 계정이 없으면 대상 환경에서 Google로 로그인한 뒤 확인합니다.
+4. **Firestore Database → Data**에서 `cloudAccess` 컬렉션에 문서를 추가합니다. **문서 ID**는 해당 UID이고, 필드는 **`enabled`**, 타입은 **boolean**, 값은 **`true`**입니다. 프로젝트마다 해당 프로젝트의 UID를 사용합니다.
+5. 승인된 계정으로 두 기기에서 저장·열기·수정을 확인합니다. 미승인 계정에는 로그인 후 승인 필요 안내가 표시됩니다.
 
 문서가 없거나 `enabled`가 `true`가 아니면 Firestore가 개인 흐름의 읽기와 쓰기를 거부합니다. 계정의 권한을 회수하려면 Firebase Console에서 해당 항목을 삭제하거나 `false`로 바꿉니다. 흐름 데이터는 보존되고 작동 중인 앱에는 연결 상태에서 승인 변경이 반영됩니다. UID 등록과 변경에 앱 재배포는 필요하지 않습니다.
 

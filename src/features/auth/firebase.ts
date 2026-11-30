@@ -5,28 +5,10 @@ import {
   initializeAuth,
 } from 'firebase/auth';
 
-const apiKey = (
-  import.meta.env.VITE_FIREBASE_API_KEY as string | undefined
-)?.trim();
-const authDomain = (
-  import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined
-)?.trim();
-const projectId = (
-  import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined
-)?.trim();
-const appId = (
-  import.meta.env.VITE_FIREBASE_APP_ID as string | undefined
-)?.trim();
-
-export const firebaseConfigured = Boolean(
-  apiKey && authDomain && projectId && appId,
-);
+import { firebaseConfig } from './firebaseConfig';
 
 export function cloudAuth() {
-  const app = initializeApp(
-    { apiKey, authDomain, projectId, appId },
-    'money-flow-cloud',
-  );
+  const app = initializeApp(firebaseConfig, 'money-flow-cloud');
   return initializeAuth(app, {
     persistence: browserLocalPersistence,
     popupRedirectResolver: browserPopupRedirectResolver,

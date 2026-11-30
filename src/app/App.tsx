@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { PanelLeft } from 'lucide-react';
 import { Logo } from './Logo';
@@ -34,14 +34,17 @@ import {
   open as openDiagram,
 } from '../features/diagrams/library';
 
+import { LocalImport } from '../features/diagrams/LocalImport';
 import { measuredSizes, newGroupBounds } from '../features/groups/geometry';
 
 function Workspace({
   clipboard,
   setClipboard,
+  accountAction,
 }: {
   clipboard: NodeClipboard | null;
   setClipboard: (value: NodeClipboard) => void;
+  accountAction?: ReactNode;
 }) {
   const diagram = editor.useDiagram((s) => s.diagram);
   const { nodes, edges } = diagram;
@@ -191,9 +194,12 @@ function Workspace({
       />
       {shareOpen && <ShareDialog close={() => setShareOpen(false)} />}
       {libraryOpen ? (
-        <LibraryDialog close={() => setLibraryOpen(false)} />
+        <LibraryDialog
+          close={() => setLibraryOpen(false)}
+          accountAction={accountAction}
+        />
       ) : (
-        <StorageNotice />
+        <StorageNotice showStatus={false} />
       )}
       <div className="workspace-body">
         <ResponsivePanel
@@ -269,7 +275,7 @@ const savedAt = new Intl.DateTimeFormat('ko-KR', {
   timeStyle: 'short',
 });
 
-export function App() {
+export function App({ accountAction }: { accountAction?: ReactNode }) {
   const [clipboard, setClipboard] = useState<NodeClipboard | null>(null);
   useEffect(() => {
     void start();
@@ -278,6 +284,8 @@ export function App() {
   const error = useLibrary((s) => s.error);
   const busy = useLibrary((s) => s.busy);
   const entries = useLibrary((s) => s.entries);
+  const cloud = useLibrary((s) => s.cloudUid !== null);
+  const ready = useLibrary((s) => s.ready);
   if (!session)
     return (
       <main className="library-start">
@@ -287,13 +295,23 @@ export function App() {
           </span>
           Money Flow
         </h1>
-        <a className="cloud-link" href="#cloud">
-          개인 클라우드
-        </a>
-        {error && <p role="alert">{error}</p>}
+        {cloud ? (
+          <>
+            <h2>내 흐름</h2>
+            {accountAction}
+            <StorageNotice />
+          </>
+        ) : (
+          <>
+            <a className="cloud-link" href="#cloud">
+              개인 클라우드
+            </a>
+            {error && <p role="alert">{error}</p>}
+          </>
+        )}
         {entries.length ? (
           <>
-            <h2>저장된 흐름 이어서 편집</h2>
+            {!cloud && <h2>저장된 흐름 이어서 편집</h2>}
             <ul className="startup-flow-list">
               {entries.map((entry) => {
                 const timestamp = Date.parse(entry.updatedAt);
@@ -322,6 +340,17 @@ export function App() {
               새 흐름 시작
             </button>
           </>
+        ) : cloud && ready ? (
+          <>
+            <p>저장된 흐름이 없습니다.</p>
+            <button
+              className="startup-new-flow"
+              disabled={busy}
+              onClick={() => void createBlank()}
+            >
+              새 흐름 시작
+            </button>
+          </>
         ) : error ? (
           <button disabled={busy} onClick={() => void start()}>
             다시 열기
@@ -329,11 +358,16 @@ export function App() {
         ) : (
           <p role="status">저장된 흐름을 여는 중…</p>
         )}
+        {cloud && ready && <LocalImport />}
       </main>
     );
   return (
     <ReactFlowProvider key={session}>
-      <Workspace clipboard={clipboard} setClipboard={setClipboard} />
+      <Workspace
+        clipboard={clipboard}
+        setClipboard={setClipboard}
+        accountAction={accountAction}
+      />
     </ReactFlowProvider>
   );
 }

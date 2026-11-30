@@ -7,12 +7,16 @@ export class GoogleAuthProvider {}
 type TestUser = { uid: string };
 const user: TestUser = { uid: 'test-user' };
 const storageKey = 'test-cloud-session';
+const auth = {
+  app: undefined as unknown,
+  currentUser: null as TestUser | null,
+};
 let observer: ((value: TestUser | null) => void) | undefined;
 let request:
   { resolve: () => void; reject: (error: FirebaseError) => void } | undefined;
 
 export function initializeAuth(
-  _app: unknown,
+  app: unknown,
   { persistence, popupRedirectResolver }: Record<string, unknown>,
 ) {
   if (
@@ -22,7 +26,8 @@ export function initializeAuth(
     throw new Error(
       'Expected locally persisted Firebase popup authentication.',
     );
-  return {};
+  auth.app = app;
+  return auth;
 }
 
 export function onAuthStateChanged(
@@ -43,6 +48,7 @@ function changeSession(next: TestUser | null) {
       resolve() {
         if (next) localStorage.setItem(storageKey, next.uid);
         else localStorage.removeItem(storageKey);
+        auth.currentUser = next;
         observer?.(next);
         resolve();
       },
@@ -64,7 +70,9 @@ export function signOut() {
 
 if (typeof window !== 'undefined') {
   document.addEventListener('test-auth-restore', () => {
-    observer?.(localStorage.getItem(storageKey) === user.uid ? user : null);
+    auth.currentUser =
+      localStorage.getItem(storageKey) === user.uid ? user : null;
+    observer?.(auth.currentUser);
   });
   document.addEventListener('test-auth-success', () => {
     if (!request) throw new Error('No authentication request is pending.');

@@ -1,6 +1,7 @@
 import { StrictMode, lazy, Suspense, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import { cloudSyncEnabled } from './features/auth/firebaseConfig';
 
 const App = lazy(() => import('./app/App').then((m) => ({ default: m.App })));
 const CloudPage = lazy(() => import('./features/auth/CloudPage'));
@@ -20,7 +21,9 @@ function Root() {
   const { hash } = new URL(url);
   return (
     <Suspense fallback={<main role="status">화면을 여는 중…</main>}>
-      {hash.startsWith('#share') ? (
+      {cloudSyncEnabled ? (
+        <CloudPage sharedUrl={hash.startsWith('#share') ? url : undefined} />
+      ) : hash.startsWith('#share') ? (
         <SharedPage key={url} url={url} />
       ) : hash === '#cloud' ? (
         <CloudPage />

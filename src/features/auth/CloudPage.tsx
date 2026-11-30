@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -7,13 +7,54 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
-import { cloudAuth, firebaseConfigured, loginIssue } from './firebase';
+import { cloudAuth, loginIssue } from './firebase';
+import { cloudSyncEnabled, firebaseConfigured } from './firebaseConfig';
+import {
+  saveBeforeSignOut,
+  selectCloud,
+  useLibrary,
+} from '../diagrams/library';
+import { Logo } from '../../app/Logo';
+
+const App = lazy(() =>
+  import('../../app/App').then((m) => ({ default: m.App })),
+);
+const SharedPage = lazy(() =>
+  import('../sharing/SharedPage').then((m) => ({ default: m.SharedPage })),
+);
+
+function GoogleGlyph() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path
+        fill="#4285F4"
+        d="M43.61 24.46c0-1.36-.12-2.66-.34-3.92H24v7.42h11a9.4 9.4 0 0 1-4.08 6.16v5.07h6.61c3.86-3.56 6.08-8.8 6.08-14.73Z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 44c5.51 0 10.13-1.83 13.51-4.96l-6.61-5.07a12.32 12.32 0 0 1-18.34-6.37H5.71v5.24A20 20 0 0 0 24 44Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M12.56 27.6a12 12 0 0 1 0-7.2v-5.24H5.71a20 20 0 0 0 0 17.68l6.85-5.24Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M24 11.92c2.98 0 5.65 1.03 7.75 3.05l5.81-5.81A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.71 15.16l6.85 5.24C14.2 15.48 18.74 11.92 24 11.92Z"
+      />
+    </svg>
+  );
+}
 
 type Session = { auth: Auth; user: User | null };
+type CloudAccess = 'checking' | 'approved' | 'denied' | 'failed';
 
-function CloudSession() {
+function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
   const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
+  const [access, setAccess] = useState<CloudAccess>('checking');
+  const cloudUid = useLibrary((s) => s.cloudUid);
+  const busy = useLibrary((s) => s.busy);
   const [pending, setPending] = useState<'login' | 'logout' | null>(null);
   const [issue, setIssue] = useState<ReturnType<typeof loginIssue> | null>(
     null,
@@ -21,14 +62,57 @@ function CloudSession() {
 
   useEffect(() => {
     let active = true;
+    let authVersion = 0;
     let unsubscribe: (() => void) | undefined;
+    let unwatchAccess: (() => void) | undefined;
     void Promise.resolve()
       .then(() => {
         if (!active) return;
         const auth = cloudAuth();
-        unsubscribe = onAuthStateChanged(auth, (user) => {
-          if (active) setSession({ auth, user });
-        });
+        unsubscribe = onAuthStateChanged(
+          auth,
+          (user) => {
+            if (!active) return;
+            const version = ++authVersion;
+            unwatchAccess?.();
+            setAccess('checking');
+            setSession({ auth, user });
+            const uid = user?.uid;
+            void selectCloud(null);
+            if (!uid || !cloudSyncEnabled) {
+              return;
+            }
+            const current = () =>
+              active &&
+              authVersion === version &&
+              auth.currentUser?.uid === uid;
+            const accessFailed = () => {
+              if (!current()) return;
+              setAccess('failed');
+              void selectCloud(null);
+            };
+            void import('../../lib/storage/cloud')
+              .then(({ cloudStorage, watchCloudAccess }) => {
+                if (!current()) return;
+                unwatchAccess = watchCloudAccess(
+                  auth.app,
+                  uid,
+                  (approved) => {
+                    if (!current()) return;
+                    setAccess(approved ? 'approved' : 'denied');
+                    void selectCloud(
+                      approved ? cloudStorage(auth.app, uid) : null,
+                    ).catch(accessFailed);
+                  },
+                  accessFailed,
+                );
+              })
+              .catch(accessFailed);
+          },
+          () => {
+            if (active) setFailed(true);
+          },
+        );
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -36,6 +120,7 @@ function CloudSession() {
     return () => {
       active = false;
       unsubscribe?.();
+      unwatchAccess?.();
     };
   }, []);
 
@@ -44,8 +129,9 @@ function CloudSession() {
     setIssue(null);
     setPending(user ? 'logout' : 'login');
     try {
-      if (user) await signOut(auth);
-      else await signInWithPopup(auth, new GoogleAuthProvider());
+      if (user) {
+        if (await saveBeforeSignOut()) await signOut(auth);
+      } else await signInWithPopup(auth, new GoogleAuthProvider());
     } catch (error) {
       setIssue(
         user
@@ -60,31 +146,16 @@ function CloudSession() {
     }
   }
 
-  if (failed) {
+  const user = session?.user;
+  const connected =
+    !failed && access === 'approved' && Boolean(user && user.uid === cloudUid);
+  if (sharedUrl)
     return (
-      <p role="alert">
-        인증을 시작할 수 없습니다. 새로고침 후 다시 시도하세요.
-      </p>
+      <SharedPage key={sharedUrl} url={sharedUrl} copyEnabled={connected} />
     );
-  }
-  if (!session) return <p role="status">로그인 상태 확인 중…</p>;
 
-  return (
+  const feedback = (
     <>
-      {session.user ? (
-        <section aria-label="개인 클라우드 계정">
-          <p>Google 계정으로 로그인되었습니다.</p>
-          <p>클라우드 다이어그램 저장과 동기화는 아직 제공되지 않습니다.</p>
-        </section>
-      ) : (
-        <p>개인 클라우드를 이용하려면 Google 계정으로 로그인하세요.</p>
-      )}
-      <button
-        disabled={pending !== null}
-        onClick={() => void changeSession(session)}
-      >
-        {session.user ? '로그아웃' : 'Google로 로그인'}
-      </button>
       {pending && (
         <p role="status">
           {pending === 'login'
@@ -95,17 +166,97 @@ function CloudSession() {
       {issue && <p role={issue.cancelled ? 'status' : 'alert'}>{issue.text}</p>}
     </>
   );
+
+  if (connected && session) {
+    return (
+      <section aria-label="개인 클라우드 계정">
+        <App
+          key={user?.uid}
+          accountAction={
+            <div className="cloud-account-actions">
+              <button
+                disabled={busy || pending !== null}
+                onClick={() => void changeSession(session)}
+              >
+                로그아웃
+              </button>
+              {feedback}
+            </div>
+          }
+        />
+      </section>
+    );
+  }
+
+  return (
+    <main className="library-start cloud-page">
+      <h1 className="start-brand">
+        <span className="logo-tile">
+          <Logo size={30} />
+        </span>{' '}
+        Money Flow
+      </h1>
+      {failed ? (
+        <p role="alert">
+          인증을 시작할 수 없습니다. 새로고침 후 다시 시도하세요.
+        </p>
+      ) : session && user && !cloudSyncEnabled ? (
+        <>
+          <p>이 환경에서는 클라우드 동기화가 아직 활성화되지 않았습니다.</p>
+          <button
+            disabled={pending !== null}
+            onClick={() => void changeSession(session)}
+          >
+            로그아웃
+          </button>
+          {feedback}
+        </>
+      ) : session && user && (access === 'denied' || access === 'failed') ? (
+        <>
+          <p role="alert">
+            {access === 'denied'
+              ? '이 계정은 개인 클라우드 사용 승인이 필요합니다.'
+              : '개인 클라우드 사용 권한을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.'}
+          </p>
+          <button
+            disabled={busy || pending !== null}
+            onClick={() => void changeSession(session)}
+          >
+            로그아웃
+          </button>
+          {feedback}
+        </>
+      ) : !session || user ? (
+        <p role="status">
+          {user ? '개인 클라우드를 여는 중…' : '로그인 상태 확인 중…'}
+        </p>
+      ) : (
+        <>
+          <button
+            className="google-sign-in"
+            disabled={pending !== null}
+            onClick={() => void changeSession(session)}
+          >
+            <GoogleGlyph /> Google로 로그인
+          </button>
+          {feedback}
+        </>
+      )}
+      {!cloudSyncEnabled && (
+        <a className="cloud-link" href="#">
+          로컬 편집으로 돌아가기
+        </a>
+      )}
+    </main>
+  );
 }
 
-export default function CloudPage() {
+export default function CloudPage({ sharedUrl }: { sharedUrl?: string }) {
+  if (firebaseConfigured) return <CloudSession sharedUrl={sharedUrl} />;
   return (
     <main className="library-start cloud-page">
       <h1>개인 클라우드</h1>
-      {firebaseConfigured ? (
-        <CloudSession />
-      ) : (
-        <p>이 환경에서는 Google 로그인이 설정되지 않았습니다.</p>
-      )}
+      <p>이 환경에서는 Google 로그인이 설정되지 않았습니다.</p>
       <a className="cloud-link" href="#">
         로컬 편집으로 돌아가기
       </a>

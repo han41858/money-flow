@@ -1,0 +1,200 @@
+import { randomUUID } from 'node:crypto';
+import { env } from 'node:process';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { initializeApp, deleteApp } from 'firebase/app';
+import {
+  Bytes,
+  connectFirestoreEmulator,
+  deleteDoc,
+  disableNetwork,
+  doc,
+  enableNetwork,
+  getDocFromServer,
+  getFirestore,
+  setDoc,
+  terminate,
+} from 'firebase/firestore';
+import { createServer } from 'vite';
+
+const projectId = 'demo-money-flow';
+const emulator = env.FIRESTORE_EMULATOR_HOST;
+if (!emulator || !/^127\.0\.0\.1:\d+$/.test(emulator))
+  throw new Error('Run this test with the local demo Firestore emulator.');
+
+test(
+  '개인 흐름 규칙과 두 기기의 버전 충돌을 검증한다',
+  { timeout: 30_000 },
+  async (t) => {
+    const vite = await createServer({
+      configFile: false,
+      appType: 'custom',
+      server: { middlewareMode: true, watch: null, hmr: false },
+    });
+    t.after(() => vite.close());
+    const {
+      cloudStorage,
+      cloudPayloadLimit,
+      encodeCloudDocument,
+      watchCloudAccess,
+    } = await vite.ssrLoadModule('/src/lib/storage/cloud.ts');
+    const { example } = await vite.ssrLoadModule('/src/app/example.ts');
+    const [, port] = emulator.split(':');
+    function device(name, uid) {
+      const app = initializeApp({ projectId }, name);
+      const db = getFirestore(app);
+      connectFirestoreEmulator(
+        db,
+        '127.0.0.1',
+        Number(port),
+        uid ? { mockUserToken: { sub: uid } } : undefined,
+      );
+      t.after(async () => {
+        await terminate(db);
+        await deleteApp(app);
+      });
+      return { app, db, store: cloudStorage(app, uid ?? 'alice') };
+    }
+    async function setApproval(uid, enabled) {
+      const response = await globalThis.fetch(
+        `http://${emulator}/v1/projects/${projectId}/databases/(default)/documents/cloudAccess/${uid}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer owner',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            fields: { enabled: { booleanValue: enabled } },
+          }),
+        },
+      );
+      assert.equal(response.status, 200, await response.text());
+    }
+    await setApproval('alice', true);
+    await setApproval('bob', true);
+    await setApproval('blocked', false);
+    const first = device('desktop', 'alice');
+    const second = device('mobile', 'alice');
+    const other = device('other', 'bob');
+    const blocked = device('blocked', 'blocked');
+    const unregistered = device('unregistered', 'unregistered');
+    const guest = device('guest');
+    const diagram = JSON.parse(JSON.stringify(example));
+    diagram.id = randomUUID();
+    diagram.viewport = { x: 23, y: -11, zoom: 0.75 };
+    diagram.groups.push({
+      ...diagram.groups[0],
+      id: 'nested',
+      parentId: diagram.groups[0].id,
+    });
+    diagram.nodes[0].groupId = 'nested';
+    const path = `users/alice/diagrams/${diagram.id}`;
+    const denied = { code: 'permission-denied' };
+    const missingApproval = doc(unregistered.db, 'cloudAccess/unregistered');
+    assert.equal((await getDocFromServer(missingApproval)).exists(), false);
+    await assert.rejects(setDoc(missingApproval, { enabled: true }), denied);
+    const ownApproval = doc(first.db, 'cloudAccess/alice');
+    assert.equal((await getDocFromServer(ownApproval)).data().enabled, true);
+    await assert.rejects(setDoc(ownApproval, { enabled: false }), denied);
+    await assert.rejects(deleteDoc(ownApproval), denied);
+    await assert.rejects(
+      getDocFromServer(doc(other.db, 'cloudAccess/alice')),
+      denied,
+    );
+    for (const client of [blocked, unregistered]) {
+      await assert.rejects(client.store.list(), denied);
+      await assert.rejects(client.store.insert(diagram), denied);
+    }
+    await first.store.insert(diagram);
+    assert.deepEqual(
+      (await second.store.openDiagram(diagram.id)).diagram,
+      diagram,
+    );
+    assert.deepEqual(
+      (await second.store.list()).map(({ id }) => id),
+      [diagram.id],
+    );
+
+    const updateSeen = new Promise((resolve, reject) => {
+      const unsubscribe = second.store.watch(({ revisions }) => {
+        if (revisions.get(diagram.id) === 2) resolve();
+      }, reject);
+      t.after(unsubscribe);
+    });
+    await disableNetwork(first.db);
+    const stale = { ...diagram, name: '오프라인 수정' };
+    // The browser gate defers writes while offline. The SDK disableNetwork switch
+    // controls listeners but does not prevent every transaction request.
+    const navigator = globalThis.navigator;
+    const previousOnline = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    Object.defineProperty(navigator, 'onLine', {
+      value: false,
+      configurable: true,
+    });
+    try {
+      await assert.rejects(first.store.save(stale, 1), /오프라인/);
+    } finally {
+      if (previousOnline)
+        Object.defineProperty(navigator, 'onLine', previousOnline);
+      else Reflect.deleteProperty(navigator, 'onLine');
+    }
+
+    const newer = { ...diagram, name: '모바일 수정' };
+    assert.equal(await second.store.save(newer, 1), 2);
+    await updateSeen;
+    await enableNetwork(first.db);
+    await assert.rejects(first.store.save(stale, 1), { revision: 2 });
+    await assert.rejects(first.store.removeDiagram(diagram.id, 1), {
+      revision: 2,
+    });
+    assert.equal(
+      (await first.store.openDiagram(diagram.id)).diagram.name,
+      newer.name,
+    );
+
+    for (const client of [other, guest]) {
+      const ref = doc(client.db, path);
+      await assert.rejects(getDocFromServer(ref), denied);
+      await assert.rejects(
+        setDoc(ref, encodeCloudDocument(diagram, 3)),
+        denied,
+      );
+      await assert.rejects(deleteDoc(ref), denied);
+    }
+    assert.deepEqual(await other.store.list(), []);
+    await assert.rejects(guest.store.list(), denied);
+    const ownerRef = doc(first.db, path);
+    await assert.rejects(
+      setDoc(ownerRef, encodeCloudDocument(diagram, 2)),
+      denied,
+    );
+    await assert.rejects(
+      setDoc(ownerRef, {
+        ...encodeCloudDocument(diagram, 3),
+        payload: Bytes.fromUint8Array(new Uint8Array(cloudPayloadLimit + 1)),
+      }),
+      denied,
+    );
+    const revocationSeen = new Promise((resolve, reject) => {
+      const unsubscribe = watchCloudAccess(
+        first.app,
+        'alice',
+        (approved) => {
+          if (!approved) resolve();
+        },
+        reject,
+      );
+      t.after(unsubscribe);
+    });
+    await setApproval('alice', false);
+    await revocationSeen;
+    await assert.rejects(first.store.list(), denied);
+    await assert.rejects(first.store.openDiagram(diagram.id), denied);
+    await assert.rejects(first.store.save(newer, 2), denied);
+    await assert.rejects(deleteDoc(ownerRef), denied);
+    await setApproval('alice', true);
+    await second.store.removeDiagram(diagram.id, 2);
+    assert.deepEqual(await first.store.list(), []);
+  },
+);

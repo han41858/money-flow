@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   Check,
   Copy,
@@ -11,19 +11,29 @@ import {
 } from 'lucide-react';
 import { editor } from '../editor/store';
 import * as library from './library';
+import { LocalImport } from './LocalImport';
 import { useModalDialog } from '../../lib/editing';
 
-export function StorageNotice() {
-  const { error, conflict, busy, dirty } = library.useLibrary();
-  if (!error && !conflict) return null;
+export function StorageNotice({ showStatus = true }: { showStatus?: boolean }) {
+  const state = library.useLibrary();
+  const { error, conflict, busy, dirty, offline, cloudUid } = state;
+  const cloudMessage =
+    cloudUid && (showStatus || offline) ? library.cloudSaveMessage(state) : '';
+  if (!error && !conflict && !cloudMessage) return null;
   return (
-    <section className="storage-notice" role="alert">
+    <section
+      className="storage-notice"
+      role={error || conflict ? 'alert' : 'status'}
+    >
+      {cloudUid && cloudMessage && <p>{cloudMessage}</p>}
       {conflict && (
         <>
           <p>
-            {conflict.revision === null
-              ? '다른 탭에서 이 흐름을 삭제했습니다. 현재 내용을 새 흐름으로 보관할 수 있습니다.'
-              : '다른 탭에서 이 흐름을 수정했습니다. 어떤 내용을 유지할지 선택하세요.'}
+            {cloudUid
+              ? '다른 기기에서 이 흐름이 변경되었거나 삭제되었습니다. 최신 내용을 열거나 현재 내용을 새 흐름으로 보관하세요.'
+              : conflict.revision === null
+                ? '다른 탭에서 이 흐름을 삭제했습니다. 현재 내용을 새 흐름으로 보관할 수 있습니다.'
+                : '다른 탭에서 이 흐름을 수정했습니다. 어떤 내용을 유지할지 선택하세요.'}
           </p>
           <button disabled={busy} onClick={() => void library.reloadLatest()}>
             최신 내용 불러오기
@@ -32,7 +42,7 @@ export function StorageNotice() {
             disabled={busy}
             onClick={() => void library.keepLocal(conflict)}
           >
-            {conflict.revision === null
+            {cloudUid || conflict.revision === null
               ? '새 흐름으로 보관'
               : '현재 탭 내용으로 계속'}
           </button>
@@ -41,9 +51,9 @@ export function StorageNotice() {
       {error && (
         <>
           <p>{error}</p>
-          {dirty && !conflict && (
+          {(dirty || cloudUid) && !conflict && (
             <button disabled={busy} onClick={() => void library.retrySave()}>
-              저장 다시 시도
+              {dirty ? '저장 다시 시도' : '연결 다시 시도'}
             </button>
           )}
         </>
@@ -52,11 +62,17 @@ export function StorageNotice() {
   );
 }
 
-export function LibraryDialog({ close }: { close: () => void }) {
+export function LibraryDialog({
+  close,
+  accountAction,
+}: {
+  close: () => void;
+  accountAction?: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const diagram = editor.useDiagram((s) => s.diagram);
-  const { entries, busy } = library.useLibrary();
+  const { entries, busy, cloudUid } = library.useLibrary();
   const [name, setName] = useState(diagram.name);
   useModalDialog(ref);
   return (
@@ -74,13 +90,23 @@ export function LibraryDialog({ close }: { close: () => void }) {
           <X size={18} />
         </button>
       </div>
-      <p className="backup-note">
-        데이터는 이 브라우저에만 저장됩니다. JSON 파일을 다운로드해 백업할 수
-        있습니다.{' '}
-        <a className="cloud-link" href="#cloud">
-          개인 클라우드
-        </a>
-      </p>
+      {cloudUid ? (
+        <>
+          <p className="backup-note">
+            같은 Google 계정으로 로그인하면 다른 기기에서도 내 흐름을 열 수
+            있습니다.
+          </p>
+          {accountAction}
+        </>
+      ) : (
+        <p className="backup-note">
+          데이터는 이 브라우저에만 저장됩니다. JSON 파일을 다운로드해 백업할 수
+          있습니다.{' '}
+          <a className="cloud-link" href="#cloud">
+            개인 클라우드
+          </a>
+        </p>
+      )}
       <StorageNotice />
       <div className="library-list" aria-label="저장된 흐름">
         {entries.map((item) => (
@@ -123,6 +149,7 @@ export function LibraryDialog({ close }: { close: () => void }) {
           }}
         />
       </div>
+      {cloudUid && <LocalImport />}
       <section className="document-actions">
         <h3>현재 흐름 관리</h3>
         <form

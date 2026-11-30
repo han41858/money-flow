@@ -180,3 +180,33 @@
     padding: 5px;
   }
 }
+
+.library-start .google-sign-in {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  width: min(100%, 300px);
+  padding: 12px 24px;
+  border: 1px solid #c7cbd2;
+  border-radius: 8px;
+  background: white;
+  color: #202124;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.google-sign-in svg {
+  width: 24px;
+  height: 24px;
+}
+
+.google-sign-in:not(:disabled):hover {
+  background: #f4f7fd;
+}
+
+.cloud-account-actions,
+.local-import {
+  margin-block: 12px;
+}

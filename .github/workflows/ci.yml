@@ -23,6 +23,12 @@ jobs:
         run: node .github/scripts/verification.mjs static
       - name: Test workflow scripts
         run: node --test .github/scripts/*.test.mjs .github/scripts/ai-development/*.test.mjs
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test Firestore rules and synchronization
+        run: npx --yes --ignore-scripts firebase-tools@15.37.0 emulators:exec --only firestore --project demo-money-flow "node --test tests/firestoreRules.mjs"
       - run: pnpm exec playwright install --with-deps chromium
       - name: Run browser tests
         run: node .github/scripts/verification.mjs browser

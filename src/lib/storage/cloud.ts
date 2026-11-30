@@ -62,6 +62,23 @@ export type CloudSnapshot = {
   revisions: Map<string, number>;
 };
 
+export function watchCloudAccess(
+  app: FirebaseApp,
+  uid: string,
+  next: (approved: boolean) => void,
+  error: (failure: Error) => void,
+) {
+  return onSnapshot(
+    doc(getFirestore(app), 'cloudAccess', uid),
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites)
+        next(snapshot.data()?.enabled === true);
+    },
+    error,
+  );
+}
+
 export function cloudStorage(app: FirebaseApp, uid: string) {
   const db = getFirestore(app);
   const flows = collection(db, 'users', uid, 'diagrams');

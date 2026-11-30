@@ -5,6 +5,18 @@ import { Conflict } from '../src/lib/storage/database';
 
 type TestRow = { diagram: Diagram; revision: number; fit: false };
 
+export function watchCloudAccess(
+  _app: FirebaseApp,
+  _uid: string,
+  next: (approved: boolean) => void,
+) {
+  const update = () =>
+    next(localStorage.getItem('test-cloud-access') !== 'denied');
+  document.addEventListener('test-cloud-access', update);
+  update();
+  return () => document.removeEventListener('test-cloud-access', update);
+}
+
 export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
   const key = `test-cloud-documents:${uid}`;
   const watchers = new Set<(snapshot: CloudSnapshot) => void>();

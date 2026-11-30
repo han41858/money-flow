@@ -5,6 +5,11 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function hasCloudAccess(uid) {
+      return owns(uid)
+        && get(/databases/$(database)/documents/cloudAccess/$(uid)).data.enabled == true;
+    }
+
     function valid(data) {
       return data.keys().hasAll(['name', 'updatedAt', 'schemaVersion', 'revision', 'payload'])
         && data.keys().hasOnly(['name', 'updatedAt', 'schemaVersion', 'revision', 'payload'])
@@ -15,11 +20,15 @@ service cloud.firestore {
         && data.payload is bytes && data.payload.size() > 0 && data.payload.size() <= 870400;
     }
 
+    match /cloudAccess/{uid} {
+      allow get: if owns(uid);
+    }
+
     match /users/{uid}/diagrams/{id} {
-      allow read, delete: if owns(uid);
-      allow create: if owns(uid) && valid(request.resource.data)
+      allow read, delete: if hasCloudAccess(uid);
+      allow create: if hasCloudAccess(uid) && valid(request.resource.data)
         && request.resource.data.revision == 1;
-      allow update: if owns(uid) && valid(request.resource.data)
+      allow update: if hasCloudAccess(uid) && valid(request.resource.data)
         && request.resource.data.revision == resource.data.revision + 1;
     }
   }

@@ -118,6 +118,41 @@ test('설정된 클라우드는 로그인과 로그아웃을 처리하고 새로
   await expect(account).toHaveCount(0);
 });
 
+test('승인된 계정만 개인 흐름을 열고 승인 취소를 반영한다', async ({
+  page,
+}) => {
+  await openCloud(page);
+  await restoreSession(page);
+  const setAccess = (value: string) =>
+    page.evaluate((value) => {
+      localStorage.setItem('test-cloud-access', value);
+      document.dispatchEvent(new Event('test-cloud-access'));
+    }, value);
+  const account = page.getByRole('region', { name: '개인 클라우드 계정' });
+  const notice = page
+    .getByRole('alert')
+    .filter({ hasText: '사용 승인이 필요합니다' });
+  const login = page.getByRole('button', { name: 'Google로 로그인' });
+  const logout = page.getByRole('button', { name: '로그아웃' });
+
+  await setAccess('denied');
+  await login.click();
+  await authEvent(page, 'test-auth-success');
+  await expect(notice).toBeVisible();
+  await expect(account).toHaveCount(0);
+
+  await setAccess('approved');
+  await expect(account).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await setAccess('denied');
+  await expect(notice).toBeVisible();
+  await expect(account).toHaveCount(0);
+
+  await logout.click();
+  await authEvent(page, 'test-auth-success');
+  await expect(login).toBeVisible();
+});
+
 test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시도할 수 있다', async ({
   page,
 }) => {

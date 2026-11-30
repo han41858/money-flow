@@ -32,8 +32,12 @@ test(
       server: { middlewareMode: true, watch: null, hmr: false },
     });
     t.after(() => vite.close());
-    const { cloudStorage, cloudPayloadLimit, encodeCloudDocument } =
-      await vite.ssrLoadModule('/src/lib/storage/cloud.ts');
+    const {
+      cloudStorage,
+      cloudPayloadLimit,
+      encodeCloudDocument,
+      watchCloudAccess,
+    } = await vite.ssrLoadModule('/src/lib/storage/cloud.ts');
     const { example } = await vite.ssrLoadModule('/src/app/example.ts');
     const [, port] = emulator.split(':');
     function device(name, uid) {
@@ -49,11 +53,32 @@ test(
         await terminate(db);
         await deleteApp(app);
       });
-      return { db, store: cloudStorage(app, uid ?? 'alice') };
+      return { app, db, store: cloudStorage(app, uid ?? 'alice') };
     }
+    async function setApproval(uid, enabled) {
+      const response = await globalThis.fetch(
+        `http://${emulator}/v1/projects/${projectId}/databases/(default)/documents/cloudAccess/${uid}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer owner',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            fields: { enabled: { booleanValue: enabled } },
+          }),
+        },
+      );
+      assert.equal(response.status, 200, await response.text());
+    }
+    await setApproval('alice', true);
+    await setApproval('bob', true);
+    await setApproval('blocked', false);
     const first = device('desktop', 'alice');
     const second = device('mobile', 'alice');
     const other = device('other', 'bob');
+    const blocked = device('blocked', 'blocked');
+    const unregistered = device('unregistered', 'unregistered');
     const guest = device('guest');
     const diagram = JSON.parse(JSON.stringify(example));
     diagram.id = randomUUID();
@@ -66,6 +91,21 @@ test(
     diagram.nodes[0].groupId = 'nested';
     const path = `users/alice/diagrams/${diagram.id}`;
     const denied = { code: 'permission-denied' };
+    const missingApproval = doc(unregistered.db, 'cloudAccess/unregistered');
+    assert.equal((await getDocFromServer(missingApproval)).exists(), false);
+    await assert.rejects(setDoc(missingApproval, { enabled: true }), denied);
+    const ownApproval = doc(first.db, 'cloudAccess/alice');
+    assert.equal((await getDocFromServer(ownApproval)).data().enabled, true);
+    await assert.rejects(setDoc(ownApproval, { enabled: false }), denied);
+    await assert.rejects(deleteDoc(ownApproval), denied);
+    await assert.rejects(
+      getDocFromServer(doc(other.db, 'cloudAccess/alice')),
+      denied,
+    );
+    for (const client of [blocked, unregistered]) {
+      await assert.rejects(client.store.list(), denied);
+      await assert.rejects(client.store.insert(diagram), denied);
+    }
     await first.store.insert(diagram);
     assert.deepEqual(
       (await second.store.openDiagram(diagram.id)).diagram,
@@ -136,6 +176,24 @@ test(
       }),
       denied,
     );
+    const revocationSeen = new Promise((resolve, reject) => {
+      const unsubscribe = watchCloudAccess(
+        first.app,
+        'alice',
+        (approved) => {
+          if (!approved) resolve();
+        },
+        reject,
+      );
+      t.after(unsubscribe);
+    });
+    await setApproval('alice', false);
+    await revocationSeen;
+    await assert.rejects(first.store.list(), denied);
+    await assert.rejects(first.store.openDiagram(diagram.id), denied);
+    await assert.rejects(first.store.save(newer, 2), denied);
+    await assert.rejects(deleteDoc(ownerRef), denied);
+    await setApproval('alice', true);
     await second.store.removeDiagram(diagram.id, 2);
     assert.deepEqual(await first.store.list(), []);
   },

@@ -1,6 +1,6 @@
 # Firebase 인증과 클라우드 저장
 
-Firebase가 설정된 환경에서는 Google 로그인 후 개인 흐름 목록과 편집기를 엽니다. 로그인 상태는 브라우저에 저장되며, 새로고침하면 Firebase 인증 상태를 확인한 뒤 개인 화면을 표시합니다. 공개 공유 링크는 로그인 없이 열 수 있습니다.
+Firebase가 설정된 환경에서는 Google 로그인과 UID 승인을 마친 계정이 개인 흐름 목록과 편집기를 열 수 있습니다. 로그인 상태는 브라우저에 저장되며, 새로고침하면 Firebase 인증과 현재 사용 권한을 확인합니다. 공개 공유 링크는 로그인 없이 열 수 있습니다.
 
 ## 환경별 설정
 
@@ -25,17 +25,23 @@ Firebase 웹 앱 설정이 있으면 첫 화면에서 로그인하고, 같은 �
 
 저장과 삭제는 Firestore 트랜잭션에서 서버 버전을 확인합니다. 다른 기기가 먼저 수정한 경우 최신 내용을 열거나 현재 편집 내용을 새 흐름으로 보관할 수 있습니다. 오프라인 수정은 같은 탭에 임시 저장하며, 재연결 시에도 버전을 확인한 뒤 저장합니다. 저장 오류가 계속되면 JSON으로도 백업할 수 있습니다.
 
-### Firestore 준비와 검증
+### 배포 순서와 UID 등록
 
-Firestore를 활성화한 개발 프로젝트에 `firestore.rules`와 `firestore.indexes.json`을 적용한 뒤 두 기기에서 같은 계정으로 저장·열기·수정을 확인합니다. 운영은 운영용 Firebase 프로젝트에 별도로 적용합니다. 규칙은 로그인 사용자만 자기 경로의 문서를 조회·생성·수정·삭제하도록 제한합니다.
+개발과 운영 프로젝트 각각에서 **Firestore 규칙·인덱스 적용 → 허용 UID 등록 → Vercel 배포** 순서로 진행합니다. `dev`와 `main`은 자동 배포되므로, 최초 적용 시 각 브랜치를 병합하기 전에 해당 Firebase 프로젝트를 준비합니다.
 
-대상 프로젝트를 확인한 뒤 저장소 루트에서 실행합니다.
+1. 대상 프로젝트에 Firestore를 활성화합니다. 프로젝트 ID를 확인한 뒤 저장소 루트에서 규칙과 인덱스를 적용합니다.
 
-```sh
-npx --yes --ignore-scripts firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes --project "$MONEY_FLOW_FIREBASE_PROJECT_ID"
-```
+   ```sh
+   npx --yes --ignore-scripts firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes --project "$MONEY_FLOW_FIREBASE_PROJECT_ID"
+   ```
 
-로컬 에뮬레이터에서는 다른 계정과 비로그인 읽기·쓰기·삭제 거부, 문서 크기 제한, 실시간 버전 변경, 오프라인 복귀 후 이전 버전 저장·삭제 거부를 검증합니다. Java 21과 Node 24가 있는 환경에서 다음을 실행합니다.
+2. Firebase Console의 **Authentication → Users**에서 허용할 계정의 UID를 확인합니다. 목록에 계정이 없으면 대상 환경에서 Google로 로그인한 뒤 확인합니다.
+3. **Firestore Database → Data**에서 `cloudAccess` 컬렉션에 문서를 추가합니다. **문서 ID**는 해당 UID이고, 필드는 **`enabled`**, 타입은 **boolean**, 값은 **`true`**입니다. 프로젝트마다 해당 프로젝트의 UID를 사용합니다.
+4. Vercel에 배포한 뒤 승인된 계정으로 두 기기에서 저장·열기·수정을 확인합니다. 미승인 계정은 로그인 후 승인 필요 안내가 표시됩니다.
+
+문서가 없거나 `enabled`가 `true`가 아니면 Firestore가 개인 흐름의 읽기와 쓰기를 거부합니다. 계정의 권한을 회수하려면 Firebase Console에서 해당 항목을 삭제하거나 `false`로 바꿉니다. 흐름 데이터는 보존되고 작동 중인 앱에는 연결 상태에서 승인 변경이 반영됩니다. UID 등록과 변경에 앱 재배포는 필요하지 않습니다.
+
+로컬 에뮬레이터에서는 미승인·다른 계정·비로그인 접근 거부, 클라이언트의 허용 목록 변경 거부, 권한 회수, 문서 크기 제한과 버전 충돌을 검증합니다. Java 21과 Node 24가 있는 환경에서 다음을 실행합니다.
 
 ```sh
 npx --yes --ignore-scripts firebase-tools@15.37.0 emulators:exec --only firestore --project demo-money-flow "node --test tests/firestoreRules.mjs"

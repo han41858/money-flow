@@ -47,10 +47,12 @@ function GoogleGlyph() {
 }
 
 type Session = { auth: Auth; user: User | null };
+type CloudAccess = 'checking' | 'approved' | 'denied' | 'failed';
 
 function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
   const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
+  const [access, setAccess] = useState<CloudAccess>('checking');
   const cloudUid = useLibrary((s) => s.cloudUid);
   const busy = useLibrary((s) => s.busy);
   const [pending, setPending] = useState<'login' | 'logout' | null>(null);
@@ -60,7 +62,9 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
 
   useEffect(() => {
     let active = true;
+    let authVersion = 0;
     let unsubscribe: (() => void) | undefined;
+    let unwatchAccess: (() => void) | undefined;
     void Promise.resolve()
       .then(() => {
         if (!active) return;
@@ -69,20 +73,41 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
           auth,
           (user) => {
             if (!active) return;
+            const version = ++authVersion;
+            unwatchAccess?.();
+            setAccess('checking');
             setSession({ auth, user });
             const uid = user?.uid;
+            void selectCloud(null);
             if (!uid) {
-              void selectCloud(null);
               return;
             }
+            const current = () =>
+              active &&
+              authVersion === version &&
+              auth.currentUser?.uid === uid;
+            const accessFailed = () => {
+              if (!current()) return;
+              setAccess('failed');
+              void selectCloud(null);
+            };
             void import('../../lib/storage/cloud')
-              .then(({ cloudStorage }) => {
-                if (active && auth.currentUser?.uid === uid)
-                  return selectCloud(cloudStorage(auth.app, uid));
+              .then(({ cloudStorage, watchCloudAccess }) => {
+                if (!current()) return;
+                unwatchAccess = watchCloudAccess(
+                  auth.app,
+                  uid,
+                  (approved) => {
+                    if (!current()) return;
+                    setAccess(approved ? 'approved' : 'denied');
+                    void selectCloud(
+                      approved ? cloudStorage(auth.app, uid) : null,
+                    ).catch(accessFailed);
+                  },
+                  accessFailed,
+                );
               })
-              .catch(() => {
-                if (active && auth.currentUser?.uid === uid) setFailed(true);
-              });
+              .catch(accessFailed);
           },
           () => {
             if (active) setFailed(true);
@@ -95,6 +120,7 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
     return () => {
       active = false;
       unsubscribe?.();
+      unwatchAccess?.();
     };
   }, []);
 
@@ -121,7 +147,8 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
   }
 
   const user = session?.user;
-  const connected = !failed && Boolean(user && user.uid === cloudUid);
+  const connected =
+    !failed && access === 'approved' && Boolean(user && user.uid === cloudUid);
   if (sharedUrl)
     return (
       <SharedPage key={sharedUrl} url={sharedUrl} copyEnabled={connected} />
@@ -173,6 +200,21 @@ function CloudSession({ sharedUrl }: { sharedUrl?: string }) {
         <p role="alert">
           인증을 시작할 수 없습니다. 새로고침 후 다시 시도하세요.
         </p>
+      ) : session && user && (access === 'denied' || access === 'failed') ? (
+        <>
+          <p role="alert">
+            {access === 'denied'
+              ? '이 계정은 개인 클라우드 사용 승인이 필요합니다.'
+              : '개인 클라우드 사용 권한을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.'}
+          </p>
+          <button
+            disabled={busy || pending !== null}
+            onClick={() => void changeSession(session)}
+          >
+            로그아웃
+          </button>
+          {feedback}
+        </>
       ) : !session || user ? (
         <p role="status">
           {user ? '개인 클라우드를 여는 중…' : '로그인 상태 확인 중…'}

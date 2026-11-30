@@ -265,9 +265,6 @@ export function createGitHub({
     }
     throw new Stop('GitHub 목록 조회 한도에 도달했습니다.');
   }
-  const permission = async (login) =>
-    (await repo(`/collaborators/${encodeURIComponent(login)}/permission`))
-      .permission;
   const comment = (number, body) =>
     repo(`/issues/${number}/comments`, { method: 'POST', data: { body } });
   // Actions serializes workflows for the same issue. Queue calls within a
@@ -364,16 +361,18 @@ export function createGitHub({
         throw error;
       }
     },
-    async approval(issue, label = approvalLabel) {
+    async approval(issue) {
       return (await pages(`/issues/${issue}/events`)).findLast(
         (item) =>
           ['labeled', 'unlabeled'].includes(item.event) &&
-          item.label?.name === label,
+          item.label?.name === approvalLabel,
       );
     },
-    permission,
     async assertMaintainer(login) {
-      if (!['write', 'maintain', 'admin'].includes(await permission(login)))
+      const result = await repo(
+        `/collaborators/${encodeURIComponent(login)}/permission`,
+      );
+      if (!['write', 'maintain', 'admin'].includes(result.permission))
         throw new Stop('이슈 자동화 실행 권한을 확인할 수 없습니다.');
     },
     async assertEnvironment() {

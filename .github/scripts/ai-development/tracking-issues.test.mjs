@@ -5,7 +5,6 @@ import {
   closeTrackingIssue,
   findTrackingParent,
   trackingChild,
-  trackingLabel,
 } from './tracking-issues.mjs';
 
 const repositoryUrl = `https://api.github.com/repos/${repository}`;
@@ -19,18 +18,14 @@ const parent = {
   number: 140,
   state: 'open',
   repository_url: repositoryUrl,
-  labels: [{ name: trackingLabel }],
   sub_issues_summary: { total: 2, completed: 2 },
 };
-const approval = { id: 19, event: 'labeled', actor: { login: 'admin' } };
 
 function fakeGitHub() {
   const data = {
     child,
     parent,
     children: [child, { ...child, number: 143 }],
-    approval,
-    permission: 'admin',
   };
   const writes = [];
   const gh = {
@@ -49,15 +44,6 @@ function fakeGitHub() {
       data.parent = { ...data.parent, ...request.data };
       writes.push('close');
       return data.parent;
-    },
-    async approval(number, label) {
-      assert.equal(number, 140);
-      assert.equal(label, trackingLabel);
-      return data.approval;
-    },
-    async permission(login) {
-      assert.equal(login, 'admin');
-      return data.permission;
     },
     async pages(path) {
       assert.equal(path, '/issues/140/sub_issues');
@@ -112,7 +98,6 @@ test('직접 상위 이슈가 현재 저장소에서 닫힘 대상인지 확인�
       ...parent,
       repository_url: 'https://api.github.com/repos/elsewhere/project',
     },
-    { ...parent, labels: [] },
     { ...parent, state: 'closed' },
   ]) {
     data.parent = tracked;
@@ -123,7 +108,7 @@ test('직접 상위 이슈가 현재 저장소에서 닫힘 대상인지 확인�
   assert.equal(await findTrackingParent(gh, 141), null);
 });
 
-test('직접 하위 이슈가 모두 완료되면 지정된 상위 이슈를 한 번만 닫는다', async () => {
+test('직접 하위 이슈가 모두 완료되면 라벨 없이 상위 이슈를 한 번만 닫는다', async () => {
   const { gh, data, writes } = fakeGitHub();
   assert.equal(await closeTrackingIssue(gh, 141, 140), true);
   assert.equal(await closeTrackingIssue(gh, 141, 140), false);
@@ -132,12 +117,8 @@ test('직접 하위 이슈가 모두 완료되면 지정된 상위 이슈를 한
   assert.deepEqual(writes, ['close', 'comment']);
 });
 
-test('승인, 관계 또는 완료 조건이 바뀌면 상위 이슈를 닫지 않는다', async () => {
+test('관계 또는 완료 조건이 바뀌면 상위 이슈를 닫지 않는다', async () => {
   for (const overrides of [
-    { parent: { ...parent, labels: [] } },
-    { permission: 'maintain' },
-    { approval: null },
-    { approval: { ...approval, event: 'unlabeled' } },
     { children: [] },
     { children: [child] },
     {
@@ -160,7 +141,7 @@ test('승인, 관계 또는 완료 조건이 바뀌면 상위 이슈를 닫지 �
   const { gh, data, writes } = fakeGitHub();
   const pages = gh.pages;
   gh.pages = async (path) => {
-    data.approval = { ...approval, id: 20, event: 'unlabeled' };
+    data.parent = { ...parent, sub_issues_summary: { total: 2, completed: 1 } };
     return pages(path);
   };
   assert.equal(await closeTrackingIssue(gh, 141, 140), false);

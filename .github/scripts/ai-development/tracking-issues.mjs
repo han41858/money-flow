@@ -1,6 +1,5 @@
 import { repository } from './github.mjs';
 
-export const trackingLabel = 'ai:close-parent';
 const repositoryUrl = `https://api.github.com/repos/${repository}`;
 
 const validNumber = (number) => Number.isSafeInteger(number) && number > 0;
@@ -8,11 +7,10 @@ const completedIssue = (issue) =>
   !issue?.pull_request &&
   issue?.state === 'closed' &&
   issue.state_reason === 'completed';
-const optedIn = (issue) =>
+const openLocalIssue = (issue) =>
   !issue?.pull_request &&
   issue?.state === 'open' &&
-  issue.repository_url === repositoryUrl &&
-  issue.labels?.some(({ name }) => name === trackingLabel);
+  issue.repository_url === repositoryUrl;
 
 export function trackingChild(eventName, event, completed) {
   if (event.repository?.full_name !== repository) return null;
@@ -34,7 +32,9 @@ export async function findTrackingParent(gh, childNumber) {
   if (!completedIssue(child)) return null;
   try {
     const parent = await gh.repo(`/issues/${childNumber}/parent`);
-    return optedIn(parent) && validNumber(parent.number) ? parent.number : null;
+    return openLocalIssue(parent) && validNumber(parent.number)
+      ? parent.number
+      : null;
   } catch (error) {
     if (error.status === 404) return null;
     throw error;
@@ -42,40 +42,43 @@ export async function findTrackingParent(gh, childNumber) {
 }
 
 export async function closeTrackingIssue(gh, childNumber, parentNumber) {
-  if (
-    !validNumber(parentNumber) ||
-    (await findTrackingParent(gh, childNumber)) !== parentNumber
-  )
+  if (!validNumber(parentNumber)) return false;
+
+  function skip(reason) {
+    console.log(
+      JSON.stringify({ parent: parentNumber, child: childNumber, reason }),
+    );
     return false;
+  }
+
+  if ((await findTrackingParent(gh, childNumber)) !== parentNumber)
+    return skip(
+      '현재 이슈 관계 또는 상태가 자동 종료 조건을 충족하지 않습니다.',
+    );
 
   const path = `/issues/${parentNumber}`;
-  const approval = await gh.approval(parentNumber, trackingLabel);
-  if (
-    approval?.event !== 'labeled' ||
-    !validNumber(approval.id) ||
-    !approval.actor?.login
-  )
-    return false;
-
   const children = await gh.pages(`${path}/sub_issues`);
+  if (!children.length) return skip('직속 하위 이슈가 없습니다.');
   if (
     !children.some(
       ({ number, repository_url }) =>
         number === childNumber && repository_url === repositoryUrl,
-    ) ||
-    !children.every(completedIssue)
+    )
   )
-    return false;
+    return skip('완료 이벤트의 이슈가 직속 하위 이슈 목록에 없습니다.');
+  if (children.some(({ state }) => state === 'open'))
+    return skip('열린 하위 이슈가 있습니다.');
+  if (!children.every(completedIssue))
+    return skip('완료 외 사유로 닫힌 하위 이슈가 있습니다.');
 
   const parent = await gh.repo(path);
+  if (!openLocalIssue(parent))
+    return skip('상위 이슈가 이미 닫혔거나 현재 저장소의 이슈가 아닙니다.');
   if (
-    !optedIn(parent) ||
     parent.sub_issues_summary?.total !== children.length ||
-    parent.sub_issues_summary.completed !== children.length ||
-    (await gh.approval(parentNumber, trackingLabel))?.id !== approval.id ||
-    (await gh.permission(approval.actor.login)) !== 'admin'
+    parent.sub_issues_summary.completed !== children.length
   )
-    return false;
+    return skip('직속 하위 이슈 수 또는 완료 수를 확인할 수 없습니다.');
 
   const closed = await gh.repo(path, {
     method: 'PATCH',

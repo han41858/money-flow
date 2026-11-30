@@ -17,6 +17,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { safeText, Stop } from './github.mjs';
 import {
   browserResults,
@@ -126,8 +127,15 @@ const run = (file, args, options = {}) =>
     ...options,
   });
 
+function logValidationTiming(event, started, details) {
+  const durationMs = Math.round(performance.now() - started);
+  console.log(JSON.stringify({ event, durationMs, ...details }));
+}
+
 export function prepareValidation() {
+  const started = performance.now();
   const context = mkdtempSync(join(tmpdir(), 'money-flow-ai-image-'));
+  let outcome = 'failure';
   try {
     for (const file of [
       'package.json',
@@ -154,8 +162,10 @@ RUN test -w /app/node_modules && test "$(locale charmap)" = UTF-8
 `,
     );
     run('docker', ['build', '--tag', image, context]);
+    outcome = 'success';
   } finally {
     rmSync(context, { recursive: true, force: true });
+    logValidationTiming('validation_image_prepare', started, { outcome });
   }
 }
 
@@ -179,8 +189,10 @@ export function validateCandidate(
   head,
   { stages: selected = stages, targets = [] } = {},
 ) {
+  const started = performance.now();
   const path = mkdtempSync(join(tmpdir(), 'money-flow-ai-candidate-'));
   const archive = join(path, 'candidate.tar');
+  let outcome = 'failure';
   try {
     run('git', ['archive', '--output', archive, head]);
     chmodSync(archive, 0o644);
@@ -232,6 +244,7 @@ export function validateCandidate(
       );
       const { log, browser } = parseBrowserOutput(output);
       process.stdout.write(log);
+      outcome = 'success';
       return browser;
     } catch (error) {
       const { log, browser } = parseBrowserOutput(error.stdout ?? '');
@@ -248,6 +261,11 @@ export function validateCandidate(
     }
   } finally {
     rmSync(path, { recursive: true, force: true });
+    logValidationTiming('validation_candidate_check', started, {
+      head,
+      stages: selected,
+      outcome,
+    });
   }
 }
 

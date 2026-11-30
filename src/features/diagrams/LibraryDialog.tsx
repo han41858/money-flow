@@ -16,10 +16,11 @@ import { useModalDialog } from '../../lib/editing';
 
 export function CloudEntry() {
   const busy = library.useLibrary((s) => s.busy);
+  const local = new URLSearchParams(location.search).get('mode') === 'local';
   return (
     <a
       className="cloud-link"
-      href="?#cloud"
+      href={local ? '?#cloud' : '#cloud'}
       aria-disabled={busy}
       onClick={async (event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)

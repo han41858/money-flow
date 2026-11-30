@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
 import { chooseSavedFlow, openExample } from './exampleFixture';
 import { example } from '../src/app/example';
+import { encodeShare } from '../src/features/sharing/codec';
 
 let script: string;
 
@@ -273,6 +274,16 @@ test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클
   await expect(page.locator('.react-flow__node-money')).toHaveCount(
     example.nodes.length,
   );
+});
+
+test('공개 스냅샷을 로그인 없이 열고 브라우저로 복사한다', async ({ page }) => {
+  await openCloud(page);
+  await page.goto(await encodeShare(example, page.url()));
+  await expect(page.getByRole('heading', { name: example.name })).toBeVisible();
+  await page.getByRole('link', { name: '로컬 모드로 열기' }).click();
+  await expect(page).toHaveURL(/\?mode=local#share=/);
+  await page.getByRole('button', { name: '내 다이어그램으로 복사' }).click();
+  await expect(page.getByRole('main', { name: example.name })).toBeVisible();
 });
 
 test('오프라인 편집은 임시 저장되고 연결이 돌아오면 클라우드에 저장된다', async ({

@@ -124,6 +124,13 @@ test('정확한 편집을 적용하고 보호 경로와 중복 원문을 거부�
   assert.throws(() =>
     resolveEdits([{ path, before: 'one', after: 'three' }], work),
   );
+  assert.deepEqual(
+    resolveEdits(
+      [{ path: 'tests/firestoreRules.mjs', before: null, after: 'test();' }],
+      work,
+    ),
+    [{ path: 'tests/firestoreRules.mjs', text: 'test();' }],
+  );
   for (const protectedPath of [
     '.github/workflows/ci.yml',
     'src/../docs/file.md',
@@ -136,6 +143,10 @@ test('정확한 편집을 적용하고 보호 경로와 중복 원문을 거부�
     'tests/vitest.config.ts',
     'tests/playwright.CONFIG.ts',
     'package.json',
+    'firestore.rules',
+    'firebase.json',
+    'firestore.indexes.json',
+    'tests/another.mjs',
   ])
     assert.throws(() =>
       resolveEdits(
@@ -576,7 +587,8 @@ test('게시 전 일반 중단은 정확한 실행 번호와 유지된 승인으
 
 test('격리 검사 오류는 실패한 단계와 환경 오류를 구분한다', () => {
   assert.match(new ValidationFailure(24).message, /build/);
-  assert.match(new ValidationFailure(25).message, /test:e2e/);
+  assert.match(new ValidationFailure(25).message, /test:firestore/);
+  assert.match(new ValidationFailure(26).message, /test:e2e/);
   assert.match(new ValidationFailure(19).message, /후보 파일 복사/);
   const failure = new ValidationFailure(
     23,

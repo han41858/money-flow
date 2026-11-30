@@ -1,4 +1,11 @@
-import { browserStage, packageScript, stages } from '../verification.mjs';
+import {
+  browserStage,
+  firebaseCli,
+  firestoreArgs,
+  firestoreStage,
+  packageScript,
+  stages,
+} from '../verification.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -130,11 +137,16 @@ export function prepareValidation() {
       copyFileSync(file, join(context, file));
     writeFileSync(
       join(context, 'Dockerfile'),
-      `FROM node:24-bookworm
+      `FROM eclipse-temurin:21-jre-jammy@sha256:a8bff88f760e87e0c8844f8461f807c203fd5e8f78c951c843024647e965eaf5 AS java
+FROM node:24-bookworm
 WORKDIR /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright CI=true LANG=C.UTF-8 LC_ALL=C.UTF-8
+ENV JAVA_HOME=/opt/java/openjdk FIREBASE_EMULATORS_PATH=/opt/firebase-emulators
+ENV PATH="/opt/java/openjdk/bin:$PATH"
+COPY --from=java /opt/java/openjdk /opt/java/openjdk
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
+RUN npm install --global --ignore-scripts ${firebaseCli} && mkdir -p /opt/firebase-emulators && firebase setup:emulators:firestore --non-interactive && chmod -R a+rX /opt/firebase-emulators
 RUN pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
 RUN chown -R node:node /app && chmod -R a+rX /opt/playwright
 USER node
@@ -184,7 +196,9 @@ export function validateCandidate(
           cat /tmp/money-flow-browser.json
         fi
         exit "$status"`
-          : `pnpm "${packageScript(stage)}" || exit ${status}`;
+          : stage === firestoreStage
+            ? `/usr/local/bin/firebase ${firestoreArgs.map((arg) => JSON.stringify(arg)).join(' ')} || exit ${status}`
+            : `pnpm "${packageScript(stage)}" || exit ${status}`;
       return `printf 'Running isolated check %s\n' "${stage}"\n${command}`;
     });
     // Candidate processes have no tokens, host network, writable binds or Docker socket.
@@ -252,7 +266,7 @@ export function probeBrowser(head, targets, validate = validateCandidate) {
 
 export class ReproductionFailure extends ValidationFailure {
   constructor(message, failure) {
-    super(25);
+    super(stages.indexOf(browserStage) + 20);
     this.stage = 'UI 재현';
     this.message = message;
     this.diagnostics = [safeText(message), failure?.diagnostics]

@@ -24,6 +24,7 @@ function outputPage(text, start, span) {
 }
 
 function isEditable(path) {
+  if (path === 'tests/firestoreRules.mjs') return true;
   return (
     path.length <= 250 &&
     /^(?:README\.md$|(?:src|docs|tests)\/)/.test(path) &&
@@ -176,7 +177,16 @@ export async function formatChanges(changes, work) {
 }
 
 function isInspectable(path) {
-  return isEditable(path) || path === 'AGENTS.md' || path === 'package.json';
+  return (
+    isEditable(path) ||
+    [
+      'AGENTS.md',
+      'package.json',
+      'firestore.rules',
+      'firebase.json',
+      'firestore.indexes.json',
+    ].includes(path)
+  );
 }
 
 const git = (...args) =>

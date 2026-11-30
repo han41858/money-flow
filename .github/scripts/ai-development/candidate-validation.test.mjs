@@ -274,7 +274,7 @@ test('복구 시 실패한 검사나 브라우저 사례를 먼저 다시 실행
   const cases = [
     [new ValidationFailure(21), { stages: ['typecheck'], targets: [] }],
     [
-      new ValidationFailure(25, '', undefined, [failed]),
+      new ValidationFailure(26, '', undefined, [failed]),
       { stages: ['typecheck', 'build', 'test:e2e'], targets: [spec] },
     ],
   ];
@@ -286,7 +286,7 @@ test('복구 시 실패한 검사나 브라우저 사례를 먼저 다시 실행
 });
 
 test('같은 기준 브라우저 오류만 환경 중단으로 기록한다', () => {
-  const error = new ValidationFailure(25, '', undefined, [failed]);
+  const error = new ValidationFailure(26, '', undefined, [failed]);
   assert.throws(
     () =>
       confirmBaselineFailure(error, 'base', [], [], (head, targets) => {

@@ -174,6 +174,8 @@ export function selectCloud(next: CloudStorage | null) {
     unwatch?.();
     unwatch = undefined;
     cloud = next;
+    if (next) window.addEventListener('pagehide', retainDraft);
+    else window.removeEventListener('pagehide', retainDraft);
     deactivate();
     update({
       cloudUid: next?.uid ?? null,
@@ -195,13 +197,26 @@ export function selectCloud(next: CloudStorage | null) {
 export function saveBeforeLeaving() {
   return action(async () => {
     if (!state().dirty) return;
-    if (cloud && (state().offline || state().conflict)) {
+    if (!cloud) {
+      await flush();
+      return;
+    }
+
+    if (!state().offline && !state().conflict) {
+      try {
+        await flush();
+      } catch (error) {
+        report(error);
+      }
+    }
+    if (state().dirty) {
+      // Do not leave if neither the server nor the browser retained the edit.
       retainCloudDraft(cloud.uid, {
         diagram: snapshot(),
         revision,
         key: state().flowKey ?? undefined,
       });
-    } else await flush();
+    }
   });
 }
 

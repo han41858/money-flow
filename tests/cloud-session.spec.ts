@@ -358,6 +358,36 @@ test('로그인 전에 연 링크로 모바일 Viewer가 상세와 최신 저장
   await expect(page).toHaveURL(address);
 });
 
+test('열린 공유 링크에서 접근 권한이 회수되면 흐름을 숨긴다', async ({
+  page,
+}) => {
+  await openCloud(page, protectedHash);
+  await seedViewerFlow(page, example.name);
+  await restoreSession(page);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  const heading = page.getByRole('heading', {
+    name: example.name,
+    exact: true,
+  });
+  const canvas = page.locator('.react-flow');
+  await expect(heading).toBeVisible();
+  await expect(canvas).toBeVisible();
+
+  await page.evaluate(() => {
+    const key = 'test-cloud-documents:test-user';
+    const oldValue = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue }));
+  });
+  await expect(heading).toHaveCount(0);
+  await expect(canvas).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveText(
+    '이 흐름을 열 수 있는 권한이 없습니다.',
+  );
+  expect(new URL(page.url()).hash).toBe(protectedHash);
+});
+
 for (const withoutApproval of [true, false]) {
   test(`링크를 알아도 ${withoutApproval ? 'UID 승인' : '문서 권한'}이 없으면 조회할 수 없다`, async ({
     page,
@@ -587,4 +617,62 @@ test('오프라인 편집은 임시 저장되고 연결이 돌아오면 클라�
     JSON.parse(localStorage.getItem('test-cloud-documents:test-user') ?? '[]'),
   );
   expect(rows[0].revision).toBe(2);
+});
+
+test('재연결 시 다른 기기의 저장본을 덮어쓰지 않고 임시본을 보존한다', async ({
+  page,
+}) => {
+  await openCloud(page);
+  await restoreSession(page);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', {
+      value: false,
+      configurable: true,
+    });
+    window.dispatchEvent(new Event('offline'));
+  });
+  const title = page.locator('.workspace-title');
+  await title.getByRole('button').click();
+  await title.getByRole('textbox').fill('이 기기의 오프라인 수정');
+  await title.getByRole('textbox').press('Enter');
+  const draft = () =>
+    page.evaluate(() =>
+      sessionStorage.getItem('money-flow:cloud-draft:test-user'),
+    );
+  await expect.poll(draft).toContain('이 기기의 오프라인 수정');
+
+  const server = await page.evaluate(() => {
+    const key = 'test-cloud-documents:test-user';
+    const [row] = JSON.parse(localStorage.getItem(key) ?? '[]');
+    const rows = JSON.stringify([
+      {
+        ...row,
+        revision: row.revision + 1,
+        diagram: { ...row.diagram, name: '다른 기기에서 저장한 수정' },
+      },
+    ]);
+    localStorage.setItem(key, rows);
+    Object.defineProperty(navigator, 'onLine', {
+      value: true,
+      configurable: true,
+    });
+    window.dispatchEvent(new Event('online'));
+    return rows;
+  });
+
+  await expect(
+    page.getByText('자동 저장 일시 중지', { exact: true }).first(),
+  ).toBeVisible();
+  await expect(title.getByRole('button')).toHaveText('이 기기의 오프라인 수정');
+  expect(await draft()).toContain('이 기기의 오프라인 수정');
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem('test-cloud-documents:test-user'),
+    ),
+  ).toBe(server);
 });

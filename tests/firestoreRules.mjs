@@ -329,6 +329,15 @@ test(
       t.after(stop);
     });
     await editorSeen;
+    await first.store.invites.change(shared.id, invite, 'viewer');
+    const downgraded = await other.store.openDiagram(sharedKey);
+    assert.equal(downgraded.role, 'viewer');
+    assert.equal(downgraded.diagram.name, 'Editor 수정');
+    await assert.rejects(
+      other.store.save({ ...shared, name: '회수 후 수정' }, 2, sharedKey),
+      denied,
+    );
+    assert.equal((await first.store.openDiagram(shared.id)).revision, 2);
     await first.store.invites.change(shared.id, invite, null);
     await assert.rejects(getDocFromServer(doc(revoked.db, sharedPath)), denied);
     await assert.rejects(revoked.store.save(shared, 2, sharedKey), denied);

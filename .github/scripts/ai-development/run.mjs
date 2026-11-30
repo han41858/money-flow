@@ -15,6 +15,7 @@ import {
   pendingDependencies,
 } from './dependencies.mjs';
 import { uiReproductionTargets } from './reproduction.mjs';
+import { createRepairBudget } from './repair-budget.mjs';
 import {
   closeTrackingIssue,
   findTrackingParent,
@@ -60,7 +61,6 @@ const gh = createGitHub({
 });
 const issuePath = `/issues/${issueNumber}`;
 const developmentDeadline = Date.now() + 55 * 60_000;
-const maxReviews = 3;
 const sha = /^[a-f0-9]{40}$/;
 let state;
 let reviewResumeStarted = false;
@@ -300,12 +300,12 @@ async function develop() {
   };
   if (!modelNames.codex || !modelNames.claude)
     throw new Stop('AI_CODEX_MODEL과 AI_CLAUDE_MODEL을 설정하세요.');
+  const repairBudget = createRepairBudget(developmentDeadline);
   const models = createModels({
     keys: { codex: env.OPENAI_API_KEY, claude: env.ANTHROPIC_API_KEY },
     modelNames,
-    beforeRequest: async () => {
-      if (Date.now() >= developmentDeadline)
-        throw new Stop('전체 개발 시간 한도를 초과했습니다.');
+    beforeRequest: async ({ agent }) => {
+      repairBudget.beforeRequest(agent);
       await guard();
     },
   });
@@ -344,7 +344,7 @@ async function develop() {
   const feedback = createFeedback();
   let candidateHead = state.head;
   let failedCheck;
-  for (let round = 1; round <= maxReviews; round++) {
+  for (let round = 1; ; round++) {
     const context = feedback.context(issue, uiBaseline);
     if (context.length > 30_000)
       throw new Stop('이슈 설명이 자동화 입력 한도를 초과합니다.');
@@ -353,7 +353,7 @@ async function develop() {
     await gh.record(
       state,
       'developing',
-      `Codex 개발 ${round}/${maxReviews}회차입니다.`,
+      `Codex 개발 후보 ${round}회차입니다.`,
       'developing',
       { visible: false },
     );
@@ -407,12 +407,12 @@ async function develop() {
     } catch (error) {
       await guard();
       confirmBaselineFailure(error, base, allChanges, reproduced);
-      if (
-        !(error instanceof ValidationFailure) ||
-        !error.stage ||
-        round === maxReviews
-      )
+      if (!(error instanceof ValidationFailure) || !error.stage) throw error;
+      const repair = repairBudget.repairValidation();
+      if (!repair) {
+        error.message += ' 이 후보의 격리 검사 보완 한도를 모두 사용했습니다.';
         throw error;
+      }
       console.log(
         JSON.stringify({
           event: 'validation_repair',
@@ -420,6 +420,8 @@ async function develop() {
           round,
           stage: error.stage,
           files: changes.length,
+          repair: repair.used,
+          limit: repair.limit,
         }),
       );
       failedCheck = error;
@@ -427,7 +429,7 @@ async function develop() {
       await gh.record(
         state,
         'developing',
-        `격리 검사 ${error.stage} 실패를 Codex가 보완합니다.`,
+        `격리 검사 ${error.stage} 실패를 Codex가 보완합니다 (${repair.used}/${repair.limit}회).`,
       );
       continue;
     }
@@ -504,8 +506,8 @@ async function develop() {
     if (review.status === 'pass') return;
     if (!feedback.reviewed(review.findings))
       throw new Stop('같은 리뷰 지적이 반복됐습니다. PR을 확인하세요.');
+    repairBudget.repairReview();
   }
-  throw new Stop('자동 리뷰 보완 한도에 도달했습니다. PR을 확인하세요.');
 }
 
 async function reviewCandidate({

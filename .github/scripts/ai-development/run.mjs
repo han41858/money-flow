@@ -257,7 +257,7 @@ async function develop() {
     await gh.record(
       state,
       'waiting_dependency',
-      `선행 이슈 ${pending.map((number) => `#${number}`).join(', ')}의 dev 병합을 기다립니다.`,
+      `선행 작업(${pending.map(({ kind, number }) => `${kind} #${number}`).join(', ')})의 dev 반영을 기다립니다.`,
     );
     appendFileSync(env.GITHUB_OUTPUT, `waiting_issue=${issueNumber}\n`);
     return;
@@ -314,7 +314,7 @@ async function develop() {
     state,
     'developing',
     dependencyResume
-      ? '선행 이슈의 dev 병합을 확인하여 개발을 자동으로 재개합니다.'
+      ? '선행 작업의 dev 반영을 확인하여 개발을 자동으로 재개합니다.'
       : '격리 검증 환경을 준비합니다.',
   );
   prepareValidation();
@@ -350,7 +350,7 @@ async function develop() {
       context,
       instructions:
         instructions +
-        '\n관련 소스와 테스트를 읽으세요. UI 변경의 경우 이슈에 지정한 재현 검사를 확인하고, 없으면 요청 동작을 단언하는 tests/*.spec.ts 검사를 추가하거나 보완하세요. 재현 검사는 제품 변경 없이도 수정 전 코드에서 해당 동작의 단언까지 실행할 수 있어야 합니다. src/, tests/, docs/ 또는 README.md만 편집하세요. Firestore를 변경하는 작업은 tests/firestoreRules.mjs를 읽고 필요한 통합 검사를 보완하세요. 검증기는 데모 에뮬레이터에서 이 테스트를 실행합니다. 실제 Firebase 프로젝트나 자격 증명은 필요하지 않습니다. firestore.rules, firebase.json 및 firestore.indexes.json은 읽기 전용입니다. 이 단계에 도달하기 전에 관리자 승인과 선행 이슈의 dev 반영은 실행기가 확인했습니다. 편집할 원문을 정확히 지정하세요. 테스트나 CI를 약화해서는 안 됩니다. 테스트를 실행했다고 주장하지 마세요.',
+        '\n관련 소스와 테스트를 읽으세요. UI 변경의 경우 이슈에 지정한 재현 검사를 확인하고, 없으면 요청 동작을 단언하는 tests/*.spec.ts 검사를 추가하거나 보완하세요. 재현 검사는 제품 변경 없이도 수정 전 코드에서 해당 동작의 단언까지 실행할 수 있어야 합니다. src/, tests/, docs/ 또는 README.md만 편집하세요. Firestore를 변경하는 작업은 tests/firestoreRules.mjs를 읽고 필요한 통합 검사를 보완하세요. 검증기는 데모 에뮬레이터에서 이 테스트를 실행합니다. 실제 Firebase 프로젝트나 자격 증명은 필요하지 않습니다. firestore.rules, firebase.json 및 firestore.indexes.json은 읽기 전용입니다. 이 단계에 도달하기 전에 관리자 승인과 선행 작업의 dev 반영은 실행기가 확인했습니다. 편집할 원문을 정확히 지정하세요. 테스트나 CI를 약화해서는 안 됩니다. 테스트를 실행했다고 주장하지 마세요.',
       inspect: work.inspect,
       needsUiSpec: (paths) => work.needsUiSpec(paths, targets),
       prepareChanges: (edits) => formatChanges(resolveEdits(edits, work), work),

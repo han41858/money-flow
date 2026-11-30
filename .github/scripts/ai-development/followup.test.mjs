@@ -10,7 +10,7 @@ import {
 import {
   canResumeDependency,
   dependencyRetry,
-  dependencyNumbers,
+  dependencyReferences,
   dependencyScan,
   dispatchReadyDependencies,
   pendingDependencies,
@@ -187,9 +187,39 @@ test('외부 종료·dev 병합과 자동 완료에서 후속 검사를 시작�
   );
 });
 
+test('선행 이슈와 PR은 각각 한 줄로 선언하고 중복은 한 번만 확인한다', () => {
+  assert.deepEqual(
+    dependencyReferences({
+      ...issue,
+      body: issue.body + '\n선행 PR: #8\n선행 PR: #8',
+    }),
+    [
+      { kind: '이슈', number: 3 },
+      { kind: 'PR', number: 8 },
+    ],
+  );
+  for (const body of [
+    '선행 이슈: #10',
+    '선행 PR: #10',
+    '선행 PR #8',
+    '선행 PR: 8',
+    '선행 PR: #0',
+    '선행 PR: #9007199254740992',
+    '선행 PR: another/repo#8',
+    '선행 PR: #8, #9',
+  ]) {
+    assert.throws(() => dependencyReferences({ ...issue, body }), /형식/);
+  }
+});
+
+const manualPullIssue = { ...issue, body: '선행 PR: #8' };
+const mergedManualPull = {
+  merged: true,
+  base: { ref: 'dev', repo: { full_name: repository } },
+  merge_commit_sha: head,
+};
+
 test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 모두 확인한다', async () => {
-  assert.deepEqual(dependencyNumbers(issue), [3]);
-  assert.throws(() => dependencyNumbers({ ...issue, body: '선행 이슈: #10' }));
   const gh = {
     repo: async (path) =>
       path === '/issues/3'
@@ -224,7 +254,7 @@ test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 �
       },
       { ...issue, body: issue.body + '\n선행 이슈: #4' },
     ),
-    [4],
+    [{ kind: '이슈', number: 4 }],
   );
   assert.deepEqual(
     await pendingDependencies(
@@ -237,7 +267,7 @@ test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 �
       },
       issue,
     ),
-    [3],
+    [{ kind: '이슈', number: 3 }],
   );
   assert.deepEqual(
     await pendingDependencies(
@@ -247,7 +277,80 @@ test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 �
       },
       issue,
     ),
-    [3],
+    [{ kind: '이슈', number: 3 }],
+  );
+});
+
+test('수동 선행 PR은 현재 dev에 병합이 포함돼야 한다', async () => {
+  const gh = {
+    repo: async (path) => {
+      assert.equal(path, '/pulls/8');
+      return mergedManualPull;
+    },
+  };
+  const pending = [{ kind: 'PR', number: 8 }];
+  for (const pull of [
+    { ...mergedManualPull, merged: false },
+    { ...mergedManualPull, base: { ...mergedManualPull.base, ref: 'main' } },
+    {
+      ...mergedManualPull,
+      base: { ref: 'dev', repo: { full_name: 'another/repo' } },
+    },
+    { ...mergedManualPull, merge_commit_sha: null },
+  ]) {
+    assert.deepEqual(
+      await pendingDependencies(
+        {
+          repo: async (path) => {
+            assert.equal(path, '/pulls/8');
+            return pull;
+          },
+        },
+        manualPullIssue,
+      ),
+      pending,
+    );
+  }
+
+  for (const mergeBase of [head, base]) {
+    assert.deepEqual(
+      await pendingDependencies(
+        {
+          repo: async (path) => {
+            if (path === '/pulls/8') return gh.repo(path);
+            assert.equal(path, `/compare/${head}...dev`);
+            return { merge_base_commit: { sha: mergeBase } };
+          },
+        },
+        manualPullIssue,
+      ),
+      mergeBase === head ? [] : pending,
+    );
+  }
+
+  const notFound = Object.assign(new Error('Not found'), { status: 404 });
+  await assert.rejects(
+    pendingDependencies(
+      {
+        repo: async () => {
+          throw notFound;
+        },
+      },
+      manualPullIssue,
+    ),
+    /선행 PR #8을 찾을 수 없습니다/,
+  );
+  assert.deepEqual(
+    await pendingDependencies(
+      {
+        repo: async (path) => {
+          if (path === '/pulls/8') return gh.repo(path);
+          throw notFound;
+        },
+      },
+      manualPullIssue,
+    ),
+    pending,
   );
 });
 
@@ -309,6 +412,85 @@ test('후속 재개는 원래 승인과 범위가 유지된 대기 이슈에만 
   assert.deepEqual(calls, [
     { ref: 'dev', inputs: { issue: '10', phase: 'dependency' } },
   ]);
+});
+
+test('수동 PR 병합 이벤트는 선행 조건을 모두 충족한 경우에만 재개한다', async () => {
+  let currentIssue = { ...issue, body: issue.body + '\n선행 PR: #8' };
+  let currentState = { ...waiting, issueHash: fingerprint(currentIssue) };
+  let dependencyClosed = false;
+  let manualPullMerged = false;
+  const dispatches = [];
+  const gh = {
+    pages: async () => [currentIssue],
+    state: async () => currentState,
+    approval: async () => approval,
+    assertMaintainer: async (login) => assert.equal(login, 'maintainer'),
+    repo: async (path, request) => {
+      if (path === '/issues/3')
+        return {
+          state: dependencyClosed ? 'closed' : 'open',
+          state_reason: dependencyClosed ? 'completed' : null,
+        };
+      if (path === '/pulls/8')
+        return { ...mergedManualPull, merged: manualPullMerged };
+      if (path === `/compare/${head}...dev`)
+        return { merge_base_commit: { sha: head } };
+      assert.equal(path, '/actions/workflows/ai-development.yml/dispatches');
+      dispatches.push(request.data);
+    },
+    call: async () => ({
+      data: {
+        repository: {
+          issue: {
+            closedByPullRequestsReferences: {
+              nodes: [
+                {
+                  merged: true,
+                  baseRefName: 'dev',
+                  repository: { nameWithOwner: repository },
+                  mergeCommit: { oid: head },
+                },
+              ],
+            },
+          },
+        },
+      },
+    }),
+  };
+  const scan = dependencyScan(
+    'pull_request_target',
+    {
+      repository: { full_name: repository },
+      action: 'closed',
+      pull_request: mergedManualPull,
+    },
+    {},
+  );
+  await dispatchReadyDependencies(gh, scan);
+  dependencyClosed = true;
+  await dispatchReadyDependencies(gh, { completed: 3 });
+  dependencyClosed = false;
+  manualPullMerged = true;
+  await dispatchReadyDependencies(gh, scan);
+  dependencyClosed = true;
+  currentIssue = { ...currentIssue, labels: [] };
+  await dispatchReadyDependencies(gh, scan);
+  assert.deepEqual(dispatches, []);
+
+  currentIssue = { ...currentIssue, labels: issue.labels };
+  await dispatchReadyDependencies(gh, scan);
+  currentState = { ...currentState, status: 'developing' };
+  await dispatchReadyDependencies(gh, scan);
+  assert.deepEqual(dispatches, [
+    { ref: 'dev', inputs: { issue: '10', phase: 'dependency' } },
+  ]);
+
+  currentIssue = manualPullIssue;
+  currentState = { ...waiting, issueHash: fingerprint(currentIssue) };
+  await dispatchReadyDependencies(gh, { completed: 8 });
+  assert.equal(dispatches.length, 1);
+  await dispatchReadyDependencies(gh, scan);
+  assert.equal(dispatches.length, 2);
 });
 
 test('중단된 기존 PR의 새 HEAD는 전체 SHA를 지정해야만 리뷰 대상으로 인정한다', () => {

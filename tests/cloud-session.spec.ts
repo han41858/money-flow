@@ -4,6 +4,7 @@ import { build } from 'vite';
 import { chooseSavedFlow, openExample } from './exampleFixture';
 import { example } from '../src/app/example';
 import { encodeShare } from '../src/features/sharing/codec';
+import { exactAmount } from '../src/features/edges/money';
 
 let script: string;
 
@@ -65,7 +66,7 @@ async function restoreSession(page: Page) {
   await authEvent(page, 'test-auth-restore');
 }
 
-async function openCloud(page: Page) {
+async function openCloud(page: Page, hash = '') {
   await page.route('**/cloud-session-test.js', (route) =>
     route.fulfill({ contentType: 'application/javascript', body: script }),
   );
@@ -77,7 +78,7 @@ async function openCloud(page: Page) {
         body: '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/cloud-session-test.js"></script>',
       }),
   );
-  await page.goto('/cloud-session-test');
+  await page.goto('/cloud-session-test' + hash);
   await expect(page.getByRole('status')).toHaveText('로그인 상태 확인 중…');
 }
 
@@ -270,6 +271,130 @@ test('로그인 전의 초대 링크가 수락 화면까지 유지된다', async
   await page.getByRole('button', { name: '초대 수락' }).click();
   await expect(page.getByRole('main', { name: example.name })).toBeVisible();
   await expect(page.getByRole('button', { name: '수입 추가' })).toHaveCount(0);
+});
+
+test('소유자의 공유 링크는 문서 식별자만 담고 같은 흐름을 연다', async ({
+  page,
+}) => {
+  await openCloud(page);
+  await restoreSession(page);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await page.getByRole('button', { name: '공유', exact: true }).click();
+  await page.getByRole('button', { name: '공유 링크 만들기' }).click();
+  const address = page.getByLabel('읽기 전용 주소');
+  await expect(address).toHaveValue(/#d=test-user\/[0-9a-f-]{36}$/);
+  await page.goto(await address.inputValue());
+  await restoreSession(page);
+  await expect(
+    page.getByRole('heading', { name: '새 자금 흐름' }),
+  ).toBeVisible();
+});
+
+async function seedViewerFlow(page: Page, name: string, revision = 1) {
+  await page.evaluate(
+    ({ diagram, revision }) => {
+      localStorage.setItem(
+        'test-cloud-documents:test-user',
+        JSON.stringify([
+          {
+            diagram,
+            key: 'owner/' + diagram.id,
+            role: 'viewer',
+            revision,
+            fit: false,
+          },
+        ]),
+      );
+    },
+    { diagram: { ...example, name }, revision },
+  );
+}
+
+const protectedHash = '#d=owner/' + encodeURIComponent(example.id);
+
+test('로그인 전에 연 링크로 모바일 Viewer가 상세와 최신 저장본을 열람한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCloud(page, protectedHash);
+  await seedViewerFlow(page, example.name);
+  await restoreSession(page);
+  const heading = page.getByRole('heading', {
+    name: example.name,
+    exact: true,
+  });
+  await expect(heading).toHaveCount(0);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await expect(heading).toBeVisible();
+  const address = page.url();
+  expect(new URL(address).hash).toBe(protectedHash);
+  await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
+  await expect(page.getByRole('button', { name: '수입 추가' })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '내 다이어그램으로 복사' }),
+  ).toHaveCount(0);
+  const picker = page.getByLabel('항목 찾기');
+  const details = page.getByRole('region', { name: '선택 상세' });
+  await picker.selectOption('0');
+  await expect(details).toContainText(example.nodes[0].name);
+  await picker.selectOption(String(example.nodes.length));
+  await expect(details).toContainText(exactAmount(example.edges[0]));
+
+  const latest = '최신 공유 흐름';
+  await seedViewerFlow(page, latest, 2);
+  await page.reload();
+  await restoreSession(page);
+  await expect(page.getByRole('heading', { name: latest })).toBeVisible();
+  await expect(page).toHaveURL(address);
+  await page.getByRole('button', { name: '로그아웃' }).click();
+  await authEvent(page, 'test-auth-success');
+  await expect(
+    page.getByRole('button', { name: 'Google로 로그인' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: latest })).toHaveCount(0);
+  await expect(page).toHaveURL(address);
+});
+
+for (const withoutApproval of [true, false]) {
+  test(`링크를 알아도 ${withoutApproval ? 'UID 승인' : '문서 권한'}이 없으면 조회할 수 없다`, async ({
+    page,
+  }) => {
+    await openCloud(page, protectedHash);
+    if (withoutApproval) {
+      await seedViewerFlow(page, example.name);
+      await page.evaluate(() =>
+        localStorage.setItem('test-cloud-access', 'denied'),
+      );
+    }
+    await restoreSession(page);
+    await page.getByRole('button', { name: 'Google로 로그인' }).click();
+    await authEvent(page, 'test-auth-success');
+    await expect(page.getByRole('alert')).toHaveText(
+      withoutApproval
+        ? '이 계정은 개인 클라우드 사용 승인이 필요합니다.'
+        : '이 흐름을 열 수 있는 권한이 없습니다.',
+    );
+    expect(new URL(page.url()).hash).toBe(protectedHash);
+    await expect(page.getByRole('heading', { name: example.name })).toHaveCount(
+      0,
+    );
+    await expect(page.locator('.react-flow')).toHaveCount(0);
+  });
+}
+
+test('잘못된 클라우드 링크는 조회 화면 대신 링크 오류를 안내한다', async ({
+  page,
+}) => {
+  await openCloud(page);
+  await page.evaluate(() => {
+    location.hash = 'd=owner/%2F';
+  });
+  await expect(page.getByRole('alert')).toHaveText(
+    '공유 링크 형식이 올바르지 않습니다.',
+  );
 });
 
 test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시도할 수 있다', async ({

@@ -9,6 +9,11 @@ import {
   pendingDependencies,
 } from './dependencies.mjs';
 import { uiReproductionTargets } from './reproduction.mjs';
+import {
+  closeTrackingIssue,
+  findTrackingParent,
+  trackingChild,
+} from './tracking-issues.mjs';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -724,6 +729,21 @@ async function main() {
       waiting: env.WAITING_DEPENDENT,
     });
     if (scan) await dispatchReadyDependencies(gh, scan);
+    return;
+  }
+  if (mode === 'find-tracking-parent' || mode === 'close-tracking-issue') {
+    const child = trackingChild(
+      env.GITHUB_EVENT_NAME,
+      event,
+      env.COMPLETED_DEPENDENCY,
+    );
+    if (!child) return;
+    if (mode === 'close-tracking-issue') {
+      await closeTrackingIssue(gh, child, Number(env.TRACKING_PARENT));
+    } else {
+      const parent = await findTrackingParent(gh, child);
+      if (parent) appendFileSync(env.GITHUB_OUTPUT, `parent=${parent}\n`);
+    }
     return;
   }
   if (ciEvent && (mode !== 'complete' || !issueNumber)) return;

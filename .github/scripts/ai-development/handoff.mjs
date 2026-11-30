@@ -32,9 +32,13 @@ export function developmentHandoff(plan, protectedPaths, published) {
 
 export async function syncClosedIssue(gh, state, number) {
   if (!state || state.status === 'completed') return;
-  const issue = await gh.repo(`/issues/${number}`);
-  if (issue.state !== 'closed' || issue.state_reason !== 'completed') return;
+  const path = `/issues/${number}`;
+  const completed = (issue) =>
+    issue.state === 'closed' && issue.state_reason === 'completed';
+  const issue = await gh.repo(path);
+  if (!completed(issue)) return;
   const pull = await issueClosingPull(gh, issue);
+  if (!completed(await gh.repo(path))) return;
   if (Number.isSafeInteger(pull?.number)) {
     const link = `[PR #${pull.number}](https://github.com/${repository}/pull/${pull.number})`;
     await gh.record(

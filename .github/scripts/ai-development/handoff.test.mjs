@@ -134,3 +134,32 @@ test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 
   );
   assert.match(records[1].message, /pull\/117/);
 });
+
+test('병합을 조회하는 동안 이슈가 다시 열리면 완료 댓글을 쓰지 않는다', async () => {
+  let reopened = false;
+  const gh = {
+    async repo(path) {
+      assert.equal(path, '/issues/10');
+      return {
+        ...issue,
+        state: reopened ? 'open' : 'closed',
+        state_reason: reopened ? 'reopened' : 'completed',
+      };
+    },
+    async call() {
+      reopened = true;
+      return {
+        data: {
+          repository: {
+            issue: { closedByPullRequestsReferences: { nodes: [] } },
+          },
+        },
+      };
+    },
+    async record() {
+      assert.fail('다시 열린 이슈의 완료 기록을 갱신했습니다.');
+    },
+  };
+  await syncClosedIssue(gh, { ...checkpoint }, 10);
+  assert(reopened);
+});

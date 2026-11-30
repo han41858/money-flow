@@ -65,7 +65,7 @@ export function createModels({
     // The provider may already have processed a request with an unknown transport outcome.
     const stage = `${mode === 'review' ? '리뷰' : '개발'} 요청 ${turn}회차`;
     for (let attempt = 0; attempt < 2; attempt++) {
-      await beforeRequest();
+      await beforeRequest({ agent, mode });
       const idle = new AbortController();
       let timer;
       const touch = () => {

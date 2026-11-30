@@ -16,6 +16,7 @@ import {
   getFirestore,
   setDoc,
   terminate,
+  updateDoc,
 } from 'firebase/firestore';
 import { createServer } from 'vite';
 
@@ -348,14 +349,22 @@ test(
       { ...link, token: newInvite.token },
       bob,
     );
-    await deleteDoc(sharedRef);
+    await first.store.invites.create(shared.id, 'eve@example.test', 'viewer');
+    await assert.rejects(deleteDoc(sharedRef), denied);
+    await updateDoc(sharedRef, { sharingClosed: true });
+    await assert.rejects(
+      first.store.invites.create(shared.id, 'other@example.test', 'viewer'),
+      denied,
+    );
+    await first.store.removeDiagram(shared.id, 2);
+    assert.deepEqual(await first.store.invites.list(shared.id), []);
+    assert.equal((await getDocFromServer(memberRef)).exists(), false);
     await setDoc(sharedRef, {
       ...encodeCloudDocument(shared, 1),
       sharingKey: randomUUID(),
     });
     const fresh = device('recreated-diagram-client', 'bob');
     await assert.rejects(getDocFromServer(doc(fresh.db, sharedPath)), denied);
-    await first.store.invites.change(shared.id, newInvite, null);
-    await deleteDoc(sharedRef);
+    await first.store.removeDiagram(shared.id, 1);
   },
 );

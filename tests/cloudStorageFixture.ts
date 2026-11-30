@@ -101,6 +101,7 @@ export function cloudStorage(_app: FirebaseApp, uid: string): CloudStorage {
       return null;
     },
     invites: {
+      async clearForDeletion() {},
       async list(id) {
         return JSON.parse(
           localStorage.getItem(`test-invitations:${id}`) ?? '[]',

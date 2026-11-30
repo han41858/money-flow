@@ -571,9 +571,10 @@ export function remove() {
     const { cloudRole } = state();
     if (cloudRole && cloudRole !== 'owner')
       throw new Error('소유자만 흐름을 삭제할 수 있습니다.');
-    await flush();
+    if (!cloud) await flush();
     const id = editor.current().id;
     const next = await storage().removeDiagram(id, revision);
+    if (cloud && state().dirty) clearDraft();
     if (next) activate(next);
     else deactivate();
     advertise(id);

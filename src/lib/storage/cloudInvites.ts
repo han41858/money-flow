@@ -32,16 +32,44 @@ export function cloudInvites(db: Firestore, uid: string) {
     doc(db, 'users', memberId, 'diagramMemberships', ownerId + ':' + id);
   const invalidLink = () =>
     new Error('사용할 수 없는 초대입니다. 링크와 로그인 계정을 확인하세요.');
+  async function list(id: string): Promise<Invitation[]> {
+    const rows = await getDocsFromServer(
+      collection(diagram(uid, id), 'invitations'),
+    );
+    return rows.docs.map((row) => {
+      const { token, role, memberId, sharingKey } = row.data();
+      return { email: row.id, token, role, memberId, sharingKey };
+    });
+  }
+  async function change(
+    id: string,
+    invite: Invitation,
+    role: InviteRole | null,
+    deleting = false,
+  ) {
+    const ref = invitation(uid, id, invite.email);
+    await runTransaction(db, async (tx) => {
+      const row = await tx.get(ref);
+      const current = row.data();
+      if (!current && deleting) return;
+      if (!current || current.token !== invite.token) throw invalidLink();
+      const grant = current.memberId
+        ? membership(current.memberId, uid, id)
+        : null;
+      if (role === null) {
+        if (grant) {
+          const existing = await tx.get(grant);
+          if (existing.exists()) tx.delete(grant);
+        }
+        tx.delete(ref);
+      } else {
+        if (grant) tx.update(grant, { role });
+        tx.update(ref, { role });
+      }
+    });
+  }
   return {
-    async list(id: string): Promise<Invitation[]> {
-      const rows = await getDocsFromServer(
-        collection(diagram(uid, id), 'invitations'),
-      );
-      return rows.docs.map((row) => {
-        const { token, role, memberId, sharingKey } = row.data();
-        return { email: row.id, token, role, memberId, sharingKey };
-      });
-    },
+    list,
     async create(id: string, input: string, role: InviteRole) {
       const email = normalizeInviteEmail(input);
       const ref = diagram(uid, id);
@@ -59,26 +87,9 @@ export function cloudInvites(db: Firestore, uid: string) {
         tx.set(inviteRef, { token, role, sharingKey, memberId: '' });
       });
     },
-    async change(id: string, invite: Invitation, role: InviteRole | null) {
-      const ref = invitation(uid, id, invite.email);
-      await runTransaction(db, async (tx) => {
-        const row = await tx.get(ref);
-        const current = row.data();
-        if (!current || current.token !== invite.token) throw invalidLink();
-        const grant = current.memberId
-          ? membership(current.memberId, uid, id)
-          : null;
-        if (role === null) {
-          if (grant) {
-            const existing = await tx.get(grant);
-            if (existing.exists()) tx.delete(grant);
-          }
-          tx.delete(ref);
-        } else {
-          if (grant) tx.update(grant, { role });
-          tx.update(ref, { role });
-        }
-      });
+    change,
+    async clearForDeletion(id: string) {
+      for (const invite of await list(id)) await change(id, invite, null, true);
     },
     async accept(link: InviteLink, input: string) {
       const email = normalizeInviteEmail(input);

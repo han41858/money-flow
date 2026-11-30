@@ -51,6 +51,7 @@ export function InvitationPanel({ id, owner }: { id: string; owner: string }) {
   return (
     <section className="document-actions invitation-panel">
       <h3>사용자 초대</h3>
+      <p>상대가 Google 로그인에 사용하는 이메일 주소를 그대로 입력하세요.</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();

@@ -32,7 +32,7 @@ Firestore를 활성화한 개발 프로젝트에 `firestore.rules`와 `firestore
 로컬 에뮬레이터에서는 다른 계정과 비로그인 읽기·쓰기·삭제 거부, 문서 크기 제한, 실시간 버전 변경, 오프라인 복귀 후 이전 버전 저장·삭제 거부를 검증합니다. Java 21과 Node 24가 있는 환경에서 다음을 실행합니다.
 
 ```sh
-npx --yes --ignore-scripts firebase-tools@15.37.0 emulators:exec --only firestore --project demo-money-flow "node --test tests/firestore.rules.test.mjs"
+npx --yes --ignore-scripts firebase-tools@15.37.0 emulators:exec --only firestore --project demo-money-flow "node --test tests/firestoreRules.mjs"
 ```
 
 ## 설정 후 확인

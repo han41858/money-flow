@@ -28,7 +28,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Test Firestore rules and synchronization
-        run: npx --yes --ignore-scripts firebase-tools@15.37.0 emulators:exec --only firestore --project demo-money-flow "node --test tests/firestore.rules.test.mjs"
+        run: npx --yes --ignore-scripts firebase-tools@15.37.0 emulators:exec --only firestore --project demo-money-flow "node --test tests/firestoreRules.mjs"
       - run: pnpm exec playwright install --with-deps chromium
       - name: Run browser tests
         run: node .github/scripts/verification.mjs browser

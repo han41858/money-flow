@@ -313,6 +313,7 @@ for (const retrySucceeds of [true, false]) {
       status: 'completed',
       title: '🐛 화면: 표시 수정',
       summary: '표시를 수정합니다.',
+      protectedPaths: [],
       edits: [{ path: 'src/example.ts', before: 'old', after: 'new' }],
     };
     const models = createModels({
@@ -369,6 +370,7 @@ for (const agent of ['codex', 'claude']) {
             status: 'completed',
             title: '🐛 화면: 표시 수정',
             summary: '표시를 수정합니다.',
+            protectedPaths: [],
             edits: [{ path: 'src/app/View.tsx', before: 'old', after: 'new' }],
           }
         : { status: 'pass', summary: '검토했습니다.', findings: [] };
@@ -720,6 +722,16 @@ test('실패와 재실행·병합을 한 댓글에 기록하고 이전 실행은
     '재개 및 [Claude 리뷰](https://example.com/review) 통과',
   );
   assert.match(comments[0].body, /2차 실행 · CI 대기/);
+  const waitingForCI = await second.state(10);
+  await client(102).recordClosureNotice(10, true);
+  assert.match(comments[0].body, /병합 확인 불가/);
+  assert.deepEqual(await second.state(10), waitingForCI);
+  const callCount = calls.filter((method) => method === 'PATCH').length;
+  await client(102).recordClosureNotice(10, true);
+  assert.equal(calls.filter((method) => method === 'PATCH').length, callCount);
+  await client(103).recordClosureNotice(10, false);
+  assert.doesNotMatch(comments[0].body, /병합 확인 불가/);
+  assert.deepEqual(await second.state(10), waitingForCI);
   await second.record(resumed, 'merged', 'dev 병합');
   await second.record(resumed, 'completed', '이슈 종료');
   const completedBody = comments[0].body;

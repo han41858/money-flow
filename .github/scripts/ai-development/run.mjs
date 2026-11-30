@@ -2,6 +2,12 @@ import { BaselineFailure, ValidationFailure } from './validation.mjs';
 import { ClaudeThinkingRejection } from './config.mjs';
 import { ciIssue, createCompletion } from './completion.mjs';
 import {
+  developmentHandoff,
+  ModelHandoff,
+  syncClosedIssue,
+  verifiedPreflight,
+} from './handoff.mjs';
+import {
   canResumeDependency,
   dependencyRetry,
   dependencyScan,
@@ -62,16 +68,15 @@ let dependencyPreflight = false;
 let developmentStarted = false;
 class DependencyBaseChanged extends Stop {}
 
-class ReviewStop extends Stop {
+class ReviewStop extends ModelHandoff {
   constructor(review, reviewUrl, runUrl) {
     const verification = review.status === 'verification_needed';
     const heading = verification ? '추가 검증 필요' : '사람 확인 필요';
     super(
-      `**${heading}**\n\n${safeText(review.summary, 900)}\n\n[PR 리뷰](${reviewUrl}) · [격리 검사 실행](${runUrl})`,
+      verification ? 'review_verification_needed' : 'review_needs_human',
+      `리뷰에서 ${heading} 상태로 멈췄습니다. [PR 리뷰](${reviewUrl})의 요청 사항과 [격리 검사 실행](${runUrl})을 확인하세요.`,
+      review.summary,
     );
-    this.code = verification
-      ? 'review_verification_needed'
-      : 'review_needs_human';
   }
 }
 
@@ -268,8 +273,13 @@ async function develop() {
     return;
   }
   const { createModels } = await import('./models.mjs');
-  const { checkpoint, formatChanges, resolveEdits, snapshot } =
-    await import('./workspace.mjs');
+  const {
+    checkpoint,
+    confirmedProtectedPaths,
+    formatChanges,
+    resolveEdits,
+    snapshot,
+  } = await import('./workspace.mjs');
   const {
     confirmBaselineFailure,
     createFeedback,
@@ -355,19 +365,26 @@ async function develop() {
       context,
       instructions:
         instructions +
-        '\n관련 소스와 테스트를 읽으세요. UI 변경의 경우 이슈에 지정한 재현 검사를 확인하고, 없으면 요청 동작을 단언하는 tests/*.spec.ts 검사를 추가하거나 보완하세요. 재현 검사는 제품 변경 없이도 수정 전 코드에서 해당 동작의 단언까지 실행할 수 있어야 합니다. src/, tests/, docs/ 또는 README.md만 편집하세요. Firestore를 변경하는 작업은 tests/firestoreRules.mjs를 읽고 필요한 통합 검사를 보완하세요. 검증기는 데모 에뮬레이터에서 이 테스트를 실행합니다. 실제 Firebase 프로젝트나 자격 증명은 필요하지 않습니다. firestore.rules, firebase.json 및 firestore.indexes.json은 읽기 전용입니다. 이 단계에 도달하기 전에 관리자 승인과 선행 작업의 dev 반영은 실행기가 확인했습니다. 편집할 원문을 정확히 지정하세요. 테스트나 CI를 약화해서는 안 됩니다. 테스트를 실행했다고 주장하지 마세요.',
+        `\n관련 소스와 테스트를 읽으세요. UI 변경의 경우 이슈에 지정한 재현 검사를 확인하고, 없으면 요청 동작을 단언하는 tests/*.spec.ts 검사를 추가하거나 보완하세요. 재현 검사는 제품 변경 없이도 수정 전 코드에서 해당 동작의 단언까지 실행할 수 있어야 합니다. src/, tests/, docs/ 또는 README.md만 편집하세요. Firestore를 변경하는 작업은 tests/firestoreRules.mjs를 읽고 필요한 통합 검사를 보완하세요. 검증기는 데모 에뮬레이터에서 이 테스트를 실행합니다. 실제 Firebase 프로젝트나 자격 증명은 필요하지 않습니다. firestore.rules, firebase.json 및 firestore.indexes.json은 읽기 전용입니다. ${verifiedPreflight} 편집할 원문을 정확히 지정하세요. 테스트나 CI를 약화해서는 안 됩니다. 테스트를 실행했다고 주장하지 마세요.`,
       inspect: work.inspect,
       needsUiSpec: (paths) => work.needsUiSpec(paths, targets),
-      prepareChanges: (edits) => formatChanges(resolveEdits(edits, work), work),
+      prepareChanges: (edits) => {
+        const protectedPaths = confirmedProtectedPaths(
+          edits.map(({ path }) => path),
+          work.files,
+        );
+        if (protectedPaths.length)
+          throw developmentHandoff({}, protectedPaths, Boolean(state.pr));
+        return formatChanges(resolveEdits(edits, work), work);
+      },
     });
     if (plan.blockedOnUiSpec) throw new UiSpecUnread();
     if (plan.status !== 'completed' || !plan.changes.length) {
-      const summary =
-        safeText(plan.summary) || '게시할 완성된 변경이 없습니다.';
-      const handoff = state.pr
-        ? `\n\n기존 변경은 [PR #${state.pr}](https://github.com/${repository}/pull/${state.pr})에서 이어갈 수 있습니다. 요구사항을 정리한 뒤 이 PR에서 수정과 검토를 계속하세요.`
-        : '';
-      throw new Stop(summary + handoff);
+      throw developmentHandoff(
+        plan,
+        confirmedProtectedPaths(plan.protectedPaths, work.files),
+        Boolean(state.pr),
+      );
     }
     await guard();
     candidateHead = checkpoint(candidateHead, plan.changes);
@@ -754,6 +771,14 @@ async function main() {
     !['develop', 'resume-review', 'complete', 'sync'].includes(mode)
   )
     throw new Stop('실행 저장소, 브랜치 또는 이슈 번호가 잘못됐습니다.');
+  if (mode === 'sync' && env.GITHUB_EVENT_NAME === 'issues') {
+    if (
+      ['closed', 'reopened'].includes(event.action) &&
+      !event.issue?.pull_request
+    )
+      await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
+    return;
+  }
   const schedulerDispatch =
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
     event.inputs?.phase === 'dependency' &&
@@ -785,7 +810,10 @@ async function main() {
         !event.pull_request?.merged)
     )
       return;
-    return completion.syncManualMerge();
+    await completion.syncManualMerge();
+    if (env.GITHUB_EVENT_NAME === 'workflow_dispatch')
+      await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
+    return;
   }
   const completed = await completion.complete(
     ciEvent ? event.workflow_run : undefined,
@@ -828,7 +856,7 @@ try {
     const code =
       error instanceof ClaudeThinkingRejection && state.status === 'reviewing'
         ? 'review_api_thinking'
-        : error instanceof ReviewStop
+        : error instanceof ModelHandoff
           ? error.code
           : error instanceof BaselineFailure
             ? 'validation_baseline_failed'
@@ -840,7 +868,12 @@ try {
     if (error instanceof ValidationFailure)
       state.validationStage = error.stage ?? null;
     if (error instanceof BaselineFailure) state.validationStage = 'test:e2e';
-    await gh.record(state, status, message, code).catch(() => {});
+    await gh
+      .record(state, status, message, code, {
+        modelExplanation:
+          error instanceof ModelHandoff ? error.explanation : undefined,
+      })
+      .catch(() => {});
   }
   console.error(message);
   process.exitCode = 1;

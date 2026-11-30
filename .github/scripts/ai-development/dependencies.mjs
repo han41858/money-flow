@@ -29,17 +29,17 @@ export function dependencyReferences(issue) {
   return [...references.values()];
 }
 
-async function issueCompletedInDev(gh, number) {
-  const dependency = await gh.repo(`/issues/${number}`);
+export async function issueClosingPull(gh, dependency) {
+  const { number } = dependency;
   if (dependency.pull_request) throw new Stop('선행 번호는 이슈여야 합니다.');
   if (dependency.state !== 'closed' || dependency.state_reason !== 'completed')
-    return false;
+    return null;
   const result = await gh.call('/graphql', {
     method: 'POST',
     data: {
       query: `query ($owner: String!, $repo: String!, $number: Int!) {
         repository(owner: $owner, name: $repo) { issue(number: $number) {
-          closedByPullRequestsReferences(first: 50) { nodes { merged baseRefName mergeCommit { oid } repository { nameWithOwner } } }
+          closedByPullRequestsReferences(first: 50) { nodes { number merged baseRefName mergeCommit { oid } repository { nameWithOwner } } }
         } }
       }`,
       variables: {
@@ -60,9 +60,9 @@ async function issueCompletedInDev(gh, number) {
       pull.repository.nameWithOwner === repository &&
       (await mergedIntoDev(gh, pull.mergeCommit?.oid))
     )
-      return true;
+      return pull;
   }
-  return false;
+  return null;
 }
 
 async function pullMergedInDev(gh, number) {
@@ -100,7 +100,10 @@ export async function pendingDependencies(
     const { kind, number } = reference;
     const ready =
       kind === '이슈'
-        ? await issueCompletedInDev(gh, number)
+        ? await issueClosingPull(gh, {
+            ...(await gh.repo(`/issues/${number}`)),
+            number,
+          })
         : await pullMergedInDev(gh, number);
     if (!ready) pending.push(reference);
   }

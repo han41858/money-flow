@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { example } from '../src/app/example';
 
-export async function openExample(page: Page, diagram = example) {
+export async function seedExample(page: Page, diagram = example) {
   const fixture = '**/__example-fixture';
   await page.route(fixture, (route) =>
     route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
@@ -30,6 +30,10 @@ export async function openExample(page: Page, diagram = example) {
     diagram,
   );
   await page.unroute(fixture);
+}
+
+export async function openExample(page: Page, diagram = example) {
+  await seedExample(page, diagram);
   await page.goto('/');
   await chooseSavedFlow(page, example.name);
 }

@@ -6,6 +6,7 @@ import {
 } from 'idb';
 import type { Diagram } from '../../types/diagram';
 import { blankDiagram, decodeDiagram } from './format';
+import { LOCAL_FLOW_DATABASE_NAME } from './localDatabase';
 
 interface Entry {
   id: string;
@@ -21,7 +22,7 @@ interface LocalDB extends DBSchema {
 let connection: Promise<IDBPDatabase<LocalDB>> | undefined;
 
 function db() {
-  return (connection ??= openDB<LocalDB>('money-flow', 2, {
+  return (connection ??= openDB<LocalDB>(LOCAL_FLOW_DATABASE_NAME, 2, {
     async upgrade(database, oldVersion, _newVersion, tx) {
       if (oldVersion === 0) {
         database.createObjectStore('diagrams', { keyPath: 'id' });

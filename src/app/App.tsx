@@ -1,12 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { ArrowRight, FolderOpen, PanelLeft, Plus } from 'lucide-react';
+import { PanelLeft, Plus } from 'lucide-react';
 import { Logo } from './Logo';
 import { Metrics } from './Metrics';
 import { ResponsivePanel } from './ResponsivePanel';
@@ -301,14 +295,14 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
   const entries = useLibrary((s) => s.entries);
   const cloud = useLibrary((s) => s.cloudUid !== null);
   const ready = useLibrary((s) => s.ready);
-  const flowHeading = useRef<HTMLHeadingElement>(null);
   const newFlow = (
     <button
       className="startup-new-flow"
-      disabled={busy}
+      disabled={busy || (cloud && Boolean(error))}
       onClick={() => void createBlank()}
     >
-      {cloud && <Plus size={20} aria-hidden="true" />}새 흐름 시작
+      {cloud && <Plus size={16} aria-hidden="true" />}
+      {cloud ? '새로 만들기' : '새 흐름 시작'}
     </button>
   );
   if (!session)
@@ -325,27 +319,11 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
         </header>
         {cloud ? (
           <>
-            <StorageNotice />
-            {ready && (
-              <div className="startup-actions">
-                <button
-                  className="startup-open-cloud"
-                  onClick={() => {
-                    const heading = flowHeading.current;
-                    heading?.focus({ preventScroll: true });
-                    heading?.scrollIntoView({ block: 'nearest' });
-                  }}
-                >
-                  <FolderOpen size={20} aria-hidden="true" />
-                  클라우드에서 편집
-                  <ArrowRight size={16} aria-hidden="true" />
-                </button>
-                {newFlow}
-              </div>
-            )}
-            <h2 ref={flowHeading} tabIndex={-1}>
-              내 흐름
-            </h2>
+            <StorageNotice errorMessage="클라우드 작업을 완료할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요." />
+            <div className="startup-list-heading">
+              <h2>내 자금 흐름</h2>
+              {ready && newFlow}
+            </div>
           </>
         ) : (
           <>
@@ -355,7 +333,7 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
         )}
         {entries.length ? (
           <>
-            {!cloud && <h2>저장된 흐름 이어서 편집</h2>}
+            {!cloud && <h2>저장된 자금 흐름 이어서 편집</h2>}
             <ul className="startup-flow-list">
               {entries.map((entry) => {
                 const timestamp = Date.parse(entry.updatedAt);
@@ -378,16 +356,18 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
                 );
               })}
             </ul>
-            {(!cloud || !ready) && newFlow}
+            {!cloud && newFlow}
           </>
-        ) : cloud && ready ? (
-          <p className="startup-empty">저장된 흐름이 없습니다.</p>
+        ) : cloud && ready && !error ? (
+          <p className="startup-empty">저장된 자금 흐름이 없습니다.</p>
         ) : error ? (
-          <button disabled={busy} onClick={() => void start()}>
-            다시 열기
-          </button>
+          !cloud && (
+            <button disabled={busy} onClick={() => void start()}>
+              다시 열기
+            </button>
+          )
         ) : (
-          <p role="status">저장된 흐름을 여는 중…</p>
+          <p role="status">저장된 자금 흐름을 여는 중…</p>
         )}
       </main>
     );

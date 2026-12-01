@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
-import { openExample, seedExample } from './exampleFixture';
+import { seedExample } from './exampleFixture';
 import { example } from '../src/app/example';
 import { encodeShare } from '../src/features/sharing/codec';
 import { exactAmount } from '../src/features/edges/money';
@@ -161,7 +161,7 @@ test('다른 탭이 로컬 DB를 열고 있어도 클라우드 편집과 자동 
     await expect(page.getByRole('alert')).toHaveCount(0);
     await login.click();
     await authEvent(page, 'test-auth-success');
-    await page.getByRole('button', { name: '새 흐름 시작' }).click();
+    await page.getByRole('button', { name: '새로 만들기' }).click();
     const title = page.locator('.workspace-title');
     await title.getByRole('button').click();
     const name = title.getByRole('textbox', { name: '현재 흐름 이름' });
@@ -327,7 +327,7 @@ test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시
   await expect(
     page.getByRole('button', { name: '공유', exact: true }),
   ).toHaveCount(0);
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(
     page.getByRole('button', { name: '삭제', exact: true }),
   ).toHaveCount(0);
@@ -341,7 +341,7 @@ test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시
   await expect(page.locator('.react-flow__node-money')).toHaveCount(
     example.nodes.length + 1,
   );
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(
     page.getByRole('button', { name: '삭제', exact: true }),
   ).toHaveCount(0);
@@ -354,9 +354,9 @@ test('소유자가 이메일 초대를 만들고 역할을 변경한 뒤 취소�
   await restoreSession(page);
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
-  await page.getByRole('button', { name: '새 흐름 시작' }).click();
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '내 흐름' });
+  await page.getByRole('button', { name: '새로 만들기' }).click();
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '내 자금 흐름' });
   await dialog.getByLabel('Google 계정 이메일').fill('invite@example.test');
   await dialog.getByRole('button', { name: '초대 만들기' }).click();
   await expect(
@@ -414,7 +414,7 @@ test('소유자의 공유 링크는 문서 식별자만 담고 같은 흐름을 
   await restoreSession(page);
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
-  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await page.getByRole('button', { name: '새로 만들기' }).click();
   await page.getByRole('button', { name: '공유', exact: true }).click();
   await page.getByRole('button', { name: '공유 링크 만들기' }).click();
   const address = page.getByLabel('읽기 전용 주소');
@@ -607,14 +607,14 @@ test('예전 로컬 편집 주소로도 로그인과 UID 승인을 우회할 수
   await expect(page.getByRole('alert')).toHaveText(
     '이 계정은 개인 클라우드 사용 승인이 필요합니다.',
   );
-  await expect(page.getByRole('button', { name: '새 흐름 시작' })).toHaveCount(
+  await expect(page.getByRole('button', { name: '새로 만들기' })).toHaveCount(
     0,
   );
 });
 
-test('모바일 첫 화면은 승인 후 클라우드 편집만 제공한다', async ({ page }) => {
-  await openExample(page);
-  await page.setViewportSize({ width: 390, height: 844 });
+test('로그인 직후 새로 만들기와 저장된 자금 흐름을 바로 선택한다', async ({
+  page,
+}) => {
   await simulateOnline(page);
   await openCloud(page);
   const html = await (await page.request.get('/')).text();
@@ -622,41 +622,76 @@ test('모바일 첫 화면은 승인 후 클라우드 편집만 제공한다', a
   if (!stylesheet) throw new Error('App stylesheet is missing.');
   await page.addStyleTag({ url: stylesheet });
   await restoreSession(page);
-  await expect(
-    page.getByRole('link', { name: '로그인 없이 편집' }),
-  ).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '새 흐름 시작' })).toHaveCount(
-    0,
-  );
+  const create = page.getByRole('button', { name: '새로 만들기', exact: true });
+  await expect(create).toHaveCount(0);
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
-  const cloudCard = page.getByRole('button', { name: '클라우드에서 편집' });
-  const flowHeading = page.getByRole('heading', { name: '내 흐름' });
-  await expect(cloudCard).toBeVisible();
-  const header = await page
-    .getByRole('heading', { name: 'Money Flow' })
-    .boundingBox();
-  const card = await cloudCard.boundingBox();
-  expect(card!.y - (header!.y + header!.height)).toBeLessThan(48);
-  const pageHeight = await page.evaluate(
-    () => document.documentElement.scrollHeight,
+  const heading = page.getByRole('heading', { name: '내 자금 흐름' });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText('저장된 자금 흐름이 없습니다.')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '클라우드에서 편집' }),
+  ).toHaveCount(0);
+
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(heading).toBeInViewport();
+    await expect(create).toBeInViewport();
+    const bounds = await heading.boundingBox();
+    const action = await create.boundingBox();
+    expect(Math.abs(bounds!.y - action!.y)).toBeLessThan(24);
+    const size = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      height: document.documentElement.scrollHeight,
+    }));
+    expect(size.width).toBeLessThanOrEqual(viewport.width);
+    expect(size.height).toBeLessThanOrEqual(viewport.height);
+  }
+
+  await page.evaluate(() => {
+    const key = 'test-cloud-documents:test-user';
+    localStorage.setItem(key, 'invalid JSON');
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  await expect(page.getByRole('alert')).toContainText(
+    '클라우드 작업을 완료할 수 없습니다.',
   );
-  expect(pageHeight).toBeLessThanOrEqual(844);
-  await cloudCard.click();
-  await expect(flowHeading).toBeFocused();
-  await expect(flowHeading).toHaveCSS('outline-style', 'solid');
-  await expect(page.getByText('저장된 흐름이 없습니다.')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: '이 브라우저에서 가져오기' }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole('button', { name: '로컬 편집으로 전환' }),
-  ).toHaveCount(0);
-  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await expect(page.getByText('저장된 자금 흐름이 없습니다.')).toHaveCount(0);
+  await expect(page.getByRole('alert')).not.toContainText('Unexpected token');
+  await expect(page.getByRole('button', { name: '다시 열기' })).toHaveCount(0);
+  await expect(create).toBeDisabled();
+  await page.evaluate(() =>
+    localStorage.removeItem('test-cloud-documents:test-user'),
+  );
+  await page.getByRole('button', { name: '연결 다시 시도' }).click();
+  await expect(page.getByText('저장된 자금 흐름이 없습니다.')).toBeVisible();
+
+  await create.click();
   await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.evaluate((diagram) => {
+    const rows = ['월 생활비', '저축 계획'].map((name, index) => ({
+      diagram: { ...diagram, id: crypto.randomUUID(), name },
+      revision: 1,
+      fit: false,
+      role: index ? 'viewer' : 'owner',
+    }));
+    localStorage.setItem(
+      'test-cloud-documents:test-user',
+      JSON.stringify(rows),
+    );
+  }, example);
+  await page.reload();
+  await restoreSession(page);
+  await expect(page.getByRole('button', { name: /월 생활비/ })).toBeVisible();
+  const savings = page.getByRole('button', { name: /저축 계획.*읽기 전용/ });
+  await expect(savings).toBeVisible();
+  await savings.click();
+  await expect(page.getByRole('main', { name: '저축 계획' })).toBeVisible();
   await expect(
-    page.getByRole('button', { name: '이 브라우저에서 가져오기' }),
+    page.getByRole('button', { name: '편집 도구 열기' }),
   ).toHaveCount(0);
 });
 
@@ -695,7 +730,7 @@ test('오프라인 편집은 임시 저장되고 연결이 돌아오면 클라�
   await restoreSession(page);
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
-  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await page.getByRole('button', { name: '새로 만들기' }).click();
   await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
   async function connection(online: boolean) {
     await page.evaluate((online) => {
@@ -758,7 +793,7 @@ test('재연결 시 다른 기기의 저장본을 덮어쓰지 않고 임시본�
   await restoreSession(page);
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
-  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await page.getByRole('button', { name: '새로 만들기' }).click();
   await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
 
   await page.evaluate(() => {

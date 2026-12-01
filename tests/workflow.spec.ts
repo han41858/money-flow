@@ -102,7 +102,7 @@ test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 �
     );
   }
   await page.getByRole('button', { name: '공유 창 닫기' }).click();
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(page.locator('.library-list button')).toHaveCount(1);
 });
 test('키보드로 대상 노드 선택·연결·이동·실행 취소가 가능하다', async ({
@@ -134,6 +134,56 @@ test('키보드로 대상 노드 선택·연결·이동·실행 취소가 가능
     .poll(() => salary.evaluate((el) => el.style.transform))
     .toBe(before);
 });
+test('모바일과 태블릿 편집기 헤더의 버튼을 한 줄로 표시한다', async ({
+  page,
+}) => {
+  await openExample(page);
+  const header = page.locator('.topbar');
+  const actions = ['공유', '내 자금 흐름', '새로 만들기'].map((name) =>
+    header.getByRole('button', { name, exact: true }),
+  );
+  for (const width of [
+    320, 390, 560, 561, 640, 720, 721, 768, 800, 900, 960, 1024, 1280,
+  ]) {
+    await page.setViewportSize({ width, height: 800 });
+    const headerBox = (await header.boundingBox())!;
+    for (const action of actions) {
+      await expect(action.locator('svg')).toBeVisible();
+      const label = action.locator('span');
+      if (width <= 720) await expect(label).toBeHidden();
+      else {
+        await expect(label).toBeVisible();
+        const lines = await label.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getClientRects().length;
+        });
+        expect(lines, `button label at ${width}px`).toBe(1);
+      }
+      const box = (await action.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(headerBox.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(
+        headerBox.y + headerBox.height,
+      );
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+
+    const wordmarkRight = await header.locator('.brand').evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().right;
+    });
+    const undo = await header
+      .getByRole('button', { name: '실행 취소' })
+      .boundingBox();
+    const redo = await header
+      .getByRole('button', { name: '다시 실행' })
+      .boundingBox();
+    expect(undo!.x).toBeGreaterThanOrEqual(wordmarkRight);
+    expect(redo!.x).toBeGreaterThanOrEqual(undo!.x + undo!.width);
+  }
+});
+
 test('320px 화면의 도구 패널이 포커스를 유지하고 Esc로 닫히며 공유 화면을 탐색한다', async ({
   page,
 }) => {

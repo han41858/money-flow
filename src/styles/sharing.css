@@ -88,12 +88,6 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-@media (max-width: 480px) {
-  .share-trigger span {
-    display: none;
-  }
-}
-
 .skip-link {
   position: fixed;
   z-index: 30;

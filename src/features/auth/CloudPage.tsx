@@ -217,7 +217,7 @@ function CloudSession({
                 </>
               ) : signIn ? (
                 <>
-                  <p>로그인하면 내 흐름으로 복사할 수 있습니다.</p>
+                  <p>로그인하면 내 자금 흐름으로 복사할 수 있습니다.</p>
                   {signIn}
                 </>
               ) : null}
@@ -241,7 +241,7 @@ function CloudSession({
           accountAction={
             <div className="cloud-account-actions">
               <a className="cloud-link" href="#">
-                내 흐름
+                내 자금 흐름
               </a>
               <button
                 disabled={busy || pending !== null}

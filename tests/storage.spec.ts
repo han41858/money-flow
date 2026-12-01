@@ -3,9 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { example } from '../src/app/example';
 
-const manager = (p: Page) => p.getByRole('dialog', { name: '내 흐름' });
+const manager = (p: Page) => p.getByRole('dialog', { name: '내 자금 흐름' });
 async function library(p: Page) {
-  await p.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await p.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(manager(p)).toBeVisible();
   return manager(p);
 }
@@ -72,7 +72,9 @@ test('브라우저를 닫고 다시 열면 편집 내용과 뷰포트가 복원�
   try {
     const page = await context.newPage();
     await openExample(page);
-    await page.getByRole('button', { name: '새 흐름', exact: true }).click();
+    await page
+      .getByRole('button', { name: '새로 만들기', exact: true })
+      .click();
     await page.getByRole('button', { name: '계좌 추가' }).click();
     await page.getByLabel('이름', { exact: true }).fill('저장된 통장');
     await page.getByLabel('이름', { exact: true }).press('Enter');
@@ -318,7 +320,7 @@ test('지원하지 않는 로컬 버전을 보존하고 다른 흐름을 열 수
   page,
 }) => {
   await openExample(page);
-  await page.getByRole('button', { name: '새 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '새로 만들기', exact: true }).click();
   await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
   await page.evaluate(
     () =>
@@ -421,13 +423,13 @@ test('새로고침 후 저장된 여러 흐름 중 하나를 고르거나 빈 �
   page,
 }) => {
   await openExample(page);
-  await page.getByRole('button', { name: '새 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '새로 만들기', exact: true }).click();
   await rename(page, '두 번째 흐름');
   await page.reload();
 
   const choices = page.locator('.startup-flow-list');
   await expect(
-    page.getByRole('heading', { name: '저장된 흐름 이어서 편집' }),
+    page.getByRole('heading', { name: '저장된 자금 흐름 이어서 편집' }),
   ).toBeVisible();
   await expect(choices.getByRole('button')).toHaveCount(2);
   await expect(choices.locator('time')).toHaveCount(2);

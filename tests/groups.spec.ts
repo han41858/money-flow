@@ -466,7 +466,7 @@ test('그룹 안에 만든 계좌가 즉시 함께 이동하고 금융사 선택
 }) => {
   await page.setViewportSize({ width: 1536, height: 960 });
   await page.goto('/');
-  await page.getByRole('button', { name: '새 흐름' }).click();
+  await page.getByRole('button', { name: '새로 만들기' }).click();
   await page.getByRole('button', { name: '그룹 추가' }).click();
   await page.getByRole('button', { name: '속성 닫기' }).click();
   await page.getByRole('button', { name: '계좌 추가' }).click();

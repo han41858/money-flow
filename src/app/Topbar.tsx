@@ -63,11 +63,23 @@ export function Topbar({
             <span>공유</span>
           </button>
         )}
-        <button className="fresh" onClick={() => setLibraryOpen(true)}>
-          <FolderOpen size={15} />내 흐름
+        <button
+          className="fresh"
+          aria-label="내 자금 흐름"
+          title="내 자금 흐름"
+          onClick={() => setLibraryOpen(true)}
+        >
+          <FolderOpen size={15} />
+          <span>내 자금 흐름</span>
         </button>
-        <button className="fresh" onClick={() => void createBlank()}>
-          <FilePlus2 size={15} />새 흐름
+        <button
+          className="fresh"
+          aria-label="새로 만들기"
+          title="새로 만들기"
+          onClick={() => void createBlank()}
+        >
+          <FilePlus2 size={15} />
+          <span>새로 만들기</span>
         </button>
       </div>
     </header>

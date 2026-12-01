@@ -66,8 +66,8 @@ function Viewer({ diagram, copyEnabled, headerAction }: SharedDiagramProps) {
       {copyEnabled && error && <p role="alert">{error}</p>}
       {copyEnabled && conflict && (
         <p role="alert">
-          열려 있는 내 흐름의 저장 충돌을 먼저 해결하세요.{' '}
-          <a href="#">내 흐름 열기</a>
+          열려 있는 내 자금 흐름의 저장 충돌을 먼저 해결하세요.{' '}
+          <a href="#">내 자금 흐름 열기</a>
         </p>
       )}
       <label className="shared-picker">
@@ -182,7 +182,7 @@ export function SharedPage({
         {result ? (
           <>
             <p role="alert">{result}</p>
-            <a href="#">내 흐름 열기</a>
+            <a href="#">내 자금 흐름 열기</a>
           </>
         ) : (
           <p role="status">공유 링크를 여는 중…</p>

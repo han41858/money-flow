@@ -25,8 +25,8 @@ test('개인 클라우드 화면에서 돌아와 로컬 흐름을 계속 편집�
   page,
 }) => {
   await openExample(page);
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
-  const library = page.getByRole('dialog', { name: '내 흐름' });
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
+  const library = page.getByRole('dialog', { name: '내 자금 흐름' });
   await expect(
     library.getByRole('link', { name: '개인 클라우드' }),
   ).toBeVisible();
@@ -36,6 +36,6 @@ test('개인 클라우드 화면에서 돌아와 로컬 흐름을 계속 편집�
     page.getByRole('main', { name: example.name, exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: '내 흐름', exact: true }),
+    page.getByRole('button', { name: '내 자금 흐름', exact: true }),
   ).toBeEnabled();
 });

@@ -114,7 +114,9 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
   await expect(
     viewer.getByRole('main', { name: '우리 집 자금 흐름 복사본' }),
   ).toBeVisible();
-  await viewer.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await viewer
+    .getByRole('button', { name: '내 자금 흐름', exact: true })
+    .click();
   await expect(viewer.locator('.library-list button')).toHaveCount(1);
   await guest.close();
   await page.goto(url);
@@ -122,7 +124,7 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
   await page.goto('/');
   await page.reload();
   await chooseSavedFlow(page, '우리 집 자금 흐름');
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(page.locator('.library-list button')).toHaveCount(1);
   await expect(page.locator('.library-list')).toContainText(
     '우리 집 자금 흐름',

@@ -46,7 +46,7 @@ export function InvitationPage({
       </button>
       {feedback}
       <a className="cloud-link" href="#">
-        내 흐름
+        내 자금 흐름
       </a>
     </main>
   );

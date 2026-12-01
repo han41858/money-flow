@@ -102,7 +102,7 @@ test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 �
     );
   }
   await page.getByRole('button', { name: '공유 창 닫기' }).click();
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(page.locator('.library-list button')).toHaveCount(1);
 });
 test('키보드로 대상 노드 선택·연결·이동·실행 취소가 가능하다', async ({

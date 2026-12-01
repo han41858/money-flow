@@ -3,9 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { example } from '../src/app/example';
 
-const manager = (p: Page) => p.getByRole('dialog', { name: '내 흐름' });
+const manager = (p: Page) => p.getByRole('dialog', { name: '내 자금 흐름' });
 async function library(p: Page) {
-  await p.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await p.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(manager(p)).toBeVisible();
   return manager(p);
 }
@@ -427,7 +427,7 @@ test('새로고침 후 저장된 여러 흐름 중 하나를 고르거나 빈 �
 
   const choices = page.locator('.startup-flow-list');
   await expect(
-    page.getByRole('heading', { name: '저장된 흐름 이어서 편집' }),
+    page.getByRole('heading', { name: '저장된 자금 흐름 이어서 편집' }),
   ).toBeVisible();
   await expect(choices.getByRole('button')).toHaveCount(2);
   await expect(choices.locator('time')).toHaveCount(2);

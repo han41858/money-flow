@@ -106,7 +106,7 @@ export function LibraryDialog({
     >
       <div className="library-top">
         <h2 id="library-title">
-          <FolderOpen size={20} /> 내 흐름
+          <FolderOpen size={20} /> 내 자금 흐름
         </h2>
         <button aria-label="목록 닫기" onClick={close}>
           <X size={18} />
@@ -115,7 +115,7 @@ export function LibraryDialog({
       {cloudUid ? (
         <>
           <p className="backup-note">
-            같은 Google 계정으로 로그인하면 다른 기기에서도 내 흐름을 열 수
+            같은 Google 계정으로 로그인하면 다른 기기에서도 내 자금 흐름을 열 수
             있습니다.
           </p>
           {accountAction}

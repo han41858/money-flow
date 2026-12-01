@@ -238,6 +238,15 @@ function CloudSession({
               >
                 로그아웃
               </button>
+              <button
+                disabled={busy || pending !== null}
+                onClick={async () => {
+                  if (await saveBeforeLeaving())
+                    location.assign(localEditorHref);
+                }}
+              >
+                로컬 편집으로 전환
+              </button>
               {feedback}
             </div>
           }

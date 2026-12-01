@@ -331,7 +331,11 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
               <div className="startup-actions">
                 <button
                   className="startup-open-cloud"
-                  onClick={() => flowHeading.current?.focus()}
+                  onClick={() => {
+                    const heading = flowHeading.current;
+                    heading?.focus({ preventScroll: true });
+                    heading?.scrollIntoView({ block: 'nearest' });
+                  }}
                 >
                   <FolderOpen size={20} aria-hidden="true" />
                   클라우드에서 편집

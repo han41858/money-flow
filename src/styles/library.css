@@ -243,6 +243,8 @@
 
 .cloud-home {
   display: grid;
+  align-content: start;
+  min-height: 0;
   gap: 16px;
   max-width: 48rem;
   margin: clamp(32px, 9vh, 100px) auto;
@@ -264,6 +266,17 @@
 .cloud-home .cloud-account-actions,
 .cloud-home .local-import {
   margin-block: 0;
+}
+
+.cloud-home .cloud-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cloud-home .cloud-account-actions p {
+  flex-basis: 100%;
+  text-align: right;
 }
 
 .cloud-home .cloud-account-actions button,
@@ -305,6 +318,12 @@
   font-size: 20px;
   font-weight: 700;
   scroll-margin-top: 16px;
+}
+
+.cloud-home h2:focus {
+  border-radius: 4px;
+  outline: 2px solid #1a3d84;
+  outline-offset: 4px;
 }
 
 .cloud-home .startup-flow-list button,

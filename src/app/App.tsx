@@ -41,7 +41,6 @@ import {
   open as openDiagram,
 } from '../features/diagrams/library';
 
-import { LocalImport } from '../features/diagrams/LocalImport';
 import { measuredSizes, newGroupBounds } from '../features/groups/geometry';
 
 function Workspace({
@@ -390,7 +389,6 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
         ) : (
           <p role="status">저장된 흐름을 여는 중…</p>
         )}
-        {cloud && ready && <LocalImport />}
       </main>
     );
   return (

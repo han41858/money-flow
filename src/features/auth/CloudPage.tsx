@@ -1,5 +1,4 @@
 import { lazy, useEffect, useState } from 'react';
-import { Laptop } from 'lucide-react';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -27,7 +26,6 @@ const App = lazy(() =>
 const SharedPage = lazy(() =>
   import('../sharing/SharedPage').then((m) => ({ default: m.SharedPage })),
 );
-const localEditorHref = '?mode=local';
 
 function GoogleGlyph() {
   return (
@@ -167,12 +165,7 @@ function CloudSession({
     !failed && access === 'approved' && Boolean(user && user.uid === cloudUid);
   if (sharedUrl)
     return (
-      <SharedPage
-        key={sharedUrl}
-        url={sharedUrl}
-        copyEnabled={connected}
-        localCopyHref={localEditorHref + new URL(sharedUrl).hash}
-      />
+      <SharedPage key={sharedUrl} url={sharedUrl} copyEnabled={connected} />
     );
 
   const feedback = (
@@ -237,15 +230,6 @@ function CloudSession({
                 onClick={() => void changeSession(session)}
               >
                 로그아웃
-              </button>
-              <button
-                disabled={busy || pending !== null}
-                onClick={async () => {
-                  if (await saveBeforeLeaving())
-                    location.assign(localEditorHref);
-                }}
-              >
-                로컬 편집으로 전환
               </button>
               {feedback}
             </div>
@@ -312,15 +296,6 @@ function CloudSession({
           </button>
           {feedback}
         </>
-      )}
-      {cloudSyncEnabled ? (
-        <a className="local-edit-link" href={localEditorHref}>
-          <Laptop size={22} aria-hidden="true" /> 로그인 없이 편집
-        </a>
-      ) : (
-        <a className="cloud-link" href="#">
-          로컬 편집으로 돌아가기
-        </a>
       )}
     </main>
   );

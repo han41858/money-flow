@@ -540,16 +540,6 @@ export function copyShared(diagram: Diagram) {
   });
 }
 
-export function importLocal(id: string) {
-  return action(async () => {
-    if (!cloud) return;
-    await flush();
-    await createFrom(copyDiagram(await db.readDiagram(id)));
-  });
-}
-
-export const listLocal = db.list;
-
 export function duplicate() {
   return action(async () => {
     const { cloudRole } = state();

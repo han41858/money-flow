@@ -134,6 +134,41 @@ test('키보드로 대상 노드 선택·연결·이동·실행 취소가 가능
     .poll(() => salary.evaluate((el) => el.style.transform))
     .toBe(before);
 });
+test('모바일 편집기 헤더의 아이콘 버튼은 로고와 겹치지 않는다', async ({
+  page,
+}) => {
+  await openExample(page);
+  const header = page.locator('.topbar');
+  const actions = ['공유', '내 자금 흐름', '새로 만들기'].map((name) =>
+    header.getByRole('button', { name, exact: true }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const action of actions)
+    await expect(action.locator('span')).toBeVisible();
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const action of actions) {
+      await expect(action.locator('svg')).toBeVisible();
+      await expect(action.locator('span')).toBeHidden();
+    }
+
+    const wordmarkRight = await header.locator('.brand').evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().right;
+    });
+    const undo = await header
+      .getByRole('button', { name: '실행 취소' })
+      .boundingBox();
+    const redo = await header
+      .getByRole('button', { name: '다시 실행' })
+      .boundingBox();
+    expect(undo!.x).toBeGreaterThanOrEqual(wordmarkRight);
+    expect(redo!.x).toBeGreaterThanOrEqual(undo!.x + undo!.width);
+  }
+});
+
 test('320px 화면의 도구 패널이 포커스를 유지하고 Esc로 닫히며 공유 화면을 탐색한다', async ({
   page,
 }) => {

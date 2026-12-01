@@ -176,7 +176,11 @@
   .history-tools .fresh {
     margin-left: 2px;
   }
+  .history-tools .fresh span {
+    display: none;
+  }
   .history-tools button {
+    justify-content: center;
     padding: 5px;
   }
 }

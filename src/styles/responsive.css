@@ -100,9 +100,6 @@
     width: 25px;
     height: 25px;
   }
-  .history-tools .fresh {
-    gap: 3px;
-  }
   .metric {
     padding: 6px;
   }
@@ -123,15 +120,6 @@
   background: white;
   padding: 7px;
 }
-@media (max-width: 380px) {
-  .history-tools .fresh {
-    white-space: nowrap;
-  }
-  .history-tools .fresh:not(.share-trigger) svg {
-    display: none;
-  }
-}
-
 .copy-nodes,
 .paste-nodes {
   display: flex;

@@ -7,8 +7,10 @@ export const uiSpecRelevant = (path) =>
     path,
   );
 
-const heading = /^## UI 재현 테스트\s*$/m;
+const heading = /^## UI 재현 테스트[ \t]*\r?$/m;
 const targetLine = /^- (tests\/[\w.-]+\.spec\.ts) \| (.+)$/;
+
+export class InvalidUiReproduction extends Stop {}
 
 export function uiReproductionTargets(body) {
   const match = heading.exec(body ?? '');
@@ -16,20 +18,21 @@ export function uiReproductionTargets(body) {
   const section = body
     .slice(match.index + match[0].length)
     .split(/^#{1,2} /m)[0];
-  const lines = section
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const targets = lines.map((line) => {
+  const lineOffset = body.slice(0, match.index).split('\n').length;
+  const targets = section.split('\n').flatMap((raw, index) => {
+    const line = raw.trim();
+    if (!line) return [];
     const value = targetLine.exec(line);
     if (!value || value[2].length > 180)
-      throw new Stop(
-        'UI 재현 테스트는 tests/*.spec.ts | 정확한 테스트 제목 형식으로 지정하세요.',
+      throw new InvalidUiReproduction(
+        `이슈 본문 ${lineOffset + index}번째 줄의 UI 재현 테스트 형식이 잘못됐습니다. 예시: - tests/cloud-session.spec.ts | 저장된 자금 흐름을 연다. 서명이나 설명은 별도 제목 아래에 두세요.`,
       );
-    return { file: value[1], title: value[2] };
+    return [{ file: value[1], title: value[2] }];
   });
   if (!targets.length || targets.length > 4)
-    throw new Stop('UI 재현 테스트를 1개 이상, 최대 4개 지정하세요.');
+    throw new InvalidUiReproduction(
+      'UI 재현 테스트를 1개 이상, 최대 4개 지정하세요.',
+    );
   return targets;
 }
 

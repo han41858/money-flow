@@ -77,10 +77,6 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-      - name: Install trusted formatting tools
-        run: |
-          manager=$(node -p 'require("./package.json").packageManager')
-          npx --yes "$manager" install --frozen-lockfile --ignore-scripts
       - name: Develop and review
         id: develop
         run: node .github/scripts/ai-development/run.mjs ${{ inputs.phase == 'review' && 'resume-review' || 'develop' }}

@@ -23,6 +23,12 @@ export function developmentHandoff(plan, protectedPaths, published) {
       `개발 중 보호 파일 수정이 필요합니다 (${paths}). 수동 PR로 dev에 반영하세요. ${action}`,
       plan.summary,
     );
+  if (plan.candidateIncomplete || plan.status === 'completed')
+    return new ModelHandoff(
+      'candidate_incomplete',
+      `검증할 편집 후보가 제출되지 않았습니다. ${published ? action : 'Actions에서 phase: restart와 현재 실행 번호로 다시 시도할 수 있습니다.'}`,
+      plan.summary,
+    );
   return new ModelHandoff(
     'model_needs_human',
     `개발 결과를 확정하지 못했습니다. 아래 모델 설명에서 필요한 판단을 확인하세요. ${action}`,

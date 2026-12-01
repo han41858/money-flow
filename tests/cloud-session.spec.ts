@@ -673,15 +673,17 @@ test('공개 스냅샷은 로그인 없이 읽을 수 있고 승인된 계정만
   ).toHaveCount(0);
   const copy = page.getByRole('button', { name: '내 다이어그램으로 복사' });
   await expect(copy).toHaveCount(0);
-  await page.evaluate(() => {
-    location.hash = '';
-  });
-  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  const login = page.getByRole('button', { name: 'Google로 로그인' });
+  await login.click();
+  await authEvent(page, 'test-auth-failure', 'auth/popup-closed-by-user');
+  await expect(
+    page.getByRole('status').filter({ hasText: '취소' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(shareUrl);
+  await login.click();
   await authEvent(page, 'test-auth-success');
-  await expect(page.getByRole('heading', { name: '내 흐름' })).toBeVisible();
-  await page.evaluate((url) => {
-    location.hash = new URL(url).hash;
-  }, shareUrl);
+  await expect(copy).toBeEnabled();
+  await expect(page).toHaveURL(shareUrl);
   await copy.click();
   await expect(page.getByRole('main', { name: example.name })).toBeVisible();
 });

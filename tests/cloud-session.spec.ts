@@ -657,9 +657,12 @@ test('로그인 직후 새로 만들기와 저장된 자금 흐름을 바로 선
     window.dispatchEvent(new StorageEvent('storage', { key }));
   });
   await expect(page.getByRole('alert')).toContainText(
-    '작업을 완료할 수 없습니다.',
+    '클라우드 작업을 완료할 수 없습니다.',
   );
   await expect(page.getByText('저장된 자금 흐름이 없습니다.')).toHaveCount(0);
+  await expect(page.getByRole('alert')).not.toContainText('Unexpected token');
+  await expect(page.getByRole('button', { name: '다시 열기' })).toHaveCount(0);
+  await expect(create).toBeDisabled();
   await page.evaluate(() =>
     localStorage.removeItem('test-cloud-documents:test-user'),
   );

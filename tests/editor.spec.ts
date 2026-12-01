@@ -295,7 +295,7 @@ test('선택 노드를 복사하면 내부 연결과 함께 붙여넣고 한 번
   await name.press('Control+v');
   await expect(nodes).toHaveCount(7);
   await page.getByRole('button', { name: '선택 노드 복사' }).click();
-  await page.getByRole('button', { name: '새 흐름' }).click();
+  await page.getByRole('button', { name: '새로 만들기' }).click();
   await paste.click();
   await expect(nodes).toHaveCount(1);
   await expect(nodes.first()).toContainText('급여 A');

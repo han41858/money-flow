@@ -35,7 +35,13 @@ export function CloudEntry() {
   );
 }
 
-export function StorageNotice({ showStatus = true }: { showStatus?: boolean }) {
+export function StorageNotice({
+  showStatus = true,
+  errorMessage,
+}: {
+  showStatus?: boolean;
+  errorMessage?: string;
+}) {
   const state = library.useLibrary();
   const { error, conflict, busy, dirty, offline, cloudUid } = state;
   const cloudMessage =
@@ -71,7 +77,7 @@ export function StorageNotice({ showStatus = true }: { showStatus?: boolean }) {
       )}
       {error && (
         <>
-          <p>{error}</p>
+          <p>{errorMessage ?? error}</p>
           {(dirty || cloudUid) && !conflict && (
             <button disabled={busy} onClick={() => void library.retrySave()}>
               {dirty ? '저장 다시 시도' : '연결 다시 시도'}
@@ -130,7 +136,7 @@ export function LibraryDialog({
         </>
       )}
       <StorageNotice />
-      <div className="library-list" aria-label="저장된 흐름">
+      <div className="library-list" aria-label="저장된 자금 흐름">
         {entries.map((item) => (
           <button
             key={item.id}
@@ -158,7 +164,8 @@ export function LibraryDialog({
       </div>
       <div className="library-actions">
         <button disabled={busy} onClick={() => void library.createBlank()}>
-          <FilePlus2 />새 흐름
+          <FilePlus2 />
+          새로 만들기
         </button>
         <button disabled={busy} onClick={() => file.current?.click()}>
           <Upload />

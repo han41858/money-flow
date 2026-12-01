@@ -67,7 +67,8 @@ export function Topbar({
           <FolderOpen size={15} />내 자금 흐름
         </button>
         <button className="fresh" onClick={() => void createBlank()}>
-          <FilePlus2 size={15} />새 흐름
+          <FilePlus2 size={15} />
+          새로 만들기
         </button>
       </div>
     </header>

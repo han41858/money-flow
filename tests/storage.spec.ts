@@ -72,7 +72,9 @@ test('브라우저를 닫고 다시 열면 편집 내용과 뷰포트가 복원�
   try {
     const page = await context.newPage();
     await openExample(page);
-    await page.getByRole('button', { name: '새 흐름', exact: true }).click();
+    await page
+      .getByRole('button', { name: '새로 만들기', exact: true })
+      .click();
     await page.getByRole('button', { name: '계좌 추가' }).click();
     await page.getByLabel('이름', { exact: true }).fill('저장된 통장');
     await page.getByLabel('이름', { exact: true }).press('Enter');
@@ -318,7 +320,7 @@ test('지원하지 않는 로컬 버전을 보존하고 다른 흐름을 열 수
   page,
 }) => {
   await openExample(page);
-  await page.getByRole('button', { name: '새 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '새로 만들기', exact: true }).click();
   await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
   await page.evaluate(
     () =>
@@ -421,7 +423,7 @@ test('새로고침 후 저장된 여러 흐름 중 하나를 고르거나 빈 �
   page,
 }) => {
   await openExample(page);
-  await page.getByRole('button', { name: '새 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '새로 만들기', exact: true }).click();
   await rename(page, '두 번째 흐름');
   await page.reload();
 

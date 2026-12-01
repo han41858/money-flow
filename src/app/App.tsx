@@ -298,7 +298,7 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
   const newFlow = (
     <button
       className="startup-new-flow"
-      disabled={busy}
+      disabled={busy || (cloud && Boolean(error))}
       onClick={() => void createBlank()}
     >
       {cloud && <Plus size={16} aria-hidden="true" />}
@@ -319,7 +319,7 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
         </header>
         {cloud ? (
           <>
-            <StorageNotice />
+            <StorageNotice errorMessage="클라우드 작업을 완료할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요." />
             <div className="startup-list-heading">
               <h2>내 자금 흐름</h2>
               {ready && newFlow}
@@ -361,9 +361,11 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
         ) : cloud && ready && !error ? (
           <p className="startup-empty">저장된 자금 흐름이 없습니다.</p>
         ) : error ? (
-          <button disabled={busy} onClick={() => void start()}>
-            다시 열기
-          </button>
+          !cloud && (
+            <button disabled={busy} onClick={() => void start()}>
+              다시 열기
+            </button>
+          )
         ) : (
           <p role="status">저장된 자금 흐름을 여는 중…</p>
         )}

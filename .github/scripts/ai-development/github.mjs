@@ -157,7 +157,9 @@ export function canRestartUnpublished(state, event, approval) {
     !state.pr &&
     !state.observedHead &&
     event.action === 'labeled' &&
-    state.issueHash === fingerprint(event.issue) &&
+    (state.code === 'ui_targets_invalid'
+      ? state.issueHash !== fingerprint(event.issue)
+      : state.issueHash === fingerprint(event.issue)) &&
     approval?.event === 'labeled' &&
     approval.actor?.login === event.sender.login &&
     approval.id !== state.approval
@@ -170,6 +172,7 @@ export function canRestartAfterHuman(state, issue, approval, expectedRun) {
     [
       'run_error',
       'model_needs_human',
+      'candidate_incomplete',
       'protected_paths_required',
       'codex_request_limit',
       'development_time_limit',

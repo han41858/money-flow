@@ -116,6 +116,9 @@ export function importLegacyProgress(records) {
 }
 
 function statusLabel(status, code) {
+  if (code === 'ui_targets_invalid') return '이슈 형식 오류';
+  if (code === 'candidate_incomplete') return '편집 후보 미제출';
+  if (code === 'validation_failed') return '격리 검사 실패';
   if (code === 'review_verification_needed') return '추가 검증 필요';
   return labels[status] ?? status;
 }

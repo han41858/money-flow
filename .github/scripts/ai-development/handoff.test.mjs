@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { repository, canRestartAfterHuman, fingerprint } from './github.mjs';
+import {
+  repository,
+  canRestartAfterHuman,
+  canRestartUnpublished,
+  fingerprint,
+} from './github.mjs';
 import {
   developmentHandoff,
   syncClosedIssue,
@@ -74,6 +79,7 @@ test('재개는 기존과 새 중단 코드 모두 정확한 실행 번호와 �
   for (const code of [
     'run_error',
     'model_needs_human',
+    'candidate_incomplete',
     'protected_paths_required',
     'codex_request_limit',
     'development_time_limit',
@@ -88,6 +94,56 @@ test('재개는 기존과 새 중단 코드 모두 정확한 실행 번호와 �
     verifiedPreflight,
     /실행기가 확인했습니다.*다시 확인하거나 사용자에게 요청하지 마세요/,
   );
+});
+
+test('UI 형식 오류를 수정한 본문에 새 관리 승인 이벤트가 있어야 재실행한다', () => {
+  const state = {
+    ...checkpoint,
+    status: 'failed',
+    code: 'ui_targets_invalid',
+    attempts: 0,
+  };
+  const event = {
+    action: 'labeled',
+    sender: approval.actor,
+    issue: { ...issue, body: '형식 수정' },
+  };
+  assert(canRestartUnpublished(state, event, { ...approval, id: 8 }));
+  assert(!canRestartUnpublished(state, event, approval));
+  assert(
+    !canRestartUnpublished(state, { ...event, issue }, { ...approval, id: 8 }),
+  );
+  assert(
+    !canRestartUnpublished({ ...state, published: true }, event, {
+      ...approval,
+      id: 8,
+    }),
+  );
+  assert(
+    !canRestartUnpublished({ ...state, code: 'run_error' }, event, {
+      ...approval,
+      id: 8,
+    }),
+  );
+});
+
+test('후보 미제출과 사람 판단 요청을 구분한다', () => {
+  const missing = developmentHandoff(
+    { candidateIncomplete: true, summary: '호출 한도' },
+    [],
+    false,
+  );
+  const human = developmentHandoff(
+    { status: 'needs_human', summary: '저장 정책을 결정해 주세요.' },
+    [],
+    false,
+  );
+  assert.equal(missing.code, 'candidate_incomplete');
+  assert.match(
+    missing.message,
+    /편집 후보가 제출되지 않았습니다.*phase: restart/,
+  );
+  assert.equal(human.code, 'model_needs_human');
 });
 
 test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 한 번만 바꾼다', async () => {

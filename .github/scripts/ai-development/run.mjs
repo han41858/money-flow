@@ -14,7 +14,10 @@ import {
   dispatchReadyDependencies,
   pendingDependencies,
 } from './dependencies.mjs';
-import { uiReproductionTargets } from './reproduction.mjs';
+import {
+  InvalidUiReproduction,
+  uiReproductionTargets,
+} from './reproduction.mjs';
 import { createRepairBudget, RepairLimit } from './repair-budget.mjs';
 import {
   closeTrackingIssue,
@@ -78,6 +81,34 @@ class ReviewStop extends ModelHandoff {
       review.summary,
     );
   }
+}
+
+function installTrustedFormattingTools() {
+  const { packageManager } = JSON.parse(readFileSync('package.json', 'utf8'));
+  // Match the previous install step, which had no model or publication secrets.
+  const installEnv = { ...env };
+  for (const key of [
+    'GH_TOKEN',
+    'AI_AUTOMATION_TOKEN',
+    'OPENAI_API_KEY',
+    'ANTHROPIC_API_KEY',
+  ]) {
+    delete installEnv[key];
+  }
+  execFileSync(
+    'npx',
+    [
+      '--yes',
+      packageManager,
+      'install',
+      '--frozen-lockfile',
+      '--ignore-scripts',
+    ],
+    {
+      env: installEnv,
+      stdio: 'inherit',
+    },
+  );
 }
 
 async function assertApproval() {
@@ -272,6 +303,17 @@ async function develop() {
     appendFileSync(env.GITHUB_OUTPUT, `waiting_issue=${issueNumber}\n`);
     return;
   }
+  let targets;
+  try {
+    targets = uiReproductionTargets(issue.body);
+  } catch (error) {
+    if (error instanceof InvalidUiReproduction) {
+      state = initialState;
+      developmentStarted = true;
+    }
+    throw error;
+  }
+  installTrustedFormattingTools();
   const { createModels } = await import('./models.mjs');
   const {
     checkpoint,
@@ -293,7 +335,6 @@ async function develop() {
     candidateReproduction,
     describeUiBaseline,
   } = await import('./ui-validation.mjs');
-  const targets = uiReproductionTargets(issue.body);
   const modelNames = {
     codex: env.AI_CODEX_MODEL?.trim(),
     claude: env.AI_CLAUDE_MODEL?.trim(),
@@ -313,11 +354,19 @@ async function develop() {
 
   const restartingValidation = restarting && state.code === 'validation_failed';
   const restartingUiSpec = restarting && state.code === 'ui_spec_unread';
+  const correctingTargets = restarting && state.code === 'ui_targets_invalid';
   state = {
     ...initialState,
     preflightRestarts:
       state?.preflightRestarts ||
-      Number(Boolean(restarting && !restartingValidation && !restartingUiSpec)),
+      Number(
+        Boolean(
+          restarting &&
+          !restartingValidation &&
+          !restartingUiSpec &&
+          !correctingTargets,
+        ),
+      ),
     validationRestarts:
       (state?.validationRestarts ?? 0) + Number(Boolean(restartingValidation)),
     uiSpecRestarts:
@@ -689,6 +738,8 @@ async function resumeReview() {
   };
   await guard();
   reviewResumeStarted = true;
+  const targets = uiReproductionTargets(issue.body);
+  installTrustedFormattingTools();
   const { createModels } = await import('./models.mjs');
   const { snapshot } = await import('./workspace.mjs');
   const { prepareValidation, probeBrowser, validateCandidate } =
@@ -714,7 +765,6 @@ async function resumeReview() {
   );
   prepareValidation();
   const changes = snapshot(base, state.head).existingBranchEdits();
-  const targets = uiReproductionTargets(issue.body);
   const initialResults = targets.length ? probeBrowser(base, targets) : [];
   const reproduced = candidateReproduction({
     base,
@@ -828,8 +878,13 @@ async function main() {
 try {
   await main();
 } catch (error) {
-  const message =
-    error instanceof Stop ? error.message : safeText(error.message, 500);
+  const invalidUiTargets =
+    error instanceof InvalidUiReproduction && mode === 'develop';
+  const message = invalidUiTargets
+    ? `${error.message} 본문을 수정한 뒤 ai:develop 라벨을 다시 붙이세요.`
+    : error instanceof Stop
+      ? error.message
+      : safeText(error.message, 500);
   if (dependencyPreflight) {
     const { status, code } = dependencyRetry(
       state,
@@ -853,21 +908,23 @@ try {
       state.status === 'merged' ||
       (state.status === 'waiting_ci' && !(error instanceof Stop))
         ? state.status
-        : error instanceof Stop
+        : error instanceof Stop && !invalidUiTargets
           ? 'needs_human'
           : 'failed';
     const code =
       error instanceof ClaudeThinkingRejection && state.status === 'reviewing'
         ? 'review_api_thinking'
-        : error instanceof ModelHandoff || error instanceof RepairLimit
-          ? error.code
-          : error instanceof BaselineFailure
-            ? 'validation_baseline_failed'
-            : error instanceof ValidationFailure
-              ? 'validation_failed'
-              : error instanceof UiSpecUnread
-                ? 'ui_spec_unread'
-                : 'run_error';
+        : error instanceof InvalidUiReproduction
+          ? 'ui_targets_invalid'
+          : error instanceof ModelHandoff || error instanceof RepairLimit
+            ? error.code
+            : error instanceof BaselineFailure
+              ? 'validation_baseline_failed'
+              : error instanceof ValidationFailure
+                ? 'validation_failed'
+                : error instanceof UiSpecUnread
+                  ? 'ui_spec_unread'
+                  : 'run_error';
     if (error instanceof ValidationFailure)
       state.validationStage = error.stage ?? null;
     if (error instanceof BaselineFailure) state.validationStage = 'test:e2e';

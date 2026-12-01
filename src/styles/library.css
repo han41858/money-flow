@@ -206,19 +206,7 @@
   background: #f4f7fd;
 }
 
-.local-edit-link {
-  padding: 8px 12px;
-  border: 1px solid #c7cbd2;
-  border-radius: 8px;
-  text-decoration: none;
-}
-
-.local-edit-link:hover {
-  background: #f4f7fd;
-}
-
-.cloud-account-actions,
-.local-import {
+.cloud-account-actions {
   margin-block: 12px;
 }
 
@@ -263,8 +251,7 @@
   font-weight: 700;
 }
 
-.cloud-home .cloud-account-actions,
-.cloud-home .local-import {
+.cloud-home .cloud-account-actions {
   margin-block: 0;
 }
 
@@ -279,8 +266,7 @@
   text-align: right;
 }
 
-.cloud-home .cloud-account-actions button,
-.cloud-home .local-import > button {
+.cloud-home .cloud-account-actions button {
   background: transparent;
   border-color: transparent;
   text-decoration: underline;
@@ -335,16 +321,6 @@
 .startup-empty {
   border: 1px dashed #caced8;
   color: #525865;
-}
-
-.local-edit-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  width: min(100%, 300px);
-  justify-content: center;
-  font-weight: 600;
 }
 
 .startup-open-cloud:not(:disabled):hover,

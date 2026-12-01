@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
-import { chooseSavedFlow, openExample } from './exampleFixture';
+import { openExample } from './exampleFixture';
 import { example } from '../src/app/example';
 import { encodeShare } from '../src/features/sharing/codec';
 import { exactAmount } from '../src/features/edges/money';
@@ -460,30 +460,14 @@ test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시
   await expect(logout).toBeEnabled();
 });
 
-test('로그인 없이 로컬 흐름을 저장하고 미승인 계정으로도 다시 열 수 있다', async ({
+test('예전 로컬 편집 주소로도 로그인과 UID 승인을 우회할 수 없다', async ({
   page,
 }) => {
-  await openConfiguredApp(page);
-  const localLink = page.getByRole('link', {
-    name: '로그인 없이 편집',
-  });
-  await expect(localLink).toBeVisible();
-  await localLink.click();
-  await expect(page).toHaveURL(/\?mode=local$/);
-  await page.getByRole('button', { name: '수입 추가' }).click();
-  await expect(page.locator('.react-flow__node-money')).toHaveCount(1);
-  await expect(
-    page.getByRole('status').filter({ hasText: '이 브라우저에 저장됨' }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(() =>
-      localStorage.getItem('test-cloud-documents:test-user'),
-    ),
-  ).toBeNull();
-
-  await page.reload();
-  await page.getByRole('link', { name: '개인 클라우드' }).click();
+  await openCloud(page, '?mode=local');
   await restoreSession(page);
+  await expect(
+    page.getByRole('link', { name: '로그인 없이 편집' }),
+  ).toHaveCount(0);
   await page.evaluate(() =>
     localStorage.setItem('test-cloud-access', 'denied'),
   );
@@ -492,14 +476,12 @@ test('로그인 없이 로컬 흐름을 저장하고 미승인 계정으로도 �
   await expect(page.getByRole('alert')).toHaveText(
     '이 계정은 개인 클라우드 사용 승인이 필요합니다.',
   );
-  await localLink.click();
-  await chooseSavedFlow(page, '새 자금 흐름');
-  await expect(page.locator('.react-flow__node-money')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '새 흐름 시작' })).toHaveCount(
+    0,
+  );
 });
 
-test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클라우드 사본을 다시 연다', async ({
-  page,
-}) => {
+test('모바일 첫 화면은 승인 후 클라우드 편집만 제공한다', async ({ page }) => {
   await openExample(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openCloud(page);
@@ -510,7 +492,7 @@ test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클
   await restoreSession(page);
   await expect(
     page.getByRole('link', { name: '로그인 없이 편집' }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(page.getByRole('button', { name: '새 흐름 시작' })).toHaveCount(
     0,
   );
@@ -531,56 +513,44 @@ test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클
   await cloudCard.click();
   await expect(flowHeading).toBeFocused();
   await expect(flowHeading).toHaveCSS('outline-style', 'solid');
-  await page.getByRole('button', { name: '이 브라우저에서 가져오기' }).click();
-  await page.getByRole('button', { name: example.name + ' 가져오기' }).click();
-  await expect(page.getByRole('main', { name: example.name })).toBeVisible();
-  const copiedId = await page.evaluate(async (localId) => {
-    const rows = JSON.parse(
-      localStorage.getItem('test-cloud-documents:test-user') ?? '[]',
-    );
-    const result = await new Promise<string>((resolve, reject) => {
-      const request = indexedDB.open('money-flow', 2);
-      request.onerror = reject;
-      request.onsuccess = () => {
-        const db = request.result;
-        const read = db
-          .transaction('diagrams')
-          .objectStore('diagrams')
-          .get(localId);
-        read.onerror = reject;
-        read.onsuccess = () => {
-          db.close();
-          resolve(read.result?.diagram.id);
-        };
-      };
-    });
-    return { local: result, cloud: rows[0]?.diagram.id };
-  }, example.id);
-  expect(copiedId.local).toBe(example.id);
-  expect(copiedId.cloud).toBeTruthy();
-  expect(copiedId.cloud).not.toBe(example.id);
-  await page.reload();
-  await restoreSession(page);
-  await page
-    .locator('.startup-flow-list')
-    .getByRole('button', { name: example.name })
-    .click();
-  await expect(page.locator('.react-flow__node-money')).toHaveCount(
-    example.nodes.length,
-  );
+  await expect(page.getByText('저장된 흐름이 없습니다.')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '이 브라우저에서 가져오기' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '로컬 편집으로 전환' }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
   await page.getByRole('button', { name: '내 흐름', exact: true }).click();
-  await page.getByRole('button', { name: '로컬 편집으로 전환' }).click();
-  await expect(page).toHaveURL(/\?mode=local$/);
-  await chooseSavedFlow(page, example.name);
+  await expect(
+    page.getByRole('button', { name: '이 브라우저에서 가져오기' }),
+  ).toHaveCount(0);
 });
 
-test('공개 스냅샷을 로그인 없이 열고 브라우저로 복사한다', async ({ page }) => {
+test('공개 스냅샷은 로그인 없이 읽을 수 있고 승인된 계정만 복사할 수 있다', async ({
+  page,
+}) => {
   await openCloud(page);
-  await page.goto(await encodeShare(example, page.url()));
+  const shareUrl = await encodeShare(example, page.url());
+  await page.goto(shareUrl);
+  await restoreSession(page);
   await expect(page.getByRole('heading', { name: example.name })).toBeVisible();
-  await page.getByRole('link', { name: '로컬 모드로 열기' }).click();
-  await expect(page).toHaveURL(/\?mode=local#share=/);
-  await page.getByRole('button', { name: '내 다이어그램으로 복사' }).click();
+  await expect(
+    page.getByRole('link', { name: '로컬 모드로 열기' }),
+  ).toHaveCount(0);
+  const copy = page.getByRole('button', { name: '내 다이어그램으로 복사' });
+  await expect(copy).toHaveCount(0);
+  await page.evaluate(() => {
+    location.hash = '';
+  });
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await expect(page.getByRole('heading', { name: '내 흐름' })).toBeVisible();
+  await page.evaluate((url) => {
+    location.hash = new URL(url).hash;
+  }, shareUrl);
+  await copy.click();
   await expect(page.getByRole('main', { name: example.name })).toBeVisible();
 });
 

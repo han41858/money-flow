@@ -152,12 +152,6 @@ export async function revisionOf(id: string) {
   return (await (await db()).get('diagrams', id))?.revision ?? null;
 }
 
-export async function readDiagram(id: string) {
-  const row = await (await db()).get('diagrams', id);
-  if (!row) throw new Error('이미 삭제된 다이어그램입니다.');
-  return checked(row).diagram;
-}
-
 export function openDiagram(id: string) {
   return write(async (tx) => {
     const row = await tx.objectStore('diagrams').get(id);

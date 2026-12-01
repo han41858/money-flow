@@ -11,17 +11,15 @@ import {
 } from 'lucide-react';
 import { editor } from '../editor/store';
 import * as library from './library';
-import { LocalImport } from './LocalImport';
 import { InvitationPanel } from '../sharing/InvitationPanel';
 import { useModalDialog } from '../../lib/editing';
 
 export function CloudEntry() {
   const busy = library.useLibrary((s) => s.busy);
-  const local = new URLSearchParams(location.search).get('mode') === 'local';
   return (
     <a
       className="cloud-link"
-      href={local ? '?#cloud' : '#cloud'}
+      href="#cloud"
       aria-disabled={busy}
       onClick={async (event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
@@ -179,7 +177,6 @@ export function LibraryDialog({
           }}
         />
       </div>
-      {cloudUid && <LocalImport />}
       {cloudUid && cloudRole === 'owner' && flowKey && (
         <InvitationPanel key={flowKey} id={flowKey} owner={cloudUid} />
       )}

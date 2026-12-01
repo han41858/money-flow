@@ -11,16 +11,10 @@ import { exactAmount } from '../edges/money';
 type SharedDiagramProps = {
   diagram: Diagram;
   copyEnabled: boolean;
-  localCopyHref?: string;
   headerAction?: ReactNode;
 };
 
-function Viewer({
-  diagram,
-  copyEnabled,
-  localCopyHref,
-  headerAction,
-}: SharedDiagramProps) {
+function Viewer({ diagram, copyEnabled, headerAction }: SharedDiagramProps) {
   const [selected, setSelected] = useState<Selection>(emptySelection);
   const { busy, error, conflict } = useLibrary();
   const node = diagram.nodes.find((n) => selected.nodes.includes(n.id));
@@ -67,11 +61,7 @@ function Viewer({
             >
               내 다이어그램으로 복사
             </button>
-          ) : (
-            <a className="cloud-link" href={localCopyHref}>
-              로컬 모드로 열기
-            </a>
-          ))}
+          ) : null)}
       </header>
       {copyEnabled && error && <p role="alert">{error}</p>}
       {copyEnabled && conflict && (
@@ -164,11 +154,9 @@ function Viewer({
 export function SharedPage({
   url,
   copyEnabled = true,
-  localCopyHref,
 }: {
   url: string;
   copyEnabled?: boolean;
-  localCopyHref?: string;
 }) {
   const [result, setResult] = useState<Diagram | string | null>(null);
   useEffect(() => {
@@ -199,13 +187,7 @@ export function SharedPage({
         )}
       </main>
     );
-  return (
-    <SharedDiagram
-      diagram={result}
-      copyEnabled={copyEnabled}
-      localCopyHref={localCopyHref}
-    />
-  );
+  return <SharedDiagram diagram={result} copyEnabled={copyEnabled} />;
 }
 
 export function SharedDiagram(props: SharedDiagramProps) {

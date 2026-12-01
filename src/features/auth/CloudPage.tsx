@@ -163,11 +163,6 @@ function CloudSession({
   const user = session?.user;
   const connected =
     !failed && access === 'approved' && Boolean(user && user.uid === cloudUid);
-  if (sharedUrl)
-    return (
-      <SharedPage key={sharedUrl} url={sharedUrl} copyEnabled={connected} />
-    );
-
   const feedback = (
     <>
       {pending && (
@@ -180,6 +175,59 @@ function CloudSession({
       {issue && <p role={issue.cancelled ? 'status' : 'alert'}>{issue.text}</p>}
     </>
   );
+
+  const signIn = session && !user && (
+    <button
+      className="google-sign-in"
+      disabled={pending !== null}
+      onClick={() => void changeSession(session)}
+    >
+      <GoogleGlyph /> Google로 로그인
+    </button>
+  );
+  const accessIssue =
+    access === 'denied'
+      ? '이 계정은 개인 클라우드 사용 승인이 필요합니다.'
+      : '개인 클라우드 사용 권한을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.';
+
+  if (sharedUrl) {
+    return (
+      <SharedPage
+        key={sharedUrl}
+        url={sharedUrl}
+        copyEnabled={connected}
+        headerAction={
+          connected ? undefined : (
+            <div className="snapshot-copy-access">
+              {failed ? (
+                <p role="alert">
+                  인증을 시작할 수 없습니다. 새로고침 후 다시 시도하세요.
+                </p>
+              ) : session &&
+                user &&
+                (access === 'denied' || access === 'failed') ? (
+                <>
+                  <p role="alert">{accessIssue}</p>
+                  <button
+                    disabled={busy || pending !== null}
+                    onClick={() => void changeSession(session)}
+                  >
+                    로그아웃
+                  </button>
+                </>
+              ) : signIn ? (
+                <>
+                  <p>로그인하면 내 흐름으로 복사할 수 있습니다.</p>
+                  {signIn}
+                </>
+              ) : null}
+              {feedback}
+            </div>
+          )
+        }
+      />
+    );
+  }
 
   if (connected && session && user) {
     const target = diagramHash ? parseDiagramHash(diagramHash) : null;
@@ -268,11 +316,7 @@ function CloudSession({
         </>
       ) : session && user && (access === 'denied' || access === 'failed') ? (
         <>
-          <p role="alert">
-            {access === 'denied'
-              ? '이 계정은 개인 클라우드 사용 승인이 필요합니다.'
-              : '개인 클라우드 사용 권한을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.'}
-          </p>
+          <p role="alert">{accessIssue}</p>
           <button
             disabled={busy || pending !== null}
             onClick={() => void changeSession(session)}
@@ -287,13 +331,7 @@ function CloudSession({
         </p>
       ) : (
         <>
-          <button
-            className="google-sign-in"
-            disabled={pending !== null}
-            onClick={() => void changeSession(session)}
-          >
-            <GoogleGlyph /> Google로 로그인
-          </button>
+          {signIn}
           {feedback}
         </>
       )}

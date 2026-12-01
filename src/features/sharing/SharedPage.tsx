@@ -154,9 +154,11 @@ function Viewer({ diagram, copyEnabled, headerAction }: SharedDiagramProps) {
 export function SharedPage({
   url,
   copyEnabled = true,
+  headerAction,
 }: {
   url: string;
   copyEnabled?: boolean;
+  headerAction?: ReactNode;
 }) {
   const [result, setResult] = useState<Diagram | string | null>(null);
   useEffect(() => {
@@ -187,7 +189,13 @@ export function SharedPage({
         )}
       </main>
     );
-  return <SharedDiagram diagram={result} copyEnabled={copyEnabled} />;
+  return (
+    <SharedDiagram
+      diagram={result}
+      copyEnabled={copyEnabled}
+      headerAction={headerAction}
+    />
+  );
 }
 
 export function SharedDiagram(props: SharedDiagramProps) {

@@ -464,7 +464,9 @@ test('로그인 없이 로컬 흐름을 저장하고 미승인 계정으로도 �
   page,
 }) => {
   await openConfiguredApp(page);
-  const localLink = page.getByRole('link', { name: '이 브라우저에서 편집' });
+  const localLink = page.getByRole('link', {
+    name: '로그인 없이 편집',
+  });
   await expect(localLink).toBeVisible();
   await localLink.click();
   await expect(page).toHaveURL(/\?mode=local$/);
@@ -501,16 +503,34 @@ test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클
   await openExample(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openCloud(page);
+  const html = await (await page.request.get('/')).text();
+  const stylesheet = html.match(/rel="stylesheet"[^>]*href="([^"]+)"/)?.[1];
+  if (!stylesheet) throw new Error('App stylesheet is missing.');
+  await page.addStyleTag({ url: stylesheet });
   await restoreSession(page);
   await expect(
-    page.getByRole('link', { name: '이 브라우저에서 편집' }),
+    page.getByRole('link', { name: '로그인 없이 편집' }),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: '새 흐름 시작' })).toHaveCount(
     0,
   );
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
-  await expect(page.getByRole('heading', { name: '내 흐름' })).toBeVisible();
+  const cloudCard = page.getByRole('button', { name: '클라우드에서 편집' });
+  const flowHeading = page.getByRole('heading', { name: '내 흐름' });
+  await expect(cloudCard).toBeVisible();
+  const header = await page
+    .getByRole('heading', { name: 'Money Flow' })
+    .boundingBox();
+  const card = await cloudCard.boundingBox();
+  expect(card!.y - (header!.y + header!.height)).toBeLessThan(48);
+  const pageHeight = await page.evaluate(
+    () => document.documentElement.scrollHeight,
+  );
+  expect(pageHeight).toBeLessThanOrEqual(844);
+  await cloudCard.click();
+  await expect(flowHeading).toBeFocused();
+  await expect(flowHeading).toHaveCSS('outline-style', 'solid');
   await page.getByRole('button', { name: '이 브라우저에서 가져오기' }).click();
   await page.getByRole('button', { name: example.name + ' 가져오기' }).click();
   await expect(page.getByRole('main', { name: example.name })).toBeVisible();
@@ -548,6 +568,10 @@ test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클
   await expect(page.locator('.react-flow__node-money')).toHaveCount(
     example.nodes.length,
   );
+  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '로컬 편집으로 전환' }).click();
+  await expect(page).toHaveURL(/\?mode=local$/);
+  await chooseSavedFlow(page, example.name);
 });
 
 test('공개 스냅샷을 로그인 없이 열고 브라우저로 복사한다', async ({ page }) => {

@@ -240,3 +240,124 @@
   width: 100%;
   min-width: 0;
 }
+
+.cloud-home {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  gap: 16px;
+  max-width: 48rem;
+  margin: clamp(32px, 9vh, 100px) auto;
+  padding-inline: 20px;
+}
+
+.startup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cloud-home .start-brand {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.cloud-home .cloud-account-actions,
+.cloud-home .local-import {
+  margin-block: 0;
+}
+
+.cloud-home .cloud-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cloud-home .cloud-account-actions p {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.cloud-home .cloud-account-actions button,
+.cloud-home .local-import > button {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.startup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.startup-actions button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 68px;
+  padding: 16px;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.startup-actions svg {
+  flex: none;
+}
+
+.startup-open-cloud svg:last-child {
+  margin-left: auto;
+}
+
+.cloud-home h2 {
+  margin-top: 8px;
+  font-size: 20px;
+  font-weight: 700;
+  scroll-margin-top: 16px;
+}
+
+.cloud-home h2:focus {
+  border-radius: 4px;
+  outline: 2px solid #1a3d84;
+  outline-offset: 4px;
+}
+
+.cloud-home .startup-flow-list button,
+.startup-empty {
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.startup-empty {
+  border: 1px dashed #caced8;
+  color: #525865;
+}
+
+.local-edit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  width: min(100%, 300px);
+  justify-content: center;
+  font-weight: 600;
+}
+
+.startup-open-cloud:not(:disabled):hover,
+.cloud-home .startup-flow-list button:not(:disabled):hover {
+  background: #f4f7fd;
+}
+
+.startup-actions .startup-new-flow:not(:disabled):hover {
+  background: #1a3d84;
+}
+
+@media (max-width: 480px) {
+  .startup-actions {
+    grid-template-columns: 1fr;
+  }
+}

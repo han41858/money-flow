@@ -134,7 +134,7 @@ test('키보드로 대상 노드 선택·연결·이동·실행 취소가 가능
     .poll(() => salary.evaluate((el) => el.style.transform))
     .toBe(before);
 });
-test('모바일 편집기 헤더의 아이콘 버튼은 로고와 겹치지 않는다', async ({
+test('모바일과 태블릿 편집기 헤더의 버튼을 한 줄로 표시한다', async ({
   page,
 }) => {
   await openExample(page);
@@ -142,15 +142,30 @@ test('모바일 편집기 헤더의 아이콘 버튼은 로고와 겹치지 않�
   const actions = ['공유', '내 자금 흐름', '새로 만들기'].map((name) =>
     header.getByRole('button', { name, exact: true }),
   );
-  await page.setViewportSize({ width: 1280, height: 800 });
-  for (const action of actions)
-    await expect(action.locator('span')).toBeVisible();
-
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 700 });
+  for (const width of [
+    320, 390, 560, 561, 640, 720, 721, 768, 800, 900, 960, 1024, 1280,
+  ]) {
+    await page.setViewportSize({ width, height: 800 });
+    const headerBox = (await header.boundingBox())!;
     for (const action of actions) {
       await expect(action.locator('svg')).toBeVisible();
-      await expect(action.locator('span')).toBeHidden();
+      const label = action.locator('span');
+      if (width <= 720) await expect(label).toBeHidden();
+      else {
+        await expect(label).toBeVisible();
+        const lines = await label.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getClientRects().length;
+        });
+        expect(lines, `button label at ${width}px`).toBe(1);
+      }
+      const box = (await action.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(headerBox.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(
+        headerBox.y + headerBox.height,
+      );
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
 
     const wordmarkRight = await header.locator('.brand').evaluate((element) => {

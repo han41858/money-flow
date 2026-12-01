@@ -464,7 +464,9 @@ test('로그인 없이 로컬 흐름을 저장하고 미승인 계정으로도 �
   page,
 }) => {
   await openConfiguredApp(page);
-  const localLink = page.getByRole('link', { name: '이 브라우저에서 편집' });
+  const localLink = page.getByRole('link', {
+    name: '로그인 없이 편집',
+  });
   await expect(localLink).toBeVisible();
   await localLink.click();
   await expect(page).toHaveURL(/\?mode=local$/);
@@ -503,14 +505,15 @@ test('모바일 첫 화면에서 로그인한 뒤 로컬 흐름을 가져와 클
   await openCloud(page);
   await restoreSession(page);
   await expect(
-    page.getByRole('link', { name: '이 브라우저에서 편집' }),
+    page.getByRole('link', { name: '로그인 없이 편집' }),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: '새 흐름 시작' })).toHaveCount(
     0,
   );
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
-  await expect(page.getByRole('heading', { name: '내 흐름' })).toBeVisible();
+  await page.getByRole('button', { name: '클라우드에서 편집' }).click();
+  await expect(page.getByRole('heading', { name: '내 흐름' })).toBeFocused();
   await page.getByRole('button', { name: '이 브라우저에서 가져오기' }).click();
   await page.getByRole('button', { name: example.name + ' 가져오기' }).click();
   await expect(page.getByRole('main', { name: example.name })).toBeVisible();

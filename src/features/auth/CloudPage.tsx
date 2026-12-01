@@ -1,4 +1,5 @@
 import { lazy, useEffect, useState } from 'react';
+import { Laptop } from 'lucide-react';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -237,15 +238,6 @@ function CloudSession({
               >
                 로그아웃
               </button>
-              <button
-                disabled={busy || pending !== null}
-                onClick={async () => {
-                  if (await saveBeforeLeaving())
-                    location.assign(localEditorHref);
-                }}
-              >
-                이 브라우저에서 편집
-              </button>
               {feedback}
             </div>
           }
@@ -314,7 +306,7 @@ function CloudSession({
       )}
       {cloudSyncEnabled ? (
         <a className="local-edit-link" href={localEditorHref}>
-          이 브라우저에서 편집
+          <Laptop size={22} aria-hidden="true" /> 로그인 없이 편집
         </a>
       ) : (
         <a className="cloud-link" href="#">

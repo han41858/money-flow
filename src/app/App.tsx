@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { PanelLeft } from 'lucide-react';
+import { ArrowRight, FolderOpen, PanelLeft, Plus } from 'lucide-react';
 import { Logo } from './Logo';
 import { Metrics } from './Metrics';
 import { ResponsivePanel } from './ResponsivePanel';
@@ -296,20 +302,47 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
   const entries = useLibrary((s) => s.entries);
   const cloud = useLibrary((s) => s.cloudUid !== null);
   const ready = useLibrary((s) => s.ready);
+  const flowHeading = useRef<HTMLHeadingElement>(null);
+  const newFlow = (
+    <button
+      className="startup-new-flow"
+      disabled={busy}
+      onClick={() => void createBlank()}
+    >
+      {cloud && <Plus size={20} aria-hidden="true" />}새 흐름 시작
+    </button>
+  );
   if (!session)
     return (
-      <main className="library-start">
-        <h1 className="start-brand">
-          <span className="logo-tile">
-            <Logo size={30} />
-          </span>
-          Money Flow
-        </h1>
+      <main className={cloud ? 'library-start cloud-home' : 'library-start'}>
+        <header className="startup-header">
+          <h1 className="start-brand">
+            <span className="logo-tile">
+              <Logo size={30} />
+            </span>
+            Money Flow
+          </h1>
+          {cloud && accountAction}
+        </header>
         {cloud ? (
           <>
-            <h2>내 흐름</h2>
-            {accountAction}
             <StorageNotice />
+            {ready && (
+              <div className="startup-actions">
+                <button
+                  className="startup-open-cloud"
+                  onClick={() => flowHeading.current?.focus()}
+                >
+                  <FolderOpen size={20} aria-hidden="true" />
+                  클라우드에서 편집
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+                {newFlow}
+              </div>
+            )}
+            <h2 ref={flowHeading} tabIndex={-1}>
+              내 흐름
+            </h2>
           </>
         ) : (
           <>
@@ -342,25 +375,10 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
                 );
               })}
             </ul>
-            <button
-              className="startup-new-flow"
-              disabled={busy}
-              onClick={() => void createBlank()}
-            >
-              새 흐름 시작
-            </button>
+            {(!cloud || !ready) && newFlow}
           </>
         ) : cloud && ready ? (
-          <>
-            <p>저장된 흐름이 없습니다.</p>
-            <button
-              className="startup-new-flow"
-              disabled={busy}
-              onClick={() => void createBlank()}
-            >
-              새 흐름 시작
-            </button>
-          </>
+          <p className="startup-empty">저장된 흐름이 없습니다.</p>
         ) : error ? (
           <button disabled={busy} onClick={() => void start()}>
             다시 열기

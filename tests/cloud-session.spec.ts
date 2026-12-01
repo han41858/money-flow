@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
-import { openExample } from './exampleFixture';
+import { openExample, seedExample } from './exampleFixture';
 import { example } from '../src/app/example';
 import { encodeShare } from '../src/features/sharing/codec';
 import { exactAmount } from '../src/features/edges/money';
@@ -84,6 +84,137 @@ async function openCloud(page: Page, hash = '') {
   await openConfiguredApp(page, hash);
   await expect(page.getByRole('status')).toHaveText('로그인 상태 확인 중…');
 }
+
+async function databaseNames(page: Page) {
+  return page.evaluate(async () =>
+    (await indexedDB.databases()).map(({ name }) => name),
+  );
+}
+
+async function simulateOnline(page: Page) {
+  // Isolated browsers can report offline even when loopback is reachable.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'onLine', {
+      value: true,
+      configurable: true,
+    });
+  });
+}
+
+test('설정된 클라우드는 로그아웃 상태에서 로컬 흐름 DB만 삭제한다', async ({
+  page,
+}) => {
+  await seedExample(page);
+  await page.evaluate(async () => {
+    sessionStorage.setItem('money-flow:cloud-draft:test-user', '기존 임시본');
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('firebaseLocalStorageDb');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+    });
+  });
+  expect(await databaseNames(page)).toContain('money-flow');
+
+  await openCloud(page, '#cloud');
+  await restoreSession(page);
+  await expect(
+    page.getByRole('button', { name: 'Google로 로그인' }),
+  ).toBeEnabled();
+  await expect.poll(() => databaseNames(page)).not.toContain('money-flow');
+  expect(await databaseNames(page)).toContain('firebaseLocalStorageDb');
+  expect(
+    await page.evaluate(() =>
+      sessionStorage.getItem('money-flow:cloud-draft:test-user'),
+    ),
+  ).toBe('기존 임시본');
+});
+
+test('다른 탭이 로컬 DB를 열고 있어도 클라우드 편집과 자동 저장이 동작한다', async ({
+  page,
+}) => {
+  const blocker = await page.context().newPage();
+  try {
+    await seedExample(blocker);
+    await blocker.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open('money-flow');
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            request.result.onversionchange = (event) => {
+              if (event.newVersion === null)
+                document.documentElement.dataset.testDeletePending = 'true';
+            };
+            resolve();
+          };
+        }),
+    );
+
+    await simulateOnline(page);
+    await openCloud(page);
+    await restoreSession(page);
+    const login = page.getByRole('button', { name: 'Google로 로그인' });
+    await expect(login).toBeEnabled();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await login.click();
+    await authEvent(page, 'test-auth-success');
+    await page.getByRole('button', { name: '새 흐름 시작' }).click();
+    const title = page.locator('.workspace-title');
+    await title.getByRole('button').click();
+    const name = title.getByRole('textbox', { name: '현재 흐름 이름' });
+    await name.fill('삭제 대기 중 편집');
+    await name.press('Enter');
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          localStorage.getItem('test-cloud-documents:test-user'),
+        ),
+      )
+      .toContain('삭제 대기 중 편집');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(blocker.locator('html')).toHaveAttribute(
+      'data-test-delete-pending',
+      'true',
+    );
+  } finally {
+    await blocker.close();
+  }
+  await expect.poll(() => databaseNames(page)).not.toContain('money-flow');
+});
+
+test('로컬 DB 삭제가 실패해도 로그인 화면을 열고 다음 접속에 다시 시도한다', async ({
+  page,
+}) => {
+  await seedExample(page);
+  await page.addInitScript(() => {
+    const key = 'test-local-delete-failed';
+    if (sessionStorage.getItem(key)) return;
+    indexedDB.deleteDatabase = (name) => {
+      sessionStorage.setItem(key, name);
+      throw new DOMException('Test storage failure', 'SecurityError');
+    };
+  });
+  const login = page.getByRole('button', { name: 'Google로 로그인' });
+
+  await openCloud(page);
+  await restoreSession(page);
+  await expect(login).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      sessionStorage.getItem('test-local-delete-failed'),
+    ),
+  ).toBe('money-flow');
+  expect(await databaseNames(page)).toContain('money-flow');
+
+  await page.reload();
+  await restoreSession(page);
+  await expect(login).toBeEnabled();
+  await expect.poll(() => databaseNames(page)).not.toContain('money-flow');
+});
 
 test('설정된 클라우드는 로그인과 로그아웃을 처리하고 새로고침 후 상태를 복원한다', async ({
   page,
@@ -484,6 +615,7 @@ test('예전 로컬 편집 주소로도 로그인과 UID 승인을 우회할 수
 test('모바일 첫 화면은 승인 후 클라우드 편집만 제공한다', async ({ page }) => {
   await openExample(page);
   await page.setViewportSize({ width: 390, height: 844 });
+  await simulateOnline(page);
   await openCloud(page);
   const html = await (await page.request.get('/')).text();
   const stylesheet = html.match(/rel="stylesheet"[^>]*href="([^"]+)"/)?.[1];

@@ -5,7 +5,12 @@ import {
   validationProgress,
 } from './validation.mjs';
 import { ClaudeThinkingRejection } from './config.mjs';
-import { ciIssue, createCompletion } from './completion.mjs';
+import {
+  ciIssue,
+  createCompletion,
+  readyToComplete,
+  runMergeTurn,
+} from './completion.mjs';
 import {
   capturePullDescription,
   developmentHandoff,
@@ -135,7 +140,7 @@ class BaseChanged extends Stop {
 
 async function guard({
   readPull = true,
-  allowBaseChange = !state.published,
+  allowBaseChange = mode !== 'complete',
 } = {}) {
   const issue = await gh.repo(issuePath);
   if (!authorized(issue) || fingerprint(issue) !== state.issueHash)
@@ -210,15 +215,6 @@ function fetchCommit(head) {
   );
 }
 
-function assertRefreshTime() {
-  // Leave enough time for one validation subprocess and the final checkpoint.
-  if (Date.now() >= developmentDeadline - 2 * 60_000)
-    throw new RepairLimit(
-      'development_time_limit',
-      '최신 dev에서 재검증할 시간이 부족합니다.',
-    );
-}
-
 async function develop() {
   const dependencyResume =
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
@@ -288,11 +284,11 @@ async function develop() {
   await gh.assertProtection();
   if (!env.AI_AUTOMATION_TOKEN)
     throw new Stop('ai-development 환경에 AI_AUTOMATION_TOKEN을 등록하세요.');
-  let base = await gh.ref(baseBranch);
-  if (dependencyResume && sha.test(base ?? '') && base !== env.GITHUB_SHA)
+  const base = env.GITHUB_SHA;
+  if (!sha.test(base ?? ''))
+    throw new Stop('실행 기준 dev 커밋을 확인할 수 없습니다.');
+  if (dependencyResume && (await gh.ref(baseBranch)) !== base)
     throw new DependencyBaseChanged('대기 중 dev가 갱신되었습니다.');
-  if (!sha.test(base ?? '') || base !== env.GITHUB_SHA)
-    throw new Stop('실행 기준과 최신 dev가 다릅니다. 최신 dev에서 실행하세요.');
   const branch = `ai/issue-${issueNumber}`;
   if (await gh.ref(branch))
     throw new Stop('기존 작업 브랜치가 있어 자동으로 덮어쓸 수 없습니다.');
@@ -408,8 +404,8 @@ async function develop() {
   );
   prepareValidation();
   await guard();
-  let initialUi = targets.length ? probeBrowser(base, targets) : [];
-  let uiBaseline = targets.length
+  const initialUi = targets.length ? probeBrowser(base, targets) : [];
+  const uiBaseline = targets.length
     ? describeUiBaseline(initialUi, targets)
     : undefined;
   const instructions = reviewInstructions(
@@ -466,69 +462,22 @@ async function develop() {
     pullDescription = capturePullDescription(pullDescription, plan);
     await guard();
     candidateHead = checkpoint(candidateHead, plan.changes);
-    let changes;
-    let allChanges;
-    let validatedHead;
+    const changes = snapshot(state.head, candidateHead).existingBranchEdits();
+    if (!changes.length) throw new Stop('게시할 완성된 변경이 없습니다.');
+    const allChanges = snapshot(base, candidateHead).existingBranchEdits();
+    const validatedHead = candidateHead;
     let reproduced = targets;
     let browser;
     try {
-      for (;;) {
-        changes = snapshot(state.head, candidateHead).existingBranchEdits();
-        if (!changes.length) throw new Stop('게시할 완성된 변경이 없습니다.');
-        allChanges = snapshot(base, candidateHead).existingBranchEdits();
-        if (failedCheck) retryValidationStage(candidateHead, failedCheck);
-        reproduced = candidateReproduction({
-          base,
-          changes: allChanges,
-          targets,
-          initialResults: initialUi,
-          ...(state.baseRefreshes
-            ? {
-                probe: (...args) => {
-                  assertRefreshTime();
-                  return probeBrowser(...args);
-                },
-              }
-            : {}),
-        });
-        if (state.baseRefreshes) assertRefreshTime();
-        browser = validateCandidate(candidateHead);
-        assertUiReproductionFixed(browser, reproduced);
-        validatedHead = candidateHead;
-        if (state.published) break;
-        const latest = await gh.ref(baseBranch);
-        if (latest === base) break;
-        if (!sha.test(latest ?? '') || (state.baseRefreshes ?? 0) >= 2)
-          throw new Stop(
-            'dev 갱신 한도에 도달했습니다. 최신 기준을 확인하세요.',
-          );
-        assertRefreshTime();
-        fetchCommit(latest);
-        const tree = cleanMergeTree(base, candidateHead, latest);
-        const refreshed = snapshot(latest, tree);
-        if (!refreshed.hasOnlyEditableChanges())
-          throw new Stop('갱신할 후보에 허용 범위 밖의 변경이 있습니다.');
-        allChanges = refreshed.existingBranchEdits();
-        candidateHead = checkpoint(latest, allChanges);
-        base = latest;
-        state.base = latest;
-        state.head = latest;
-        state.baseRefreshes = (state.baseRefreshes ?? 0) + 1;
-        failedCheck = undefined;
-        reproduced = targets;
-        await gh.record(
-          state,
-          'developing',
-          '최신 dev에 후보를 적용해 전체 검사를 다시 실행합니다.',
-        );
-        assertRefreshTime();
-        prepareValidation(base);
-        if (targets.length) assertRefreshTime();
-        initialUi = targets.length ? probeBrowser(base, targets) : [];
-        uiBaseline = targets.length
-          ? describeUiBaseline(initialUi, targets)
-          : undefined;
-      }
+      if (failedCheck) retryValidationStage(candidateHead, failedCheck);
+      reproduced = candidateReproduction({
+        base,
+        changes: allChanges,
+        targets,
+        initialResults: initialUi,
+      });
+      browser = validateCandidate(validatedHead);
+      assertUiReproductionFixed(browser, reproduced);
     } catch (error) {
       await guard();
       confirmBaselineFailure(error, base, allChanges, reproduced);
@@ -577,7 +526,7 @@ async function develop() {
         { visible: false },
       );
     }
-    await guard({ allowBaseChange: firstPublish });
+    await guard();
     await gh.record(
       state,
       'publishing',
@@ -602,7 +551,7 @@ async function develop() {
       }).trim();
     if (tree(state.head) !== tree(validatedHead))
       throw new Stop('게시한 커밋이 격리 검사를 통과한 후보와 다릅니다.');
-    await guard({ readPull: false, allowBaseChange: firstPublish });
+    await guard({ readPull: false });
     if (!state.pr) {
       const pull = await gh.repo('/pulls', {
         method: 'POST',
@@ -645,6 +594,7 @@ async function develop() {
 
 async function reviewCandidate({
   models,
+  signalReady = true,
   issue,
   instructions,
   targets,
@@ -654,7 +604,7 @@ async function reviewCandidate({
 }) {
   const { snapshot } = await import('./workspace.mjs');
   const { reviewValidation } = await import('./validation.mjs');
-  await guard();
+  await guard({ allowBaseChange: true });
   await gh.record(
     state,
     'reviewing',
@@ -684,7 +634,7 @@ async function reviewCandidate({
     inspect: reviewWork.inspect,
     needsUiSpec: (paths) => reviewWork.needsUiSpec(paths, targets),
   });
-  await guard();
+  await guard({ allowBaseChange: true });
   const findings = review.findings.map(
     ({ path, line, defect, impact, evidence, fix }) =>
       `- ${safeText(path, 250)}:${line} ${safeText(defect, 350)} ${safeText(impact, 350)} ${safeText(evidence, 350)} ${safeText(fix, 350)}`,
@@ -709,7 +659,7 @@ async function reviewCandidate({
       'waiting_ci',
       `[Claude 리뷰](${reviewUrl})를 통과했습니다. 필수 CI 결과를 확인합니다.`,
     );
-    appendFileSync(env.GITHUB_OUTPUT, 'ready=true\n');
+    if (signalReady) appendFileSync(env.GITHUB_OUTPUT, 'ready=true\n');
     return review;
   }
   if (['needs_human', 'verification_needed'].includes(review.status)) {
@@ -729,21 +679,15 @@ function reviewInstructions(rules) {
 ${rules}`;
 }
 
-async function resumeReview() {
-  const expectedHead = event.inputs?.expected_head?.trim();
-  const auto = event.inputs?.phase === 'refresh';
+async function resumeReview({ atMergeTurn = false } = {}) {
+  const expectedHead = atMergeTurn
+    ? undefined
+    : event.inputs?.expected_head?.trim();
   if (
-    env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
-    (auto
-      ? state?.status !== 'needs_human' ||
-        state.code !== 'base_changed' ||
-        String(state.run) !== event.inputs?.expected_run ||
-        !state.published ||
-        !state.pr ||
-        state.observedHead ||
-        Boolean(expectedHead)
-      : event.inputs?.phase !== 'review' ||
-        !canResumeReview(state, issueNumber, expectedHead))
+    !atMergeTurn &&
+    (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+      event.inputs?.phase !== 'review' ||
+      !canResumeReview(state, issueNumber, expectedHead))
   )
     throw new Stop('리뷰 재개 조건이나 지정한 PR 커밋을 확인할 수 없습니다.');
   await gh.assertEnvironment();
@@ -752,15 +696,15 @@ async function resumeReview() {
   if (!authorized(issue) || fingerprint(issue) !== state.issueHash)
     throw new Stop('이슈가 닫혔거나 승인 라벨 또는 이슈 범위가 바뀌었습니다.');
   await assertApproval();
-  if (auto) {
-    reviewResumeStarted = true;
-    state.run = Number(env.GITHUB_RUN_ID);
+  const base =
+    atMergeTurn || expectedHead ? await gh.ref(baseBranch) : state.base;
+  if (!sha.test(base ?? ''))
+    throw new Stop('검토할 dev 커밋을 확인할 수 없습니다.');
+  fetchCommit(base);
+  if (atMergeTurn) {
+    const checkout = gitText(['rev-parse', 'HEAD']);
+    gitText(['merge-base', '--is-ancestor', checkout, base]);
   }
-  const base = await gh.ref(baseBranch);
-  if (auto && sha.test(base ?? '') && base !== env.GITHUB_SHA)
-    throw new BaseChanged();
-  if (!sha.test(base ?? '') || base !== env.GITHUB_SHA)
-    throw new Stop('실행 기준과 최신 dev가 다릅니다. 최신 dev에서 실행하세요.');
   const path = `/pulls/${state.pr}`;
   const previous = state.head;
   let pull = await gh.repo(path);
@@ -792,7 +736,7 @@ async function resumeReview() {
       throw new Stop(
         '지정한 PR에서 자동 개발이 허용된 제품 변경만 확인할 수 있어야 합니다.',
       );
-  } else if (base !== state.base) {
+  } else if (atMergeTurn && base !== state.base) {
     fetchCommit(previous);
     const expectedTree = cleanMergeTree(state.base, previous, base);
     const { snapshot } = await import('./workspace.mjs');
@@ -839,7 +783,7 @@ async function resumeReview() {
     reviewedHead: undefined,
     run: Number(env.GITHUB_RUN_ID),
   };
-  await guard();
+  await guard({ allowBaseChange: true });
   reviewResumeStarted = true;
   const { createModels } = await import('./models.mjs');
   const { snapshot } = await import('./workspace.mjs');
@@ -853,7 +797,7 @@ async function resumeReview() {
     beforeRequest: async () => {
       if (Date.now() >= developmentDeadline)
         throw new Stop('전체 개발 시간 한도를 초과했습니다.');
-      await guard();
+      await guard({ allowBaseChange: true });
     },
   });
   if (!env.ANTHROPIC_API_KEY || !env.AI_CLAUDE_MODEL?.trim())
@@ -864,7 +808,7 @@ async function resumeReview() {
     'reviewing',
     '기존 PR의 격리 검증과 Claude 리뷰를 다시 실행합니다.',
   );
-  prepareValidation();
+  prepareValidation(base);
   const changes = snapshot(base, state.head).existingBranchEdits();
   const initialResults = targets.length ? probeBrowser(base, targets) : [];
   const reproduced = candidateReproduction({
@@ -877,6 +821,7 @@ async function resumeReview() {
   assertUiReproductionFixed(browser, reproduced);
   const review = await reviewCandidate({
     models,
+    signalReady: !atMergeTurn,
     issue,
     targets,
     browser,
@@ -886,6 +831,69 @@ async function resumeReview() {
   });
   if (review.status !== 'pass')
     throw new Stop('Claude가 변경을 요청했습니다. 기존 PR 리뷰를 확인하세요.');
+}
+
+async function completeMergeTurn() {
+  if (state?.status === 'completed') return;
+  const legacyRefresh = event.inputs?.phase === 'refresh';
+  if (legacyRefresh) {
+    if (
+      state?.status !== 'needs_human' ||
+      state.code !== 'base_changed' ||
+      String(state.run) !== event.inputs?.expected_run ||
+      !state.published ||
+      !state.pr ||
+      state.observedHead
+    )
+      throw new Stop('재개할 기준 갱신 기록을 확인할 수 없습니다.');
+  } else if (
+    !readyToComplete(state, ciEvent ? event.workflow_run : undefined)
+  ) {
+    if (ciEvent || env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return;
+    throw new Stop('현재 HEAD에 자동 머지에 사용할 리뷰 승인이 없습니다.');
+  }
+
+  let ciDeadline = Math.min(developmentDeadline, Date.now() + 10 * 60_000);
+  return runMergeTurn({
+    legacyRefresh,
+    staleBase: (error) => error instanceof BaseChanged,
+    complete: () =>
+      createCompletion({
+        gh,
+        state,
+        issueNumber,
+        token: env.GH_TOKEN,
+        guard,
+        assertApproval,
+      }).complete(),
+    refresh: async () => {
+      if (Date.now() >= developmentDeadline - 12 * 60_000)
+        throw new RepairLimit(
+          'development_time_limit',
+          '최신 dev를 재검증할 시간이 부족합니다.',
+        );
+      await guard({ allowBaseChange: true });
+      await gh.record(
+        state,
+        'reviewing',
+        '병합 차례에 최신 dev를 반영하고 재검증합니다.',
+      );
+      await resumeReview({ atMergeTurn: true });
+      ciDeadline = Math.min(developmentDeadline, Date.now() + 10 * 60_000);
+    },
+    wait: async () => {
+      if (Date.now() >= ciDeadline) {
+        await gh.record(
+          state,
+          'waiting_ci',
+          '필수 CI가 완료되면 병합 대기열에 다시 들어갑니다.',
+        );
+        return false;
+      }
+      await sleep(15_000);
+      return true;
+    },
+  });
 }
 
 async function main() {
@@ -948,14 +956,6 @@ async function main() {
   state = await gh.state(issueNumber);
   if (mode === 'resume-review') return resumeReview();
   if (mode === 'develop') return develop();
-  const completion = createCompletion({
-    gh,
-    state,
-    issueNumber,
-    token: env.GH_TOKEN,
-    guard,
-    assertApproval,
-  });
   if (mode === 'sync') {
     if (
       env.GITHUB_EVENT_NAME !== 'workflow_dispatch' &&
@@ -964,14 +964,19 @@ async function main() {
         !event.pull_request?.merged)
     )
       return;
-    await completion.syncManualMerge();
+    await createCompletion({
+      gh,
+      state,
+      issueNumber,
+      token: env.GH_TOKEN,
+      guard,
+      assertApproval,
+    }).syncManualMerge();
     if (env.GITHUB_EVENT_NAME === 'workflow_dispatch')
       await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
     return;
   }
-  const completed = await completion.complete(
-    ciEvent ? event.workflow_run : undefined,
-  );
+  const completed = await completeMergeTurn();
   if (completed)
     appendFileSync(env.GITHUB_OUTPUT, `completed_issue=${completed}\n`);
 }
@@ -986,46 +991,7 @@ try {
     : error instanceof Stop
       ? error.message
       : safeText(error.message, 500);
-  if (
-    error instanceof BaseChanged &&
-    state?.published &&
-    state.pr &&
-    !state.observedHead &&
-    (state.baseRefreshes ?? 0) < 2
-  ) {
-    try {
-      await guard({ allowBaseChange: true });
-      state.baseRefreshes = (state.baseRefreshes ?? 0) + 1;
-      await gh.record(
-        state,
-        'needs_human',
-        '최신 dev 반영과 재검증을 예약합니다.',
-        'base_changed',
-      );
-      await gh.repo('/actions/workflows/ai-development.yml/dispatches', {
-        method: 'POST',
-        data: {
-          ref: baseBranch,
-          inputs: {
-            issue: String(issueNumber),
-            phase: 'refresh',
-            expected_run: String(state.run),
-          },
-        },
-      });
-      process.exitCode = 0;
-    } catch {
-      await gh
-        .record(
-          state,
-          'needs_human',
-          '최신 dev 자동 갱신을 예약하지 못했습니다. 작업 PR을 확인하세요.',
-          'run_error',
-        )
-        .catch(() => {});
-      process.exitCode = 1;
-    }
-  } else if (dependencyPreflight) {
+  if (dependencyPreflight) {
     const { status, code } = dependencyRetry(
       state,
       error instanceof DependencyBaseChanged,
@@ -1085,8 +1051,6 @@ try {
       )
       .catch(() => {});
   }
-  if (process.exitCode !== 0) {
-    console.error(message);
-    process.exitCode = 1;
-  }
+  console.error(message);
+  process.exitCode = 1;
 }

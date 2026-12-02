@@ -6,6 +6,7 @@ import {
   createCompletion,
   isTrackedDevMerge,
   readyToComplete,
+  runMergeTurn,
 } from './completion.mjs';
 import {
   canResumeDependency,
@@ -677,4 +678,75 @@ test('자동 완료는 dev 머지와 완료 종료를 확인한 뒤에만 후속
   issue = { state: 'closed', state_reason: 'completed' };
   assert.equal(await completion.complete(), 10);
   assert.deepEqual(statuses, ['merged', 'merged', 'completed']);
+});
+
+test('병합 차례에서만 기준을 갱신하고 새 CI를 기다린 뒤 한 번 병합한다', async () => {
+  const events = [];
+  const stale = new Error('dev changed');
+  let refreshed = false;
+  let ciReady = false;
+  const completed = await runMergeTurn({
+    staleBase: (error) => error === stale,
+    async complete() {
+      events.push(refreshed ? 'check new head' : 'check old base');
+      if (!refreshed) throw stale;
+      if (!ciReady) return;
+      events.push('merge');
+      return 181;
+    },
+    async refresh() {
+      events.push('refresh and review');
+      refreshed = true;
+    },
+    async wait() {
+      events.push('wait for new CI');
+      ciReady = true;
+      return true;
+    },
+  });
+  assert.equal(completed, 181);
+  assert.deepEqual(events, [
+    'check old base',
+    'refresh and review',
+    'check new head',
+    'wait for new CI',
+    'check new head',
+    'merge',
+  ]);
+});
+
+test('현재 기준을 그대로 사용하고 CI 시간 초과 시 차례를 넘긴다', async () => {
+  let checks = 0;
+  const result = await runMergeTurn({
+    staleBase: () => false,
+    async complete() {
+      checks++;
+    },
+    refresh: () => assert.fail('현재 기준을 다시 갱신하면 안 됩니다.'),
+    wait: async () => false,
+  });
+  assert.equal(result, undefined);
+  assert.equal(checks, 1);
+});
+
+test('기준 갱신 횟수 한도와 일반 실패는 병합을 막는다', async () => {
+  const stale = new Error('dev changed');
+  const conflict = new Error('merge conflict');
+  let refreshes = 0;
+  const attempt = (error) =>
+    runMergeTurn({
+      staleBase: (error) => error === stale,
+      async complete() {
+        throw error;
+      },
+      async refresh() {
+        refreshes++;
+      },
+      wait: () =>
+        assert.fail('충돌하거나 계속 오래된 PR은 CI를 기다리지 않습니다.'),
+    });
+  await assert.rejects(attempt(conflict), conflict);
+  assert.equal(refreshes, 0);
+  await assert.rejects(attempt(stale), stale);
+  assert.equal(refreshes, 2);
 });

@@ -342,7 +342,8 @@ test('모델 호출 직전 승인이 철회되면 공급자에 요청하지 않�
 });
 
 for (const retrySucceeds of [true, false]) {
-  test(`Codex 개발 출력이 잘리면 같은 요청을 한 번만 재시도한다 (${retrySucceeds ? '복구' : '실패'})`, async () => {
+  test(`Codex 개발 출력이 잘리면 같은 요청을 한 번만 재시도한다 (${retrySucceeds ? '복구' : '실패'})`, async (t) => {
+    const deadlines = t.mock.method(AbortSignal, 'timeout');
     const requests = [];
     let guarded = 0;
     const completed = {
@@ -388,6 +389,10 @@ for (const retrySucceeds of [true, false]) {
     if (retrySucceeds) assert.deepEqual(await run, completed);
     else await assert.rejects(run, /출력 토큰 한도/);
     assert.equal(guarded, 2);
+    assert.deepEqual(
+      deadlines.mock.calls.map(({ arguments: args }) => args[0]),
+      [240_000, 240_000],
+    );
     assert.equal(requests.length, 2);
     assert.equal(requests[0].max_output_tokens, 12_000);
     assert.deepEqual(requests[1], {

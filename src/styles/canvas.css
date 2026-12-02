@@ -21,6 +21,45 @@
 .money-node > svg {
   display: block;
 }
+.money-node > .node-totals {
+  position: absolute;
+  inset: 100% 0 auto;
+  pointer-events: none;
+}
+.node-total {
+  position: absolute;
+  top: 0;
+  color: #414755;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.node-total[data-side='right'] {
+  transform: translateX(-100%);
+}
+.node-total:focus-visible {
+  outline: 2px solid #213564;
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+.node-total-tooltip {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  visibility: hidden;
+  border-radius: 5px;
+  padding: 4px 7px;
+  background: #1c2029;
+  color: white;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.node-total:hover .node-total-tooltip,
+.node-total:focus .node-total-tooltip {
+  visibility: visible;
+}
 .card-name-trigger,
 .card-name-input,
 .card-kind-trigger,

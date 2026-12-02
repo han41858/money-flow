@@ -11,6 +11,7 @@ import type { FlowNode } from '../editor/graph';
 import { editor, nodeOfType } from '../editor/store';
 import type { MoneyNode } from '../../types/diagram';
 import { NodeArtwork } from './artwork';
+import { NodeTotals } from './NodeTotals';
 import {
   browserTextWidth,
   cardLabel,
@@ -242,6 +243,7 @@ export const MoneyNodeCard = memo(function MoneyNodeCard({
           )}
         </>
       )}
+      <NodeTotals totals={data.totals} width={size.width} />
       {node.type !== 'expense' && <PortAnchor type="source" />}
       {!data.readOnly && editing !== 'kind' && (
         <ViewportPortal>

@@ -54,7 +54,7 @@ test('새 흐름에서 수입 두 개를 자동 정렬하면 화면 중앙에 �
   await page.getByRole('button', { name: '카드 추가' }).click();
   const card = nodes.nth(3);
   await connect(page, account, card);
-  await expect(account.locator('.node-totals')).toBeVisible();
+  await expect(account.locator('.node-totals .node-total')).toBeVisible();
   await expect(card.locator('.node-totals')).toHaveCount(0);
   await page.getByRole('button', { name: '자동 정렬' }).click();
   const body = (node: Locator) => node.locator('.money-node > svg');

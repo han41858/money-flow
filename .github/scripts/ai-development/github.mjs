@@ -55,6 +55,12 @@ export function safeText(text, limit = 800) {
     .replaceAll('`', '｀');
 }
 
+export function isCodexDevelopmentTimeout(message) {
+  return /^Codex API 응답을 확인할 수 없습니다\. \(개발 요청 \d+회차, (?:요청 시간 초과|응답 대기 시간 초과)\)$/.test(
+    message,
+  );
+}
+
 function stateRecords(comments, issue) {
   return comments.flatMap(({ id, user, body }) => {
     if (user?.login !== bot || user.type !== 'Bot') return [];
@@ -63,6 +69,12 @@ function stateRecords(comments, issue) {
     const encoded = line.slice(stateMarker.length, -4);
     const state = JSON.parse(Buffer.from(encoded, 'base64').toString());
     if (state.version !== 1 || state.issue !== issue) return [];
+    if (
+      state.status === 'failed' &&
+      state.code === 'run_error' &&
+      isCodexDevelopmentTimeout(body.split('\n\n')[1])
+    )
+      state.code = 'codex_development_timeout';
     if (
       state.status === 'failed' &&
       state.code === 'run_error' &&
@@ -168,15 +180,17 @@ export function canRestartUnpublished(state, event, approval) {
 
 export function canRestartAfterHuman(state, issue, approval, expectedRun) {
   return Boolean(
-    state?.status === 'needs_human' &&
-    [
-      'run_error',
-      'model_needs_human',
-      'candidate_incomplete',
-      'protected_paths_required',
-      'codex_request_limit',
-      'development_time_limit',
-    ].includes(state.code) &&
+    ((state?.status === 'failed' &&
+      state.code === 'codex_development_timeout') ||
+      (state?.status === 'needs_human' &&
+        [
+          'run_error',
+          'model_needs_human',
+          'candidate_incomplete',
+          'protected_paths_required',
+          'codex_request_limit',
+          'development_time_limit',
+        ].includes(state.code))) &&
     /^[1-9]\d*$/.test(expectedRun ?? '') &&
     String(state.run) === expectedRun &&
     /^[a-f0-9]{40}$/.test(state.base ?? '') &&

@@ -623,6 +623,75 @@ test('게시 전 일반 중단은 정확한 실행 번호와 유지된 승인으
   }
 });
 
+test('게시 전 Codex 시간 초과 기록만 수동 재시작할 수 있다', () => {
+  const approval = { id: 41, event: 'labeled', actor: { login: 'owner' } };
+  const state = {
+    version: 1,
+    issue: 10,
+    status: 'failed',
+    code: 'run_error',
+    run: 46824997485,
+    head,
+    base: head,
+    issueHash: fingerprint(issue),
+    approval: approval.id,
+  };
+  const restore = (stage, reason, changes = {}) => {
+    const marker = Buffer.from(
+      JSON.stringify({ ...state, ...changes }),
+    ).toString('base64');
+    return readState(
+      [
+        {
+          user: { login: 'github-actions[bot]', type: 'Bot' },
+          body:
+            '**AI 개발 · 실패**\n\n' +
+            `Codex API 응답을 확인할 수 없습니다. (${stage}, ${reason})\n\n` +
+            `<!-- money-flow-ai-state:${marker} -->`,
+        },
+      ],
+      state.issue,
+    );
+  };
+  const run = String(state.run);
+  for (const [stage, reason] of [
+    ['개발 요청 9회차', '요청 시간 초과'],
+    ['개발 요청 4회차', '요청 시간 초과'],
+    ['개발 요청 2회차', '요청 시간 초과'],
+    ['개발 요청 2회차', '응답 대기 시간 초과'],
+  ]) {
+    assert(canRestartAfterHuman(restore(stage, reason), issue, approval, run));
+  }
+
+  const timeout = restore('개발 요청 9회차', '요청 시간 초과');
+  assert(!canRestartAfterHuman(timeout, issue, approval, '1'));
+  assert(
+    !canRestartAfterHuman(
+      { ...timeout, published: true },
+      issue,
+      approval,
+      run,
+    ),
+  );
+  assert(!canRestartAfterHuman(timeout, issue, { ...approval, id: 42 }, run));
+  assert(
+    !canRestartAfterHuman(
+      restore('개발 요청 9회차', 'HTTP 응답 수신 실패'),
+      issue,
+      approval,
+      run,
+    ),
+  );
+  assert(
+    !canRestartAfterHuman(
+      restore('리뷰 요청 9회차', '요청 시간 초과'),
+      issue,
+      approval,
+      run,
+    ),
+  );
+});
+
 test('격리 검사 오류는 실패한 단계와 환경 오류를 구분한다', () => {
   assert.match(new ValidationFailure(24).message, /build/);
   assert.match(new ValidationFailure(25).message, /test:firestore/);

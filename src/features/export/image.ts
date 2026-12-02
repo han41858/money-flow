@@ -2,28 +2,28 @@ import type { Diagram } from '../../types/diagram';
 import type { NodeSizes } from '../groups/geometry';
 import { browserTextWidth } from '../nodes/sizing';
 import { downloadBlob } from '../../lib/download';
+import { thumbnailMaxBytes, thumbnailMaxSide } from './thumbnail';
 
-export async function exportImage(
+async function sceneBlob(
   diagram: Diagram,
-  sizes: NodeSizes,
-  format: 'svg' | 'png',
+  sizes?: NodeSizes,
+  maxSide?: number,
 ) {
   const { renderSvg } = await import('./scene');
-  const svg = new Blob([renderSvg(diagram, sizes, browserTextWidth)], {
+  return new Blob([renderSvg(diagram, sizes, browserTextWidth, maxSide)], {
     type: 'image/svg+xml;charset=utf-8',
   });
-  if (format === 'svg') {
-    downloadBlob(svg, diagram.name + '.svg');
-    return;
-  }
+}
+
+async function rasterize(svg: Blob, scale: number) {
   const url = URL.createObjectURL(svg);
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth * 2;
-    canvas.height = image.naturalHeight * 2;
+    canvas.width = image.naturalWidth * scale;
+    canvas.height = image.naturalHeight * scale;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('PNG 이미지를 만들 수 없습니다.');
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -31,8 +31,38 @@ export async function exportImage(
       canvas.toBlob(resolve, 'image/png'),
     );
     if (!png) throw new Error('PNG 이미지가 너무 큽니다. SVG로 저장하세요.');
-    downloadBlob(png, diagram.name + '.png');
+    return png;
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export async function exportImage(
+  diagram: Diagram,
+  sizes: NodeSizes,
+  format: 'svg' | 'png',
+) {
+  const svg = await sceneBlob(diagram, sizes);
+  if (format === 'svg') {
+    downloadBlob(svg, diagram.name + '.svg');
+    return;
+  }
+  downloadBlob(await rasterize(svg, 2), diagram.name + '.png');
+}
+
+export async function createThumbnail(diagram: Diagram) {
+  const png = await rasterize(
+    await sceneBlob(diagram, undefined, thumbnailMaxSide),
+    1,
+  );
+  if (png.size > thumbnailMaxBytes) return undefined;
+  return new Promise<string | undefined>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve(typeof reader.result === 'string' ? reader.result : undefined);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.onabort = () => resolve(undefined);
+    reader.readAsDataURL(png);
+  });
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { env } from 'node:process';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { TextDecoder } from 'node:util';
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   Bytes,
@@ -213,6 +214,47 @@ test(
     await setApproval('alice', true);
     await second.store.removeDiagram(diagram.id, 2);
     assert.deepEqual(await first.store.list(), []);
+
+    const preview = { ...diagram, id: randomUUID(), name: '미리보기 흐름' };
+    const thumbnail =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=';
+    const previewPath = `users/alice/diagrams/${preview.id}`;
+    const previewRef = doc(first.db, previewPath);
+    const previewDocument = encodeCloudDocument(preview, 1, thumbnail);
+    const { decodeDiagram } = await vite.ssrLoadModule(
+      '/src/lib/storage/format.ts',
+    );
+    const payload = JSON.parse(
+      new TextDecoder().decode(previewDocument.payload.toUint8Array()),
+    );
+    assert.equal(decodeDiagram(payload).id, preview.id);
+    const oversized = encodeCloudDocument(preview, 1, thumbnail.repeat(1024));
+    assert.deepEqual(
+      oversized.payload.toUint8Array(),
+      encodeCloudDocument(preview, 1).payload.toUint8Array(),
+    );
+
+    await setDoc(previewRef, previewDocument);
+    assert.equal((await second.store.list())[0].thumbnail, thumbnail);
+    assert.deepEqual(
+      (await second.store.openDiagram(preview.id)).diagram,
+      preview,
+    );
+    assert.deepEqual(await other.store.list(), []);
+    await assert.rejects(getDocFromServer(doc(other.db, previewPath)), denied);
+    await assert.rejects(first.store.save(preview, 0), { revision: 1 });
+    assert.equal((await second.store.list())[0].thumbnail, thumbnail);
+
+    // The SSR client cannot render a preview. Its normal save still commits
+    // the newer body and must not carry over the previous revision's image.
+    const editedPreview = { ...preview, name: '미리보기 없이 저장한 흐름' };
+    assert.equal(await first.store.save(editedPreview, 1), 2);
+    assert.equal((await second.store.list())[0].thumbnail, undefined);
+    assert.deepEqual(
+      (await second.store.openDiagram(preview.id)).diagram,
+      editedPreview,
+    );
+    await first.store.removeDiagram(preview.id, 2);
 
     const shared = { ...diagram, id: randomUUID() };
     const sharedPath = `users/alice/diagrams/${shared.id}`;

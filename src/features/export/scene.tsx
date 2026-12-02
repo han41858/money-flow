@@ -163,8 +163,9 @@ function edgeShape(flow: FlowEdge, bounds: Bounds, measure: MeasureText) {
 
 export function renderSvg(
   diagram: Diagram,
-  sizes: NodeSizes,
+  sizes: NodeSizes | undefined,
   measure: MeasureText = estimatedTextWidth,
+  maxSide?: number,
 ) {
   const graph = buildGraph(diagram, measure, sizes);
   const bounds = new Bounds();
@@ -176,11 +177,20 @@ export function renderSvg(
     nodeShape(n, graph.cards.get(n.id)!, bounds, measure),
   );
   const frame = bounds.frame();
+  const scale = maxSide
+    ? Math.min(1, maxSide / Math.max(frame.width, frame.height))
+    : 1;
+  const width = maxSide
+    ? Math.max(1, Math.round(frame.width * scale))
+    : frame.width;
+  const height = maxSide
+    ? Math.max(1, Math.round(frame.height * scale))
+    : frame.height;
   const svg = renderToStaticMarkup(
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      width={frame.width}
-      height={frame.height}
+      width={width}
+      height={height}
       viewBox={[frame.x, frame.y, frame.width, frame.height].join(' ')}
       fontFamily={cardFont}
       fill="#1e263a"

@@ -14,6 +14,7 @@ type TestRow = {
   fit: false;
   key?: string;
   role?: CloudRole;
+  thumbnail?: string;
 };
 
 export function watchCloudAccess(
@@ -67,12 +68,15 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
   const read = (): TestRow[] => JSON.parse(localStorage.getItem(key) ?? '[]');
   function snapshot(rows = read()) {
     return {
-      entries: rows.map(({ diagram: { id, name, updatedAt }, key, role }) => ({
-        id: key ?? id,
-        name,
-        updatedAt,
-        role,
-      })),
+      entries: rows.map(
+        ({ diagram: { id, name, updatedAt }, key, role, thumbnail }) => ({
+          id: key ?? id,
+          name,
+          updatedAt,
+          role,
+          thumbnail,
+        }),
+      ),
       revisions: new Map(
         rows.map(({ diagram, revision, key }) => [key ?? diagram.id, revision]),
       ),

@@ -284,6 +284,33 @@ const savedAt = new Intl.DateTimeFormat('ko-KR', {
   timeStyle: 'short',
 });
 
+function CloudFlowPreview({ thumbnail }: { thumbnail?: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="startup-card-preview" aria-hidden="true">
+      {thumbnail && !failed ? (
+        <img src={thumbnail} alt="" onError={() => setFailed(true)} />
+      ) : (
+        <svg
+          data-testid="flow-thumbnail-placeholder"
+          width="36"
+          height="36"
+          viewBox="0 0 36 36"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          focusable="false"
+        >
+          <rect x="3" y="13" width="10" height="10" rx="2" />
+          <rect x="23" y="3" width="10" height="10" rx="2" />
+          <rect x="23" y="23" width="10" height="10" rx="2" />
+          <path d="M13 18h5M18 8v20M18 8h5M18 28h5" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 export function App({ accountAction }: { accountAction?: ReactNode }) {
   const [clipboard, setClipboard] = useState<NodeClipboard | null>(null);
   useEffect(() => {
@@ -334,7 +361,7 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
         {entries.length ? (
           <>
             {!cloud && <h2>저장된 자금 흐름 이어서 편집</h2>}
-            <ul className="startup-flow-list">
+            <ul className={cloud ? 'startup-flow-grid' : 'startup-flow-list'}>
               {entries.map((entry) => {
                 const timestamp = Date.parse(entry.updatedAt);
                 return (
@@ -343,7 +370,17 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
                       disabled={busy}
                       onClick={() => void openDiagram(entry.id)}
                     >
-                      <span>{entry.name}</span>
+                      {cloud && (
+                        <CloudFlowPreview
+                          key={entry.thumbnail}
+                          thumbnail={entry.thumbnail}
+                        />
+                      )}
+                      <span
+                        className={cloud ? 'startup-card-title' : undefined}
+                      >
+                        {entry.name}
+                      </span>
                       {entry.role === 'editor' && <span>편집 가능</span>}
                       {entry.role === 'viewer' && <span>읽기 전용</span>}
                       {Number.isFinite(timestamp) && (

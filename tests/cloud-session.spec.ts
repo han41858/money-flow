@@ -695,6 +695,93 @@ test('로그인 직후 새로 만들기와 저장된 자금 흐름을 바로 선
   ).toHaveCount(0);
 });
 
+test('내 자금 흐름 카드에서 저장된 썸네일과 기본 아이콘을 표시한다', async ({
+  page,
+}) => {
+  await simulateOnline(page);
+  await page.addInitScript(() => {
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      document.documentElement.dataset.testPngRendered = 'true';
+      toBlob.apply(this, args);
+    };
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openCloud(page);
+  const html = await (await page.request.get('/')).text();
+  const stylesheet = html.match(/rel="stylesheet"[^>]*href="([^"]+)"/)?.[1];
+  if (!stylesheet) throw new Error('App stylesheet is missing.');
+  await page.addStyleTag({ url: stylesheet });
+  await page.evaluate((diagram) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 24;
+    canvas.getContext('2d')!.fillRect(3, 3, 20, 10);
+    const rows = [
+      { name: '미리보기 예산', role: 'owner', thumbnail: canvas.toDataURL() },
+      { name: '이전 예산', role: 'viewer' },
+      {
+        name: '손상된 미리보기',
+        role: 'editor',
+        thumbnail: 'data:image/png;base64,iVBORw0KGgo=',
+      },
+    ].map(({ name, role, thumbnail }) => ({
+      diagram: { ...diagram, id: crypto.randomUUID(), name },
+      revision: 1,
+      fit: false,
+      role,
+      thumbnail,
+    }));
+    localStorage.setItem(
+      'test-cloud-documents:test-user',
+      JSON.stringify(rows),
+    );
+  }, example);
+  await restoreSession(page);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await expect(
+    page.getByRole('heading', { name: '내 자금 흐름' }),
+  ).toBeVisible();
+
+  const preview = page.getByRole('button', { name: /미리보기 예산/ });
+  const legacy = page.getByRole('button', { name: /이전 예산.*읽기 전용/ });
+  const corrupt = page.getByRole('button', {
+    name: /손상된 미리보기.*편집 가능/,
+  });
+  await expect(preview.locator('img')).toHaveJSProperty('naturalWidth', 48);
+  await expect(preview.locator('time')).toHaveAttribute(
+    'datetime',
+    example.updatedAt,
+  );
+  await expect(legacy.getByTestId('flow-thumbnail-placeholder')).toBeVisible();
+  await expect(corrupt.getByTestId('flow-thumbnail-placeholder')).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute(
+    'data-test-png-rendered',
+    'true',
+  );
+
+  const desktopPreview = (await preview.boundingBox())!;
+  const desktopLegacy = (await legacy.boundingBox())!;
+  expect(desktopLegacy.y).toBe(desktopPreview.y);
+  expect(desktopLegacy.x).toBeGreaterThan(desktopPreview.x);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobilePreview = (await preview.boundingBox())!;
+  const mobileLegacy = (await legacy.boundingBox())!;
+  expect(mobileLegacy.x).toBe(mobilePreview.x);
+  expect(mobileLegacy.y).toBeGreaterThanOrEqual(
+    mobilePreview.y + mobilePreview.height,
+  );
+  expect(mobileLegacy.x + mobileLegacy.width).toBeLessThanOrEqual(390);
+
+  await preview.focus();
+  await page.keyboard.press('Tab');
+  await expect(legacy).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main', { name: '이전 예산' })).toBeVisible();
+});
+
 test('공개 스냅샷은 로그인 없이 읽을 수 있고 승인된 계정만 복사할 수 있다', async ({
   page,
 }) => {

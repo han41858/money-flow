@@ -782,6 +782,55 @@ test('내 자금 흐름 카드에서 저장된 썸네일과 기본 아이콘을 
   await expect(page.getByRole('main', { name: '이전 예산' })).toBeVisible();
 });
 
+test('클라우드 저장으로 PNG 썸네일을 갱신하고 렌더링 실패에도 본문을 저장한다', async ({
+  page,
+}) => {
+  await simulateOnline(page);
+  await openCloud(page);
+  await restoreSession(page);
+  await page.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(page, 'test-auth-success');
+  await page.getByRole('button', { name: '새로 만들기' }).click();
+  const editor = page.getByRole('main', { name: '새 자금 흐름' });
+  await expect(editor).toBeVisible();
+  const saved = () =>
+    page.evaluate(() => {
+      const [row] = JSON.parse(
+        localStorage.getItem('test-cloud-documents:test-user') ?? '[]',
+      );
+      return row
+        ? { count: row.diagram.nodes.length, thumbnail: row.thumbnail ?? null }
+        : null;
+    });
+  const initial = (await saved())?.thumbnail;
+  const addIncome = page.getByRole('button', { name: '수입 추가' });
+  await addIncome.click();
+  await expect
+    .poll(saved)
+    .toMatchObject({
+      count: 1,
+      thumbnail: expect.stringMatching(/^data:image\/png;base64,/),
+    });
+  const first = (await saved())!.thumbnail;
+  expect(first).not.toBe(initial);
+  await page.reload();
+  await restoreSession(page);
+  const card = page.getByRole('button', { name: /새 자금 흐름/ });
+  await expect(card.locator('img')).toHaveAttribute('src', first);
+  await card.click();
+
+  await page.evaluate(() => {
+    HTMLCanvasElement.prototype.toBlob = (callback) => callback(null);
+  });
+  await addIncome.click();
+  await expect.poll(saved).toEqual({ count: 2, thumbnail: null });
+  await page.reload();
+  await restoreSession(page);
+  await expect(card.getByTestId('flow-thumbnail-placeholder')).toBeVisible();
+  await card.click();
+  await expect(editor.locator('.react-flow__node')).toHaveCount(2);
+});
+
 test('공개 스냅샷은 로그인 없이 읽을 수 있고 승인된 계정만 복사할 수 있다', async ({
   page,
 }) => {

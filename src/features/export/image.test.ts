@@ -34,3 +34,23 @@ test('음수 좌표에서 측정된 전체 노드와 40px 여백을 포함하고
     renderSvg({ ...d, viewport: { x: 8000, y: 0, zoom: 0.1 } }, size),
   ).toBe(svg);
 });
+
+test('썸네일용 SVG는 긴 변을 480px로 줄이고 원래 viewBox와 비율을 유지한다', () => {
+  const node = example.nodes[0];
+  const diagram = { ...example, nodes: [node], edges: [], groups: [] };
+  const sizes = new Map([[node.id, { width: 1800, height: 620 }]]);
+  const dimensions = (svg: string) => {
+    const [, width, height, viewBox] = svg.match(
+      /width="(\d+)" height="(\d+)" viewBox="([^"]+)"/,
+    )!;
+    return { width: Number(width), height: Number(height), viewBox };
+  };
+  const original = dimensions(renderSvg(diagram, sizes));
+  const scaled = dimensions(renderSvg(diagram, sizes, undefined, 480));
+  expect(original.width).toBeGreaterThan(480);
+  expect(scaled).toEqual({
+    width: 480,
+    height: Math.round((original.height * 480) / original.width),
+    viewBox: original.viewBox,
+  });
+});

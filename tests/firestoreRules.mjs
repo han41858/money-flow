@@ -228,11 +228,37 @@ test(
       new TextDecoder().decode(previewDocument.payload.toUint8Array()),
     );
     assert.equal(decodeDiagram(payload).id, preview.id);
-    const oversized = encodeCloudDocument(preview, 1, thumbnail.repeat(1024));
+    const nearLimitId = randomUUID();
+    const withMemo = (memo) => ({
+      ...preview,
+      id: nearLimitId,
+      edges: preview.edges.map((edge, index) =>
+        index === 0 ? { ...edge, memo } : edge,
+      ),
+    });
+    assert(preview.edges.length > 0);
+    const emptyMemo = encodeCloudDocument(withMemo(''), 1);
+    const nearLimit = withMemo(
+      'x'.repeat(cloudPayloadLimit - emptyMemo.payload.toUint8Array().length),
+    );
+    const bodyOnly = encodeCloudDocument(nearLimit, 1);
+    assert.equal(bodyOnly.payload.toUint8Array().length, cloudPayloadLimit);
+    assert.equal(payload.thumbnail, thumbnail);
+    const oversized = encodeCloudDocument(nearLimit, 1, thumbnail);
     assert.deepEqual(
       oversized.payload.toUint8Array(),
-      encodeCloudDocument(preview, 1).payload.toUint8Array(),
+      bodyOnly.payload.toUint8Array(),
     );
+    await setDoc(
+      doc(first.db, `users/alice/diagrams/${nearLimitId}`),
+      oversized,
+    );
+    assert.equal((await second.store.list())[0].thumbnail, undefined);
+    assert.deepEqual(
+      (await second.store.openDiagram(nearLimitId)).diagram,
+      nearLimit,
+    );
+    await second.store.removeDiagram(nearLimitId, 1);
 
     await setDoc(previewRef, previewDocument);
     assert.equal((await second.store.list())[0].thumbnail, thumbnail);

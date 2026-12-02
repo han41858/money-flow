@@ -8,6 +8,16 @@ import type {
 import type { Invitation } from '../src/lib/storage/cloudInvites';
 import { Conflict } from '../src/lib/storage/database';
 
+import { prepareCloudDocument } from '../src/lib/storage/cloud';
+import { readThumbnail } from '../src/features/export/thumbnail';
+
+async function storedThumbnail(diagram: Diagram, revision: number) {
+  const { payload } = await prepareCloudDocument(diagram, revision);
+  return readThumbnail(
+    JSON.parse(new TextDecoder().decode(payload.toUint8Array())).thumbnail,
+  );
+}
+
 type TestRow = {
   diagram: Diagram;
   revision: number;
@@ -117,6 +127,7 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
     async insert(diagram) {
       const row = {
         diagram,
+        thumbnail: await storedThumbnail(diagram, 1),
         revision: 1,
         fit: false,
         key: diagram.id,
@@ -126,13 +137,14 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
       return row;
     },
     async save(diagram, expected, key = diagram.id) {
+      const revision = expected + 1;
+      const thumbnail = await storedThumbnail(diagram, revision);
       const actual = await revisionOf(key);
       if (actual !== expected) throw new Conflict(actual);
-      const revision = expected + 1;
       write(
         read().map((row) =>
           (row.key ?? row.diagram.id) === key
-            ? { ...row, diagram, revision }
+            ? { ...row, diagram, revision, thumbnail }
             : row,
         ),
       );

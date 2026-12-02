@@ -108,7 +108,7 @@ export function encodeCloudDocument(
   };
 }
 
-async function prepareCloudDocument(diagram: Diagram, revision: number) {
+export async function prepareCloudDocument(diagram: Diagram, revision: number) {
   const body = encodeCloudDocument(diagram, revision);
   if (typeof document === 'undefined') return body;
   let thumbnail: string | undefined;

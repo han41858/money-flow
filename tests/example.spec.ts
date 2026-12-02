@@ -108,28 +108,28 @@ test('억 단위 수입 범위와 대출 상환을 월간 요약과 연결선에
     page.locator('.edge-label').filter({ hasText: '1억~2억' }),
   ).toBeVisible();
   await expect(page.locator('.metric.income')).toContainText(
-    '1억 240만~2억 240만원',
+    '102,400,000~202,400,000원',
   );
   const balance = page.locator('.metric.balance strong');
   const spending = page.locator('.metric.spend strong');
   const loan = page.locator('.metric.loan');
   const category = page.getByRole('combobox', { name: /^분류/ });
   await expect(loan).toHaveCount(0);
-  await expect(balance).toHaveText('1억 82만~2억 112만원');
+  await expect(balance).toHaveText('100,820,000~201,120,000원');
 
   await page.getByRole('button', { name: '정기 적금', exact: true }).click();
   await category.selectOption('loan');
-  await expect(loan.locator('strong')).toHaveText('100만원');
-  await expect(spending).toHaveText('128~158만원');
-  await expect(balance).toHaveText('9,982만~2억 12만원');
+  await expect(loan.locator('strong')).toHaveText('1,000,000원');
+  await expect(spending).toHaveText('1,280,000~1,580,000원');
+  await expect(balance).toHaveText('99,820,000~200,120,000원');
 
   await page.locator('.react-flow__edge[data-id="save"]').press('Enter');
   await page.getByLabel('금액 방식').selectOption('range');
   await page.getByLabel('월 최소 금액').fill('300000');
   await page.getByLabel('월 최대 금액').fill('600000');
   await page.getByLabel('월 최대 금액').press('Enter');
-  await expect(loan.locator('strong')).toHaveText('30~60만원');
-  await expect(balance).toHaveText('1억 22만~2억 82만원');
+  await expect(loan.locator('strong')).toHaveText('300,000~600,000원');
+  await expect(balance).toHaveText('100,220,000~200,820,000원');
 
   await page
     .locator('.edge-route')
@@ -137,8 +137,8 @@ test('억 단위 수입 범위와 대출 상환을 월간 요약과 연결선에
     .click();
   await category.selectOption('saving');
   await expect(loan).toHaveCount(0);
-  await expect(spending).toHaveText('128~158만원');
-  await expect(balance).toHaveText('1억 82만~2억 112만원');
+  await expect(spending).toHaveText('1,280,000~1,580,000원');
+  await expect(balance).toHaveText('100,820,000~201,120,000원');
 });
 
 test('월 잔액은 수입과 소비 지출을 편집하면 갱신되고 0원과 음수를 표시한다', async ({
@@ -153,7 +153,7 @@ test('월 잔액은 수입과 소비 지출을 편집하면 갱신되고 0원과
   await expect(metrics.getByText('월 저축·투자', { exact: true })).toHaveCount(
     0,
   );
-  await expect(value).toHaveText('402~432만원');
+  await expect(value).toHaveText('4,020,000~4,320,000원');
 
   const edge = (id: string) =>
     page.locator(`.react-flow__edge[data-id="${id}"]`);
@@ -162,14 +162,18 @@ test('월 잔액은 수입과 소비 지출을 편집하면 갱신되고 0원과
   await page.getByLabel('금액 방식').selectOption('fixed');
   await amount.fill('5520000');
   await amount.press('Enter');
-  await expect(metrics.locator('.metric.spend strong')).toHaveText('560만원');
+  await expect(metrics.locator('.metric.spend strong')).toHaveText(
+    '5,600,000원',
+  );
   await expect(value).toHaveText('0원');
 
   await edge('salary-a').press('Enter');
   await amount.fill('3100000');
   await amount.press('Enter');
-  await expect(metrics.locator('.metric.income strong')).toHaveText('550만원');
-  await expect(value).toHaveText('-10만원');
+  await expect(metrics.locator('.metric.income strong')).toHaveText(
+    '5,500,000원',
+  );
+  await expect(value).toHaveText('-100,000원');
 });
 
 test('고정 월 잔액에서 대출 상환액을 한 번만 차감한다', async ({ page }) => {
@@ -192,19 +196,19 @@ test('고정 월 잔액에서 대출 상환액을 한 번만 차감한다', asyn
   await edge('save').press('Enter');
   await amount.fill('500000');
   await amount.press('Enter');
-  await expect(income).toHaveText('400만원');
-  await expect(spending).toHaveText('250만원');
+  await expect(income).toHaveText('4,000,000원');
+  await expect(spending).toHaveText('2,500,000원');
   await expect(loan).toHaveCount(0);
-  await expect(balance).toHaveText('150만원');
+  await expect(balance).toHaveText('1,500,000원');
 
   await page
     .locator('.edge-route')
     .getByRole('button', { name: '정기 적금', exact: true })
     .click();
   await page.getByRole('combobox', { name: /^분류/ }).selectOption('loan');
-  await expect(spending).toHaveText('250만원');
-  await expect(loan.locator('strong')).toHaveText('50만원');
-  await expect(balance).toHaveText('100만원');
+  await expect(spending).toHaveText('2,500,000원');
+  await expect(loan.locator('strong')).toHaveText('500,000원');
+  await expect(balance).toHaveText('1,000,000원');
 });
 
 test('속성 패널을 열고 노드를 추가하거나 전체 보기를 해도 카드가 가려지지 않는다', async ({

@@ -235,6 +235,7 @@ export function createGitHub({
   publishToken,
   runId,
   runAttempt = 1,
+  trigger,
   request = fetch,
   sleep = delay,
 }) {
@@ -293,7 +294,13 @@ export function createGitHub({
   // Actions serializes workflows for the same issue. Queue calls within a
   // process as well so each write reads the latest saved comment first.
   const writes = new Map();
-  async function writeProgress(state, message, visible, modelExplanation) {
+  async function writeProgress(
+    state,
+    message,
+    visible,
+    modelExplanation,
+    cause,
+  ) {
     const records = stateRecords(
       await pages(`/issues/${state.issue}/comments`),
       state.issue,
@@ -303,11 +310,16 @@ export function createGitHub({
     const history = current?.history ?? importLegacyProgress(records);
     const event = appendProgress(
       history,
-      { id: runId ?? state.run ?? 0, attempt: runAttempt },
+      {
+        id: runId ?? state.run ?? 0,
+        attempt: runAttempt,
+        ...(trigger && { trigger }),
+      },
       state,
       message,
       visible,
       modelExplanation,
+      cause,
     );
     if (!event) return;
     if (
@@ -369,7 +381,7 @@ export function createGitHub({
       status,
       message,
       code = status,
-      { visible = true, modelExplanation } = {},
+      { visible = true, modelExplanation, cause } = {},
     ) {
       state.status = status;
       state.code = code;
@@ -377,7 +389,7 @@ export function createGitHub({
       const checkpoint = { ...state };
       const previous = writes.get(state.issue);
       const next = (previous?.catch(() => {}) ?? Promise.resolve()).then(() =>
-        writeProgress(checkpoint, message, visible, modelExplanation),
+        writeProgress(checkpoint, message, visible, modelExplanation, cause),
       );
       writes.set(state.issue, next);
       try {

@@ -5,12 +5,14 @@ import { example } from '../src/app/example';
 
 async function openDragExample(page: Page) {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const nodes = (['income', 'account', 'expense'] as const).map((type, i) => ({
-    ...example.nodes.find((node) => node.type === type)!,
-    name: ['수입', '계좌', '지출'][i],
-    groupId: undefined,
-    position: { x: [0, 200, 100][i], y: [0, 0, 180][i] },
-  }));
+  const nodes = (['income', 'account', 'expense', 'card'] as const).map(
+    (type, i) => ({
+      ...example.nodes.find((node) => node.type === type)!,
+      name: ['수입', '계좌', '지출', '카드'][i],
+      groupId: undefined,
+      position: { x: [0, 200, 100, 300][i], y: [0, 0, 180, 180][i] },
+    }),
+  );
   await openExample(page, { ...example, nodes, edges: [], groups: [] });
   await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await page.getByRole('button', { name: '전체 보기' }).click();
@@ -49,6 +51,76 @@ test('노드 본체의 호버 표시가 이탈하면 사라지고 포트는 연�
   await expect(income).toHaveCSS('outline-offset', '4px');
   await connect(page, income.locator('..'), account.locator('..'));
   await expect(page.locator('.react-flow__edge-path')).toHaveCount(1);
+});
+
+test('왼쪽 도착 포트는 호버에서만 옅게 보이고 연결 중에는 유효한 포트만 강조한다', async ({
+  page,
+}) => {
+  const [income, account, expense, card] = await openDragExample(page);
+  const source = await port(page, income.locator('..'), 'source');
+  const undoableEdges = page.locator('.react-flow__edge');
+  const previewOpacity = '0.35';
+
+  const incomeBody = await bodyPoint(income);
+  await page.mouse.move(incomeBody.x, incomeBody.y);
+  await expect(await port(page, income.locator('..'), 'target')).toHaveCount(0);
+  await expect(source).toHaveCSS('opacity', '1');
+
+  const targets = await Promise.all(
+    [account, expense, card].map((node) =>
+      port(page, node.locator('..'), 'target'),
+    ),
+  );
+  for (const [index, node] of [account, expense, card].entries()) {
+    const target = targets[index];
+    const body = await bodyPoint(node);
+    await page.mouse.move(body.x, body.y);
+    await expect(target).toHaveCSS('opacity', previewOpacity);
+    await expect(target).toHaveCSS('pointer-events', 'none');
+    const handle = await point(target);
+    expect(
+      await target.evaluate(
+        (el, p) => document.elementFromPoint(p.x, p.y) === el,
+        handle,
+      ),
+    ).toBe(false);
+    await page.mouse.move(handle.x, handle.y);
+    await expect(target).toHaveCSS('opacity', '0');
+  }
+
+  const startConnection = async () => {
+    const from = await point(source);
+    await page.mouse.move(from.x, from.y);
+    await expect(source).toHaveCSS('cursor', 'crosshair');
+    await page.mouse.down();
+  };
+  await startConnection();
+  const to = await point(targets[0]);
+  await page.mouse.move(to.x, to.y, { steps: 15 });
+  for (const target of targets) {
+    await expect(target).toHaveCSS('opacity', '1');
+    await expect(target).toHaveCSS('pointer-events', 'auto');
+  }
+  await page.mouse.up();
+  await expect(undoableEdges).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  for (const target of targets) await expect(target).toHaveCSS('opacity', '0');
+  let accountBody = await bodyPoint(account);
+  await page.mouse.move(accountBody.x, accountBody.y);
+  await expect(targets[0]).toHaveCSS('opacity', previewOpacity);
+
+  // The same connection is now invalid. Release over the account to cancel.
+  await startConnection();
+  accountBody = await bodyPoint(account);
+  await page.mouse.move(accountBody.x, accountBody.y, { steps: 15 });
+  await expect(targets[0]).toHaveCSS('opacity', '0');
+  await expect(targets[0]).toHaveCSS('pointer-events', 'none');
+  await expect(targets[1]).toHaveCSS('opacity', '1');
+  await page.mouse.up();
+  await expect(undoableEdges).toHaveCount(1);
+  await expect(targets[0]).toHaveCSS('opacity', previewOpacity);
+  await expect(targets[0]).toHaveCSS('pointer-events', 'none');
+  await expect(targets[1]).toHaveCSS('opacity', '0');
 });
 
 test('단일 노드 드래그 중 움직이는 카드만 강조하고 놓기와 취소 시 해제한다', async ({

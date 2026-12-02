@@ -108,16 +108,10 @@
   left: 0;
   transform: translate(-100%, -50%);
 }
-.money-node.active {
-  outline: 3px solid #213564;
-  outline-offset: 4px;
-}
-/* Keep pointer feedback inside the separate selection outline. */
 @media (hover: hover) {
   [data-port-mode='idle']:not([data-panning], [data-node-dragging])
     .react-flow__node-money.draggable
     .money-node:hover:not(:has(.nodrag:hover)) {
-    box-shadow: 0 0 0 2px #21356440;
     cursor: grab;
   }
   [data-port-mode='idle']:not([data-panning], [data-node-dragging])
@@ -129,13 +123,59 @@
 [data-port-mode='idle'][data-node-dragging]:not([data-panning])
   .react-flow__node-money.is-moving
   .money-node {
-  box-shadow: 0 0 0 3px #213564b3;
   cursor: grabbing;
 }
 [data-port-mode='idle'][data-node-dragging]:not([data-panning])
   .react-flow__node-money.is-moving
   .card-name-trigger {
   cursor: grabbing;
+}
+/* Paint object feedback on the rounded surface, not on React Flow's wrapper. */
+.flow-area
+  :is(.react-flow__node-money, .react-flow__node-region):focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+:is(.money-node, .group-region) {
+  box-shadow: var(--object-feedback-shadow, none);
+}
+/* Equal specificity makes the order explicit: hover, selection, focus, drag. */
+@media (hover: hover) {
+  :where([data-port-mode='idle']:not([data-panning], [data-node-dragging]))
+    :where(.react-flow__node-money.draggable)
+    .money-node:where(:hover:not(:has(.nodrag:hover))),
+  :where(
+      [data-port-mode='idle']:not(
+        [data-panning],
+        [data-node-dragging],
+        [data-group-resizing]
+      )
+    )
+    :where(.react-flow__node-region.draggable)
+    .group-region:where(
+      :hover:not(:has(:is(.nodrag, .react-flow__resize-control):hover))
+    ) {
+    --object-feedback-shadow: 0 0 0 2px #21356440 var(--object-ring-inset,);
+  }
+}
+:is(.money-node, .group-region):where(.active) {
+  --object-feedback-shadow: none;
+  outline: var(--object-selection-outline, 3px solid #213564);
+  outline-offset: var(--object-selection-offset, 4px);
+}
+:where(.react-flow__node:focus-visible) :is(.money-node, .group-region) {
+  --object-feedback-shadow: none;
+  outline: 3px solid #213564;
+  outline-offset: 4px;
+}
+:where([data-port-mode='idle'][data-node-dragging]:not([data-panning]))
+  :where(.react-flow__node-money.is-moving)
+  .money-node,
+:where([data-port-mode='idle'][data-group-dragging]:not([data-panning]))
+  :where(.react-flow__node-region.is-moving)
+  .group-region {
+  --object-feedback-shadow: 0 0 0 3px #213564b3 var(--object-ring-inset,);
+  outline: none;
 }
 /* The pane owns the cursor during a pan, even over descendants with cursors. */
 .flow-area[data-panning] .react-flow,

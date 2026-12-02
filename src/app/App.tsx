@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { PanelLeft, Plus } from 'lucide-react';
+import { useHomeStartup } from './HomeStartup';
 import { Logo } from './Logo';
 import { Metrics } from './Metrics';
 import { ResponsivePanel } from './ResponsivePanel';
@@ -368,7 +369,7 @@ function CloudFlowPreview({ thumbnail }: { thumbnail?: string }) {
 export function App({ accountAction }: { accountAction?: ReactNode }) {
   const [clipboard, setClipboard] = useState<NodeClipboard | null>(null);
   useEffect(() => {
-    void start();
+    void start({ retryCloudError: false });
   }, []);
   const session = useLibrary((s) => s.session);
   const error = useLibrary((s) => s.error);
@@ -376,6 +377,11 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
   const entries = useLibrary((s) => s.entries);
   const cloud = useLibrary((s) => s.cloudUid !== null);
   const ready = useLibrary((s) => s.ready);
+  // Local start may still be creating the first flow after its first list read.
+  const prepared = Boolean(session || error || (ready && (cloud || !busy)));
+  const startingHome = useHomeStartup(prepared);
+  if (startingHome && !prepared) return null;
+
   const newFlow = (
     <button
       className="startup-new-flow"

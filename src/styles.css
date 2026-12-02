@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './styles/workspace.css';
+@import './styles/home-startup.css';
 @import './styles/canvas.css';
 @import './styles/editor.css';
 @import './styles/library.css';

@@ -6,7 +6,9 @@ import { example } from '../src/app/example';
 import { encodeShare } from '../src/features/sharing/codec';
 import { exactAmount } from '../src/features/edges/money';
 
-let script: string;
+let entryFile: string;
+const assets = new Map<string, string>();
+const assetPath = '/cloud-session-assets/';
 
 test.beforeAll(async () => {
   const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -35,17 +37,26 @@ test.beforeAll(async () => {
       lib: {
         entry: file('../src/main.tsx'),
         name: 'MoneyFlow',
-        formats: ['iife'],
+        formats: ['es'],
+        fileName: () => 'cloud-session-test.js',
       },
+      rollupOptions: { output: { chunkFileNames: '[name]-[hash].js' } },
     },
   });
-  const entry = (Array.isArray(result) ? result : [result])
-    .flatMap((output) => ('output' in output ? output.output : []))
-    .find((file) => file.type === 'chunk' && file.isEntry);
-  if (!entry || entry.type !== 'chunk') {
+  const files = (Array.isArray(result) ? result : [result]).flatMap((output) =>
+    'output' in output ? output.output : [],
+  );
+  for (const file of files) {
+    if (file.type === 'chunk') {
+      assets.set(file.fileName, file.code);
+      if (file.isEntry) entryFile = file.fileName;
+    } else if (typeof file.source === 'string') {
+      assets.set(file.fileName, file.source);
+    }
+  }
+  if (!entryFile) {
     throw new Error('Cloud authentication test bundle is missing.');
   }
-  script = entry.code;
 });
 
 async function authEvent(page: Page, event: string, errorCode?: string) {
@@ -65,24 +76,63 @@ async function restoreSession(page: Page) {
   await authEvent(page, 'test-auth-restore');
 }
 
-async function openConfiguredApp(page: Page, hash = '') {
-  await page.route('**/cloud-session-test.js', (route) =>
-    route.fulfill({ contentType: 'application/javascript', body: script }),
-  );
+async function openConfiguredApp(
+  page: Page,
+  hash = '',
+  {
+    cloudModuleGate,
+    styles = false,
+  }: {
+    cloudModuleGate?: Promise<void>;
+    styles?: boolean;
+  } = {},
+) {
+  await page.route('**/cloud-session-assets/*', async (route) => {
+    const path = new URL(route.request().url()).pathname.slice(
+      assetPath.length,
+    );
+    const body = assets.get(path);
+    if (body === undefined) return route.fulfill({ status: 404 });
+    if (cloudModuleGate && /^CloudPage-.*\.js$/.test(path)) {
+      await cloudModuleGate;
+    }
+    return route.fulfill({
+      contentType: path.endsWith('.css')
+        ? 'text/css'
+        : 'application/javascript',
+      body,
+    });
+  });
+  const stylesheetLinks = styles
+    ? [...assets.keys()]
+        .filter((name) => name.endsWith('.css'))
+        .map((name) => `<link rel="stylesheet" href="${assetPath}${name}">`)
+        .join('')
+    : '';
   await page.route(
     (url) => url.pathname === '/cloud-session-test',
     (route) =>
       route.fulfill({
         contentType: 'text/html',
-        body: '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/cloud-session-test.js"></script>',
+        body: `<!doctype html><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          ${stylesheetLinks}<div id="root"></div>
+          <script type="module" src="${assetPath}${entryFile}"></script>`,
       }),
   );
-  await page.goto('/cloud-session-test' + hash);
+  await page.goto('/cloud-session-test' + hash, {
+    waitUntil: 'domcontentloaded',
+  });
 }
 
 async function openCloud(page: Page, hash = '') {
   await openConfiguredApp(page, hash);
-  await expect(page.getByRole('status')).toHaveText('로그인 상태 확인 중…');
+  const status = page.getByRole('status');
+  if (hash.startsWith('#')) {
+    await expect(status).toHaveText('로그인 상태 확인 중…');
+  } else {
+    await expect(status).toBeVisible();
+  }
 }
 
 async function databaseNames(page: Page) {
@@ -98,6 +148,164 @@ async function simulateOnline(page: Page) {
       value: true,
       configurable: true,
     });
+  });
+}
+
+const startupMessage = '내 자금 흐름을 불러오는 중…';
+
+async function waitForStartupCommit(
+  page: Page,
+  committed: () => Promise<boolean>,
+) {
+  // React can schedule a Suspense retry on a timer after the module resolves.
+  await expect
+    .poll(
+      async () => {
+        if (await committed()) return true;
+        await page.clock.runFor(25);
+        return committed();
+      },
+      { intervals: [50] },
+    )
+    .toBe(true);
+}
+
+async function waitForStartupAuth(page: Page) {
+  const html = page.locator('html');
+  await waitForStartupCommit(
+    page,
+    async () =>
+      (await html.getAttribute('data-test-auth-subscribed')) === 'true',
+  );
+}
+
+async function waitForStartupApp(page: Page) {
+  const app = page.getByRole('region', { name: '개인 클라우드 계정' });
+  // The region is mounted but empty until the initial list is ready.
+  await waitForStartupCommit(page, async () => (await app.count()) === 1);
+}
+
+async function prepareStartup(page: Page, signedIn: boolean) {
+  await simulateOnline(page);
+  await page.addInitScript((signedIn) => {
+    if (signedIn) localStorage.setItem('test-cloud-session', 'test-user');
+    sessionStorage.setItem('test-hold-cloud-list', 'true');
+  }, signedIn);
+  const start = new Date('2025-01-01T00:00:00Z');
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 60_000));
+}
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`기본 진입의 로딩 표시를 모듈·인증·목록 준비 동안 유지한다 (${viewport.width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await prepareStartup(page, true);
+    let releaseModule!: () => void;
+    const cloudModuleGate = new Promise<void>((resolve) => {
+      releaseModule = resolve;
+    });
+    const status = page.getByRole('status');
+    const html = page.locator('html');
+    const heading = page.getByRole('heading', { name: '내 자금 흐름' });
+    const message = page.getByText(startupMessage, { exact: true });
+
+    await openConfiguredApp(page, '', { cloudModuleGate, styles: true });
+    const initialStatus = await status.elementHandle();
+    const initialBox = await initialStatus.boundingBox();
+    const initialText = await initialStatus.textContent();
+    const initiallyVisible = await page
+      .getByText(initialText ?? '', {
+        exact: true,
+      })
+      .evaluate((element) => getComputedStyle(element).clipPath === 'none');
+    await expect(html).not.toHaveAttribute('data-test-auth-subscribed', 'true');
+    await page.clock.runFor(500);
+    releaseModule();
+
+    await waitForStartupAuth(page);
+    const authText = await status.textContent();
+    await page.clock.runFor(400);
+    const delayedAuthText = await status.textContent();
+    const authMessageVisible = await message.isVisible();
+    const authBox = await status.boundingBox();
+    await restoreSession(page);
+    await expect(html).toHaveAttribute('data-test-cloud-list-pending', 'true');
+    const listText = await status.textContent();
+    const listBox = await status.boundingBox();
+    const stillMounted = await initialStatus.evaluate(
+      (node) => node.isConnected,
+    );
+    const headingWhileWaiting = await heading.count();
+
+    await waitForStartupApp(page);
+    await expect(status).toHaveText(startupMessage);
+    await authEvent(page, 'test-cloud-list-ready');
+    // The clock stays paused: the result must not wait on a display timer.
+    await expect(heading).toBeVisible();
+    await expect(status).toHaveCount(0);
+    expect(initialText?.trim()).toBe('불러오는 중');
+    expect(initiallyVisible).toBe(false);
+    expect(authText?.trim()).toBe('불러오는 중');
+    expect(delayedAuthText?.trim()).toBe(startupMessage);
+    expect(authMessageVisible).toBe(true);
+    expect(listText?.trim()).toBe(startupMessage);
+    expect(headingWhileWaiting).toBe(0);
+    expect(stillMounted).toBe(true);
+    expect(initialBox).not.toBeNull();
+    expect(authBox).toEqual(initialBox);
+    expect(listBox).toEqual(initialBox);
+  });
+}
+
+for (const outcome of ['ready', 'login', 'error'] as const) {
+  test(`짧은 기본 진입은 지연 문구 없이 결과를 표시한다 (${outcome})`, async ({
+    page,
+  }) => {
+    await prepareStartup(page, outcome !== 'login');
+    await openConfiguredApp(page);
+    const message = page.getByText(startupMessage, { exact: true });
+    await waitForStartupAuth(page);
+    await expect(message).toHaveCount(0);
+    await restoreSession(page);
+
+    if (outcome === 'login') {
+      await expect(
+        page.getByRole('button', { name: 'Google로 로그인' }),
+      ).toBeEnabled();
+    } else {
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-test-cloud-list-pending',
+        'true',
+      );
+      await waitForStartupApp(page);
+      await expect(message).toHaveCount(0);
+      await authEvent(
+        page,
+        outcome === 'ready'
+          ? 'test-cloud-list-ready'
+          : 'test-cloud-list-failed',
+      );
+      if (outcome === 'ready') {
+        await expect(
+          page.getByRole('heading', { name: '내 자금 흐름' }),
+        ).toBeVisible();
+      } else {
+        await expect(page.getByRole('alert')).toContainText(
+          '클라우드 작업을 완료할 수 없습니다.',
+        );
+        await expect(
+          page.getByRole('button', { name: '로그아웃' }),
+        ).toBeEnabled();
+      }
+    }
+
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(message).toHaveCount(0);
   });
 }
 
@@ -238,7 +446,7 @@ test('설정된 클라우드는 로그인과 로그아웃을 처리하고 새로
   await expect(logout).toBeEnabled();
 
   await page.reload();
-  await expect(page.getByRole('status')).toHaveText('로그인 상태 확인 중…');
+  await expect(page.getByRole('status')).toBeVisible();
   await expect(account).toHaveCount(0);
   await restoreSession(page);
   await expect(account).toBeVisible();
@@ -251,7 +459,7 @@ test('설정된 클라우드는 로그인과 로그아웃을 처리하고 새로
   await expect(login).toBeEnabled();
 
   await page.reload();
-  await expect(page.getByRole('status')).toHaveText('로그인 상태 확인 중…');
+  await expect(page.getByRole('status')).toBeVisible();
   await restoreSession(page);
   await expect(login).toBeEnabled();
   await expect(account).toHaveCount(0);

@@ -2,6 +2,7 @@ import { visibleArea } from './visibleArea';
 import { centeredViewport } from './viewport';
 import { useCanvasNodeInteractions } from './useCanvasNodeInteractions';
 import {
+  useEffect,
   useRef,
   useMemo,
   useState,
@@ -62,8 +63,28 @@ export function Canvas({
   const [grid, setGrid] = useState(true);
   const [source, setSource] = useState<string | null>(null);
   const [focusedNode, setFocusedNode] = useState<string | null>(null);
-  const { positions, measurements, resizing, changeNodes } =
-    useCanvasNodeInteractions(diagram, readOnly, selectionChanges);
+  const [panning, setPanning] = useState(false);
+  const {
+    positions,
+    measurements,
+    resizing,
+    dragged,
+    changeNodes,
+    clearDragFeedback,
+  } = useCanvasNodeInteractions(diagram, readOnly, selectionChanges);
+  useEffect(() => {
+    if (readOnly) return;
+    const clearFeedback = () => {
+      clearDragFeedback();
+      setPanning(false);
+    };
+    window.addEventListener('blur', clearFeedback);
+    window.addEventListener('pointercancel', clearFeedback, true);
+    return () => {
+      window.removeEventListener('blur', clearFeedback);
+      window.removeEventListener('pointercancel', clearFeedback, true);
+    };
+  }, [clearDragFeedback, readOnly]);
   const labels = useMemo(() => canvasLabels(readOnly), [readOnly]);
   const graph = useMemo(
     () => buildGraph(diagram, browserTextWidth, measurements),
@@ -97,6 +118,13 @@ export function Canvas({
     getViewport,
     setViewport,
   } = useReactFlow();
+  // React Flow reports a dragged group, not the children carried with it.
+  const movingGroups = new Set<string>();
+  for (const { id, parentId } of graph.groupNodes) {
+    if (dragged.has(id) || (parentId && movingGroups.has(parentId))) {
+      movingGroups.add(id);
+    }
+  }
   const flowNodes = useStableItems<CanvasNode>([
     ...graph.groupNodes.map((n) => ({
       ...n,
@@ -122,12 +150,17 @@ export function Canvas({
           portFocused: focusedNode === n.id,
         },
         selected: selected.nodes.includes(n.id),
-        className:
+        className: [
           connectionTarget === undefined
             ? ''
             : connectionTarget
               ? 'valid-target'
               : 'invalid-target',
+          (dragged.has(n.id) || (n.parentId && movingGroups.has(n.parentId))) &&
+            'is-moving',
+        ]
+          .filter(Boolean)
+          .join(' '),
       };
     }),
   ]);
@@ -202,6 +235,8 @@ export function Canvas({
         ref={areaRef}
         className="flow-area"
         data-port-mode={readOnly ? undefined : source ? 'connecting' : 'idle'}
+        data-panning={(!readOnly && panning) || undefined}
+        data-node-dragging={(!readOnly && dragged.size > 0) || undefined}
         onPointerDownCapture={trackView}
         onWheelCapture={trackView}
         onFocusCapture={(event) => {
@@ -274,6 +309,10 @@ export function Canvas({
               readOnly ? null : ['Meta', 'Control', 'Shift']
             }
             defaultViewport={diagram.viewport}
+            onMoveStart={(event) => {
+              if (!readOnly && event?.type === 'mousedown') setPanning(true);
+            }}
+            onMoveEnd={() => setPanning(false)}
             onViewportChange={(vp) =>
               !readOnly && recordViewport(diagram.id, vp, interacted.current)
             }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   useReactFlow,
   type NodeChange,
@@ -37,6 +37,10 @@ export function useCanvasNodeInteractions(
     null,
   );
   const resizePositions = useRef(new Map<string, XYPosition>());
+  const [dragged, setDragged] = useState<ReadonlySet<string>>(() => new Set());
+  const clearDragFeedback = useCallback(() => {
+    setDragged((previous) => (previous.size ? new Set() : previous));
+  }, []);
 
   function changeNodes(
     changes: NodeChange<CanvasNode>[],
@@ -120,9 +124,12 @@ export function useCanvasNodeInteractions(
         (change.dragging ? moving : finished).set(change.id, change.position);
       }
     }
-    if (moving.size)
+    if (moving.size) {
+      setDragged(new Set(moving.keys()));
       setPositions((previous) => new Map([...previous, ...moving]));
+    }
     if (finished.size) {
+      clearDragFeedback();
       const groupPositions = new Map<string, XYPosition>();
       const nodePositions = new Map<string, XYPosition>();
       for (const [id, point] of finished) {
@@ -154,5 +161,12 @@ export function useCanvasNodeInteractions(
     }
   }
 
-  return { positions, measurements, resizing, changeNodes };
+  return {
+    positions,
+    measurements,
+    resizing,
+    dragged,
+    changeNodes,
+    clearDragFeedback,
+  };
 }

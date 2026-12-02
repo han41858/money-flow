@@ -464,6 +464,14 @@ test('Ctrl+C와 Ctrl+V로 그룹, 하위 그룹, 소속 노드를 같은 상대 
     expect(box!.x - after[0]!.x).toBeCloseTo(before[i]!.x - before[0]!.x, 0);
     expect(box!.y - after[0]!.y).toBeCloseTo(before[i]!.y - before[0]!.y, 0);
   }
+  await expect(copies[0].locator('.group-region')).toHaveClass(/\bactive\b/);
+  await expect(copies[1].locator('.group-region')).not.toHaveClass(
+    /\bactive\b/,
+  );
+  await page.keyboard.press('Control+z');
+  await expect(regions).toHaveCount(2);
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(1);
 });
 
 test('그룹 안에 만든 계좌가 즉시 함께 이동하고 금융사 선택은 유형 변경 후에도 보존된다', async ({

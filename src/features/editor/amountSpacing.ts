@@ -15,8 +15,18 @@ type Transfer = {
   stroke: number;
 };
 
+export const transferClearance = 2;
+
 function touchesOtherTransfer(label: Box, { geometry, stroke }: Transfer) {
-  if (rectsOverlap(label, geometry.arrowBounds, 2, 2)) return true;
+  if (
+    rectsOverlap(
+      label,
+      geometry.arrowBounds,
+      transferClearance,
+      transferClearance,
+    )
+  )
+    return true;
   const margin = stroke / 2;
   const { centerline } = geometry;
   let from = centerline[0].point;
@@ -92,7 +102,12 @@ export function amountConflicts(
         for (const other of transfers) {
           if (other === transfer) continue;
           if (
-            rectsOverlap(label, other.label, 2, 2) ||
+            rectsOverlap(
+              label,
+              other.label,
+              transferClearance,
+              transferClearance,
+            ) ||
             touchesOtherTransfer(label, other)
           )
             count++;

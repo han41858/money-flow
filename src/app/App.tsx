@@ -8,7 +8,8 @@ import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { useShortcuts } from './useShortcuts';
 import { ShareDialog } from '../features/sharing/ShareDialog';
-import { revealOffset } from '../features/editor/viewport';
+import { centeredViewport, revealOffset } from '../features/editor/viewport';
+import { planNodePaste } from '../features/editor/pastePlacement';
 import { visibleArea } from '../features/editor/visibleArea';
 import { Canvas } from '../features/editor/Canvas';
 import { Inspector } from '../features/editor/Inspector';
@@ -87,18 +88,74 @@ function Workspace({
     return true;
   }, [selection.nodes, selection.groups, setClipboard]);
   const pasteNodes = useCallback(() => {
-    if (!clipboard) return false;
-    const canvas = document
-      .querySelector('.flow-area')!
-      .getBoundingClientRect();
-    const center = screenToFlowPosition({
-      x: canvas.left + canvas.width / 2,
-      y: canvas.top + canvas.height / 2,
-    });
-    setSelected(editor.pasteSelection(clipboard, center, browserTextWidth));
+    const area = document.querySelector('#editor-main .flow-area');
+    if (!clipboard || !area) return false;
+    const canvas = area.getBoundingClientRect();
+    if (clipboard.groups?.length) {
+      const center = screenToFlowPosition({
+        x: canvas.left + canvas.width / 2,
+        y: canvas.top + canvas.height / 2,
+      });
+      setSelected(editor.pasteSelection(clipboard, center, browserTextWidth));
+    } else {
+      const available = visibleArea(area);
+      const controlsTop = area
+        .querySelector('.canvas-controls')
+        ?.getBoundingClientRect().top;
+      const visible = {
+        left: Math.max(0, available.left),
+        top: Math.max(0, available.top),
+        right: Math.min(window.innerWidth, available.right),
+        bottom: Math.min(
+          window.innerHeight,
+          available.bottom,
+          controlsTop ?? Infinity,
+        ),
+      };
+      if (visible.right <= visible.left || visible.bottom <= visible.top)
+        return false;
+      const view = getViewport();
+      const toFlowX = (x: number) => (x - canvas.left - view.x) / view.zoom;
+      const toFlowY = (y: number) => (y - canvas.top - view.y) / view.zoom;
+      // Read the store here rather than the rendered diagram so a quick second
+      // paste already treats the first copy as occupied.
+      const current = editor.current();
+      const plan = planNodePaste(
+        current,
+        clipboard,
+        {
+          left: toFlowX(visible.left),
+          top: toFlowY(visible.top),
+          right: toFlowX(visible.right),
+          bottom: toFlowY(visible.bottom),
+        },
+        measuredSizes(current.nodes, getInternalNode),
+        browserTextWidth,
+      );
+      if (!plan) return false;
+      setSelected(
+        editor.pasteSelection(clipboard, plan.center, browserTextWidth),
+      );
+      if (plan.reveal) {
+        const viewport = centeredViewport(
+          { nodes: plan.nodes, groups: [] },
+          plan.sizes,
+          canvas,
+          visible,
+          view.zoom,
+        );
+        if (viewport) void setViewport(viewport);
+      }
+    }
     setMobile(null);
     return true;
-  }, [clipboard, screenToFlowPosition]);
+  }, [
+    clipboard,
+    getInternalNode,
+    getViewport,
+    screenToFlowPosition,
+    setViewport,
+  ]);
 
   const clear = useCallback(() => {
     setSelected(emptySelection);

@@ -349,6 +349,7 @@ async function develop() {
     prepareValidation,
     probeBrowser,
     retryValidationStage,
+    precheckChangedSpecs,
     validateCandidate,
   } = await import('./validation.mjs');
   const {
@@ -470,6 +471,7 @@ async function develop() {
     let browser;
     try {
       if (failedCheck) retryValidationStage(candidateHead, failedCheck);
+      else precheckChangedSpecs(candidateHead, changes);
       reproduced = candidateReproduction({
         base,
         changes: allChanges,

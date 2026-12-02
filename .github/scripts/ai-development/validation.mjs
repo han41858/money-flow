@@ -358,6 +358,29 @@ export function retryValidationStage(
   validate(head, { stages: selected, targets });
 }
 
+// A candidate that edits browser specs fails most often in those specs. Run
+// them alone first so a failing candidate skips the full isolated check.
+export function changedSpecTargets(changes) {
+  return [
+    ...new Set(
+      changes
+        .filter(({ path, text }) => isBrowserSpec(path) && text !== null)
+        .map(({ path }) => path),
+    ),
+  ].map((file) => ({ file }));
+}
+
+export function precheckChangedSpecs(
+  head,
+  changes,
+  validate = validateCandidate,
+) {
+  const targets = changedSpecTargets(changes);
+  if (!targets.length) return false;
+  validate(head, { stages: ['typecheck', 'build', browserStage], targets });
+  return true;
+}
+
 export class BaselineFailure extends Stop {
   constructor(tests) {
     const names = tests.map(({ file, title }) =>

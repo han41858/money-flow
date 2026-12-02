@@ -199,8 +199,15 @@ export function createEditor(initial: Diagram) {
     copied: NodeClipboard,
     center: Position,
     measure?: MeasureText,
+    offset?: Position,
   ) {
-    const result = clipboard.pasteNodes(current(), copied, center, measure);
+    const result = clipboard.pasteNodes(
+      current(),
+      copied,
+      center,
+      measure,
+      offset,
+    );
     commit(result.change);
     return result;
   }

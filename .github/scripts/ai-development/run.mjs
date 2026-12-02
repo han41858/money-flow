@@ -675,6 +675,8 @@ async function resumeReview() {
       throw new Stop('이슈의 기존 PR이나 제목·본문이 변경됐습니다.');
   }
   assertReviewPull(pull);
+  const targets = uiReproductionTargets(issue.body);
+  installTrustedFormattingTools();
   if (expectedHead) {
     if (pull.head.sha !== expectedHead)
       throw new Stop('지정한 커밋이 현재 PR의 HEAD와 다릅니다.');
@@ -738,8 +740,6 @@ async function resumeReview() {
   };
   await guard();
   reviewResumeStarted = true;
-  const targets = uiReproductionTargets(issue.body);
-  installTrustedFormattingTools();
   const { createModels } = await import('./models.mjs');
   const { snapshot } = await import('./workspace.mjs');
   const { prepareValidation, probeBrowser, validateCandidate } =

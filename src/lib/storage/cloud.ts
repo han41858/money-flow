@@ -15,12 +15,14 @@ import type { Diagram } from '../../types/diagram';
 import { Conflict, type Summary } from './database';
 import { decodeDiagram } from './format';
 import { cloudInvites } from './cloudInvites';
+import { readThumbnail } from '../../features/export/thumbnail';
 
 export const cloudPayloadLimit = 850 * 1024;
 const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
 
 export type CloudRole = 'owner' | 'editor' | 'viewer';
-export type CloudSummary = Summary & { role?: CloudRole };
+export type CloudSummary = Summary & { role?: CloudRole; thumbnail?: string };
 type Member = {
   ownerId: string;
   diagramId: string;
@@ -51,7 +53,7 @@ function summarize(
   const entries: CloudSummary[] = [];
   const revisions = new Map<string, number>();
   for (const row of rows) {
-    const { name, updatedAt, revision } = row.data();
+    const { name, updatedAt, revision, payload } = row.data();
     if (
       typeof name !== 'string' ||
       typeof updatedAt !== 'string' ||
@@ -59,27 +61,64 @@ function summarize(
       revision < 1
     )
       continue;
-    entries.push({ id: row.id, name, updatedAt, role: row.role });
+    let thumbnail: string | undefined;
+    try {
+      if (payload instanceof Bytes) {
+        thumbnail = readThumbnail(parseCloudPayload(payload)?.thumbnail);
+      }
+    } catch {
+      // A preview is optional; the document is validated when opened.
+    }
+    entries.push({ id: row.id, name, updatedAt, role: row.role, thumbnail });
     revisions.set(row.id, revision);
   }
   entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return { entries, revisions };
 }
 
-export function encodeCloudDocument(diagram: Diagram, revision: number) {
+function parseCloudPayload(payload: Bytes) {
+  return JSON.parse(decoder.decode(payload.toUint8Array()));
+}
+
+export function encodeCloudDocument(
+  diagram: Diagram,
+  revision: number,
+  thumbnail?: string,
+) {
   const checked = decodeDiagram(diagram);
   const payload = encoder.encode(JSON.stringify(checked));
   if (payload.byteLength > cloudPayloadLimit)
     throw new Error('이 흐름이 클라우드 문서 크기 한도를 초과했습니다.');
   if (encoder.encode(checked.name).byteLength > 1024)
     throw new Error('클라우드에 저장할 흐름 이름이 너무 깁니다.');
+  const preview = readThumbnail(thumbnail);
+  const withPreview = preview
+    ? encoder.encode(JSON.stringify({ ...checked, thumbnail: preview }))
+    : undefined;
   return {
     name: checked.name,
     updatedAt: checked.updatedAt,
     schemaVersion: checked.schemaVersion,
     revision,
-    payload: Bytes.fromUint8Array(payload),
+    payload: Bytes.fromUint8Array(
+      withPreview && withPreview.byteLength <= cloudPayloadLimit
+        ? withPreview
+        : payload,
+    ),
   };
+}
+
+export async function prepareCloudDocument(diagram: Diagram, revision: number) {
+  const body = encodeCloudDocument(diagram, revision);
+  if (typeof document === 'undefined') return body;
+  let thumbnail: string | undefined;
+  try {
+    const { createThumbnail } = await import('../../features/export/image');
+    thumbnail = await createThumbnail(diagram);
+  } catch {
+    // A failed preview must not prevent saving the flow itself.
+  }
+  return thumbnail ? encodeCloudDocument(diagram, revision, thumbnail) : body;
 }
 
 function decodeCloudDocument(id: string, data: DocumentData) {
@@ -89,13 +128,9 @@ function decodeCloudDocument(id: string, data: DocumentData) {
     data.revision < 1
   )
     throw new Error('클라우드에 저장된 흐름의 형식이 올바르지 않습니다.');
-  const diagram = decodeDiagram(
-    JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(
-        data.payload.toUint8Array(),
-      ),
-    ),
-  );
+  const payload = parseCloudPayload(data.payload);
+  if (payload && typeof payload === 'object') delete payload.thumbnail;
+  const diagram = decodeDiagram(payload);
   if (
     diagram.id !== id ||
     diagram.name !== data.name ||
@@ -211,7 +246,7 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
     },
     async insert(diagram: Diagram) {
       requireConnection();
-      const data = encodeCloudDocument(diagram, 1);
+      const data = await prepareCloudDocument(diagram, 1);
       const ref = reference(diagram.id);
       await runTransaction(db, async (tx) => {
         const old = await tx.get(ref);
@@ -229,7 +264,7 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
     async save(diagram: Diagram, expected: number, key = diagram.id) {
       requireConnection();
       const ref = reference(key);
-      const data = encodeCloudDocument(diagram, expected + 1);
+      const data = await prepareCloudDocument(diagram, expected + 1);
       return runTransaction(db, async (tx) => {
         const old = await tx.get(ref);
         const actual = old.exists() ? old.data().revision : null;

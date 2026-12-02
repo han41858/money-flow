@@ -8,12 +8,31 @@ import type {
 import type { Invitation } from '../src/lib/storage/cloudInvites';
 import { Conflict } from '../src/lib/storage/database';
 
+import * as cloudDocument from '../src/lib/storage/cloud';
+
+async function storedThumbnail(diagram: Diagram, revision: number) {
+  // The UI reproduction also runs this fixture against dev, before previews exist.
+  const prepare = Reflect.get(cloudDocument, 'prepareCloudDocument') as
+    | ((
+        diagram: Diagram,
+        revision: number,
+      ) => Promise<ReturnType<typeof cloudDocument.encodeCloudDocument>>)
+    | undefined;
+  if (!prepare) return undefined;
+  const { payload } = await prepare(diagram, revision);
+  const thumbnail: unknown = JSON.parse(
+    new TextDecoder().decode(payload.toUint8Array()),
+  ).thumbnail;
+  return typeof thumbnail === 'string' ? thumbnail : undefined;
+}
+
 type TestRow = {
   diagram: Diagram;
   revision: number;
   fit: false;
   key?: string;
   role?: CloudRole;
+  thumbnail?: string;
 };
 
 export function watchCloudAccess(
@@ -67,12 +86,15 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
   const read = (): TestRow[] => JSON.parse(localStorage.getItem(key) ?? '[]');
   function snapshot(rows = read()) {
     return {
-      entries: rows.map(({ diagram: { id, name, updatedAt }, key, role }) => ({
-        id: key ?? id,
-        name,
-        updatedAt,
-        role,
-      })),
+      entries: rows.map(
+        ({ diagram: { id, name, updatedAt }, key, role, thumbnail }) => ({
+          id: key ?? id,
+          name,
+          updatedAt,
+          role,
+          thumbnail,
+        }),
+      ),
       revisions: new Map(
         rows.map(({ diagram, revision, key }) => [key ?? diagram.id, revision]),
       ),
@@ -113,6 +135,7 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
     async insert(diagram) {
       const row = {
         diagram,
+        thumbnail: await storedThumbnail(diagram, 1),
         revision: 1,
         fit: false,
         key: diagram.id,
@@ -122,13 +145,14 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
       return row;
     },
     async save(diagram, expected, key = diagram.id) {
+      const revision = expected + 1;
+      const thumbnail = await storedThumbnail(diagram, revision);
       const actual = await revisionOf(key);
       if (actual !== expected) throw new Conflict(actual);
-      const revision = expected + 1;
       write(
         read().map((row) =>
           (row.key ?? row.diagram.id) === key
-            ? { ...row, diagram, revision }
+            ? { ...row, diagram, revision, thumbnail }
             : row,
         ),
       );

@@ -45,14 +45,12 @@ export function createModels({
       );
   }
 
-  async function call(
-    agent,
-    body,
-    mode,
-    turn,
-    requestTimeout = limits.requestTimeout,
-  ) {
+  async function call(agent, body, mode, turn) {
     const isCodex = agent === 'codex';
+    const requestTimeout =
+      isCodex && mode === 'development'
+        ? limits.codexDevelopmentRequestTimeout
+        : limits.requestTimeout;
     const name = agents[agent].name;
     const endpoint = isCodex
       ? 'https://api.openai.com/v1/responses'
@@ -253,7 +251,6 @@ export function createModels({
           { ...body, max_output_tokens: limits.codexRetryOutputTokens },
           mode,
           turn,
-          limits.codexRetryRequestTimeout,
         );
       }
       for (

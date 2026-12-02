@@ -119,6 +119,8 @@ export function Sidebar({
                       }
                     >
                       <span
+                        className="node-row__icon"
+                        aria-hidden="true"
                         style={{
                           background:
                             'color-mix(in srgb, ' + color + ' 12%, white)',
@@ -126,8 +128,8 @@ export function Sidebar({
                       >
                         <Icon size={14} />
                       </span>
-                      {n.name}
-                      <ChevronRight size={13} />
+                      <span className="node-row__name">{n.name}</span>
+                      <ChevronRight size={13} aria-hidden="true" />
                     </button>
                   );
                 })}
@@ -142,11 +144,15 @@ export function Sidebar({
                 key={g.id}
                 onClick={() => select({ groups: [g.id], nodes: [], edges: [] })}
               >
-                <span style={{ background: g.color + '33' }}>
+                <span
+                  className="node-row__icon"
+                  aria-hidden="true"
+                  style={{ background: g.color + '33' }}
+                >
                   <Frame size={14} />
                 </span>
-                {g.name}
-                <ChevronRight size={13} />
+                <span className="node-row__name">{g.name}</span>
+                <ChevronRight size={13} aria-hidden="true" />
               </button>
             ))}
           </section>

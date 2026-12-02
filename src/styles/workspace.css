@@ -189,12 +189,23 @@ button:focus-visible {
   color: #343946;
   padding: 5px 6px;
 }
-.node-row > span {
+.node-row__icon,
+.node-row > svg {
+  flex: none;
+}
+.node-row__icon {
   width: 25px;
   height: 25px;
   display: grid;
   place-items: center;
   border-radius: 6px;
+}
+.node-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .node-row > svg:last-child,
 .related > svg:last-child {

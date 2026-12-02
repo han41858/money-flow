@@ -55,12 +55,14 @@ type Session = { auth: Auth; user: User | null };
 type CloudAccess = 'checking' | 'approved' | 'denied' | 'failed';
 
 type CloudPageProps = {
+  home?: boolean;
   sharedUrl?: string;
   invitationHash?: string;
   diagramHash?: string;
 };
 
 function CloudSession({
+  home,
   sharedUrl,
   invitationHash,
   diagramHash,
@@ -299,8 +301,12 @@ function CloudSession({
 
   if (startingHome && !showSessionNotice) return null;
 
+  const pageClass =
+    home && !failed && signIn
+      ? 'library-start cloud-page home-sign-in'
+      : 'library-start cloud-page';
   return (
-    <main className="library-start cloud-page">
+    <main className={pageClass}>
       <h1 className="start-brand">
         <span className="logo-tile">
           <Logo size={30} />

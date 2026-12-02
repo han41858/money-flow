@@ -265,7 +265,7 @@ test('이름에 맞춘 노드 너비·브랜드 배경·유형 아이콘과 화�
   await expect(background).toHaveCount(1);
   expect(await background.getAttribute('stroke')).toBeNull();
   const fill = await background.getAttribute('fill');
-  expect(fill).toBe('#ebc638');
+  expect(fill).toBe('#fff5b0');
   await expect(card.locator(':scope > text')).toHaveCount(1);
   const icon = await card.locator('svg').getAttribute('class');
   const liveEdge = page.locator('.transfer-visual[data-edge-id="salary-a"]');

@@ -25,6 +25,18 @@ const categoryNames = {
   loan: '대출 상환',
 };
 
+const expenseFills = {
+  consumption: '#f2f3f5',
+  saving: '#ecf5e6',
+  loan: '#f7ecfa',
+};
+
+function defaultCardFill(node: MoneyNode) {
+  if (node.type === 'expense') return expenseFills[node.category];
+  if (node.type === 'income') return '#e2f5ee';
+  return '#edf2fa';
+}
+
 export function describe(node: MoneyNode, diagram: Diagram) {
   const institutionId =
     node.type === 'expense' ? undefined : node.institutionId;
@@ -54,7 +66,9 @@ export function describe(node: MoneyNode, diagram: Diagram) {
     kind: kindNames[node.type],
     subtitle,
     color,
-    cardFill: builtInBrand?.cardFill ?? tint(color, 0.18),
+    cardFill:
+      builtInBrand?.cardFill ??
+      (brand ? tint(brand.color, 0.14) : defaultCardFill(node)),
     Icon: kindIcons[node.type],
   };
 }

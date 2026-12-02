@@ -86,15 +86,14 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
   const read = (): TestRow[] => JSON.parse(localStorage.getItem(key) ?? '[]');
   function snapshot(rows = read()) {
     return {
-      entries: rows.map(
-        ({ diagram: { id, name, updatedAt }, key, role, thumbnail }) => ({
-          id: key ?? id,
-          name,
-          updatedAt,
-          role,
-          thumbnail,
-        }),
-      ),
+      entries: rows.map(({ diagram, key, role, thumbnail, revision }) => ({
+        id: key ?? diagram.id,
+        name: diagram.name,
+        updatedAt: diagram.updatedAt,
+        role,
+        thumbnail,
+        previewSource: { revision, readDiagram: () => diagram },
+      })),
       revisions: new Map(
         rows.map(({ diagram, revision, key }) => [key ?? diagram.id, revision]),
       ),

@@ -22,8 +22,8 @@ async function rasterize(svg: Blob, scale: number) {
     image.src = url;
     await image.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth * scale;
-    canvas.height = image.naturalHeight * scale;
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('PNG 이미지를 만들 수 없습니다.');
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -51,10 +51,11 @@ export async function exportImage(
 }
 
 export async function createThumbnail(diagram: Diagram) {
-  const png = await rasterize(
-    await sceneBlob(diagram, undefined, thumbnailMaxSide),
-    1,
-  );
+  const svg = await sceneBlob(diagram, undefined, thumbnailMaxSide);
+  let png = await rasterize(svg, 1);
+  if (png.size > thumbnailMaxBytes) {
+    png = await rasterize(svg, 2 / 3);
+  }
   if (png.size > thumbnailMaxBytes) return undefined;
   return new Promise<string | undefined>((resolve, reject) => {
     const reader = new FileReader();

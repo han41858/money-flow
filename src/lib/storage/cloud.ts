@@ -22,7 +22,15 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 export type CloudRole = 'owner' | 'editor' | 'viewer';
-export type CloudSummary = Summary & { role?: CloudRole; thumbnail?: string };
+export type CloudPreviewSource = {
+  revision: number;
+  readDiagram: () => Diagram;
+};
+export type CloudSummary = Summary & {
+  role?: CloudRole;
+  thumbnail?: string;
+  previewSource?: CloudPreviewSource;
+};
 type Member = {
   ownerId: string;
   diagramId: string;
@@ -62,14 +70,30 @@ function summarize(
     )
       continue;
     let thumbnail: string | undefined;
+    let previewSource: CloudPreviewSource | undefined;
     try {
       if (payload instanceof Bytes) {
-        thumbnail = readThumbnail(parseCloudPayload(payload)?.thumbnail);
+        const parsed = parseCloudPayload(payload);
+        if (parsed && typeof parsed === 'object') {
+          thumbnail = readThumbnail(parsed.thumbnail);
+          delete parsed.thumbnail;
+          previewSource = {
+            revision,
+            readDiagram: () => decodeDiagram(parsed),
+          };
+        }
       }
     } catch {
-      // A preview is optional; the document is validated when opened.
+      // A preview is optional; an unreadable payload must not hide its card.
     }
-    entries.push({ id: row.id, name, updatedAt, role: row.role, thumbnail });
+    entries.push({
+      id: row.id,
+      name,
+      updatedAt,
+      role: row.role,
+      thumbnail,
+      previewSource,
+    });
     revisions.set(row.id, revision);
   }
   entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

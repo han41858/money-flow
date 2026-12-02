@@ -977,14 +977,15 @@ test('로그인 직후 새로 만들기와 저장된 자금 흐름을 바로 선
   ).toHaveCount(0);
 });
 
-test('내 자금 흐름 카드에서 저장된 썸네일과 기본 아이콘을 표시한다', async ({
+test('내 자금 흐름 카드에서 저장된 썸네일, 생성된 썸네일, 빈 흐름 아이콘을 표시한다', async ({
   page,
 }) => {
   await simulateOnline(page);
   await page.addInitScript(() => {
     const toBlob = HTMLCanvasElement.prototype.toBlob;
+    let renders = 0;
     HTMLCanvasElement.prototype.toBlob = function (...args) {
-      document.documentElement.dataset.testPngRendered = 'true';
+      document.documentElement.dataset.testPngRenders = String(++renders);
       toBlob.apply(this, args);
     };
   });
@@ -1007,8 +1008,14 @@ test('내 자금 흐름 카드에서 저장된 썸네일과 기본 아이콘을 
         role: 'editor',
         thumbnail: 'data:image/png;base64,iVBORw0KGgo=',
       },
-    ].map(({ name, role, thumbnail }) => ({
-      diagram: { ...diagram, id: crypto.randomUUID(), name },
+      { name: '빈 흐름', role: 'owner', empty: true },
+    ].map(({ name, role, thumbnail, empty }) => ({
+      diagram: {
+        ...diagram,
+        ...(empty ? { nodes: [], edges: [], groups: [] } : {}),
+        id: crypto.randomUUID(),
+        name,
+      },
       revision: 1,
       fit: false,
       role,
@@ -1036,11 +1043,23 @@ test('내 자금 흐름 카드에서 저장된 썸네일과 기본 아이콘을 
     'datetime',
     example.updatedAt,
   );
-  await expect(legacy.getByTestId('flow-thumbnail-placeholder')).toBeVisible();
-  await expect(corrupt.getByTestId('flow-thumbnail-placeholder')).toBeVisible();
-  await expect(page.locator('html')).not.toHaveAttribute(
-    'data-test-png-rendered',
-    'true',
+  for (const card of [legacy, corrupt]) {
+    await expect
+      .poll(() =>
+        card
+          .locator('img')
+          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+  }
+  await expect(
+    page
+      .getByRole('button', { name: /빈 흐름/ })
+      .getByTestId('flow-thumbnail-placeholder'),
+  ).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-test-png-renders',
+    '2',
   );
 
   const desktopPreview = (await preview.boundingBox())!;
@@ -1064,6 +1083,127 @@ test('내 자금 흐름 카드에서 저장된 썸네일과 기본 아이콘을 
   await expect(page.getByRole('main', { name: '이전 예산' })).toBeVisible();
 });
 
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  test(`별도 세션의 ${viewport.width}×${viewport.height} 목록에서 쓰기 없이 미리보기를 생성한다`, async ({
+    page,
+    browser,
+  }) => {
+    const key = 'test-cloud-documents:test-user';
+    await simulateOnline(page);
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.toBlob = (callback) => callback(null);
+    });
+    await openCloud(page);
+    await restoreSession(page);
+    await page.getByRole('button', { name: 'Google로 로그인' }).click();
+    await authEvent(page, 'test-auth-success');
+    await page.getByRole('button', { name: '새로 만들기' }).click();
+    await page.getByRole('button', { name: '수입 추가' }).click();
+    const readRows = () =>
+      page.evaluate((key) => localStorage.getItem(key) ?? '[]', key);
+    await expect
+      .poll(async () => JSON.parse(await readRows())[0]?.diagram.nodes.length)
+      .toBe(1);
+    const saved = await readRows();
+    expect(JSON.parse(saved)[0].thumbnail).toBeUndefined();
+
+    const readerContext = await browser.newContext({ viewport });
+    try {
+      const reader = await readerContext.newPage();
+      await simulateOnline(reader);
+      await reader.addInitScript(
+        ({ key, saved }) => {
+          // The cloud fixture stores documents per browser context; copy only
+          // the server rows, not the first device's auth or editor state.
+          localStorage.setItem(key, saved);
+          const toBlob = HTMLCanvasElement.prototype.toBlob;
+          let renders = 0;
+          HTMLCanvasElement.prototype.toBlob = function (...args) {
+            document.documentElement.dataset.testPngRenders = String(++renders);
+            if (renders === 1) {
+              document.addEventListener(
+                'test-release-preview',
+                () => toBlob.apply(this, args),
+                { once: true },
+              );
+            } else {
+              toBlob.apply(this, args);
+            }
+          };
+        },
+        { key, saved },
+      );
+      await openCloud(reader);
+      await restoreSession(reader);
+      await reader.getByRole('button', { name: 'Google로 로그인' }).click();
+      await authEvent(reader, 'test-auth-success');
+      const card = reader.getByRole('button', { name: /새 자금 흐름/ });
+      await expect(
+        card.getByTestId('flow-thumbnail-placeholder'),
+      ).toBeVisible();
+      await expect(card).toBeEnabled();
+      await expect(reader.locator('html')).toHaveAttribute(
+        'data-test-png-renders',
+        '1',
+      );
+      await reader.evaluate(() =>
+        document.dispatchEvent(new Event('test-release-preview')),
+      );
+      await expect
+        .poll(() =>
+          card
+            .locator('img')
+            .evaluate((img: HTMLImageElement) => img.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      expect(
+        await reader.evaluate((key) => localStorage.getItem(key), key),
+      ).toBe(saved);
+
+      const previousImage = await card.locator('img').getAttribute('src');
+      const revised = await reader.evaluate(
+        ({ key, diagram }) => {
+          const [row] = JSON.parse(localStorage.getItem(key) ?? '[]');
+          row.revision += 1;
+          row.diagram = {
+            ...diagram,
+            id: row.diagram.id,
+            name: '다른 기기에서 갱신',
+          };
+          const json = JSON.stringify([row]);
+          localStorage.setItem(key, json);
+          window.dispatchEvent(new StorageEvent('storage', { key }));
+          return json;
+        },
+        { key, diagram: example },
+      );
+      const updated = reader.getByRole('button', {
+        name: /다른 기기에서 갱신/,
+      });
+      await expect(updated.locator('img')).toHaveAttribute(
+        'src',
+        /^data:image\/png;base64,/,
+      );
+      await expect(updated.locator('img')).not.toHaveAttribute(
+        'src',
+        previousImage!,
+      );
+      await expect(reader.locator('html')).toHaveAttribute(
+        'data-test-png-renders',
+        '2',
+      );
+      expect(
+        await reader.evaluate((key) => localStorage.getItem(key), key),
+      ).toBe(revised);
+    } finally {
+      await readerContext.close();
+    }
+  });
+}
+
 test('클라우드 저장으로 PNG 썸네일을 갱신하고 렌더링 실패에도 본문을 저장한다', async ({
   page,
 }) => {
@@ -1086,11 +1226,31 @@ test('클라우드 저장으로 PNG 썸네일을 갱신하고 렌더링 실패�
     });
   const initial = (await saved())?.thumbnail;
   const addIncome = page.getByRole('button', { name: '수입 추가' });
+  await page.evaluate(() => {
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    const sizes: number[] = [];
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+      sizes.push(Math.max(this.width, this.height));
+      document.documentElement.dataset.testPngSizes = JSON.stringify(sizes);
+      if (sizes.length === 1) {
+        callback(
+          new Blob([new Uint8Array(48 * 1024 + 1)], { type: 'image/png' }),
+        );
+      } else {
+        toBlob.call(this, callback, ...args);
+      }
+    };
+  });
   await addIncome.click();
   await expect.poll(saved).toMatchObject({
     count: 1,
     thumbnail: expect.stringMatching(/^data:image\/png;base64,/),
   });
+  const sizes = JSON.parse(
+    (await page.locator('html').getAttribute('data-test-png-sizes')) ?? '[]',
+  );
+  expect(sizes).toHaveLength(2);
+  expect(sizes[1]).toBeLessThan(sizes[0]);
   const first = (await saved())!.thumbnail;
   expect(first).not.toBe(initial);
   await page.reload();
@@ -1104,8 +1264,18 @@ test('클라우드 저장으로 PNG 썸네일을 갱신하고 렌더링 실패�
   });
   await addIncome.click();
   await expect.poll(saved).toEqual({ count: 2, thumbnail: null });
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.toBlob = (callback) => {
+      document.documentElement.dataset.testPngFailed = 'true';
+      callback(null);
+    };
+  });
   await page.reload();
   await restoreSession(page);
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-test-png-failed',
+    'true',
+  );
   await expect(card.getByTestId('flow-thumbnail-placeholder')).toBeVisible();
   await card.click();
   await expect(editor.locator('.react-flow__node')).toHaveCount(2);

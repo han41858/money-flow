@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { PanelLeft, Plus } from 'lucide-react';
 import { useHomeStartup } from './HomeStartup';
+import {
+  CloudFlowPreview,
+  createCloudPreviewQueue,
+} from '../features/diagrams/CloudFlowPreview';
 import { Logo } from './Logo';
 import { Metrics } from './Metrics';
 import { ResponsivePanel } from './ResponsivePanel';
@@ -339,35 +343,9 @@ const savedAt = new Intl.DateTimeFormat('ko-KR', {
   timeStyle: 'short',
 });
 
-function CloudFlowPreview({ thumbnail }: { thumbnail?: string }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="startup-card-preview" aria-hidden="true">
-      {thumbnail && !failed ? (
-        <img src={thumbnail} alt="" onError={() => setFailed(true)} />
-      ) : (
-        <svg
-          data-testid="flow-thumbnail-placeholder"
-          width="36"
-          height="36"
-          viewBox="0 0 36 36"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          focusable="false"
-        >
-          <rect x="3" y="13" width="10" height="10" rx="2" />
-          <rect x="23" y="3" width="10" height="10" rx="2" />
-          <rect x="23" y="23" width="10" height="10" rx="2" />
-          <path d="M13 18h5M18 8v20M18 8h5M18 28h5" />
-        </svg>
-      )}
-    </span>
-  );
-}
-
 export function App({ accountAction }: { accountAction?: ReactNode }) {
   const [clipboard, setClipboard] = useState<NodeClipboard | null>(null);
+  const [previewQueue] = useState(createCloudPreviewQueue);
   useEffect(() => {
     void start({ retryCloudError: false });
   }, []);
@@ -432,8 +410,12 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
                     >
                       {cloud && (
                         <CloudFlowPreview
-                          key={entry.thumbnail}
-                          thumbnail={entry.thumbnail}
+                          key={JSON.stringify([
+                            entry.previewSource?.revision,
+                            entry.thumbnail,
+                          ])}
+                          entry={entry}
+                          queue={previewQueue}
                         />
                       )}
                       <span

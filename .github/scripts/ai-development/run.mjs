@@ -42,6 +42,7 @@ import {
   baseBranch,
   createGitHub,
   fingerprint,
+  isCodexDevelopmentTimeout,
   issueMarker,
   repository,
   safeText,
@@ -940,7 +941,9 @@ try {
                 ? 'validation_failed'
                 : error instanceof UiSpecUnread
                   ? 'ui_spec_unread'
-                  : 'run_error';
+                  : isCodexDevelopmentTimeout(message)
+                    ? 'codex_development_timeout'
+                    : 'run_error';
     if (error instanceof ValidationFailure)
       state.validationStage = error.stage ?? null;
     if (error instanceof BaselineFailure) state.validationStage = 'test:e2e';

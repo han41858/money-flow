@@ -293,6 +293,8 @@ h1 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 13px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 .metrics:has(.loan) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -300,9 +302,6 @@ h1 {
 .loan .metric-icon {
   background: #e7edf6;
   color: #3f628a;
-}
-.metric strong {
-  overflow-wrap: anywhere;
 }
 @media (max-width: 900px) {
   .metrics:has(.loan) {
@@ -335,16 +334,22 @@ h1 {
   background: #edf1da;
   color: #667429;
 }
+.metric > div {
+  min-width: 0;
+}
 .metric > div > span {
   display: block;
   font-size: 12px;
   color: #5d626c;
 }
 .metric strong {
+  display: block;
   font-size: clamp(19px, 1.75vw, 27px);
   font-weight: 720;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.05em;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .metric small {
   font-size: 0.6em;

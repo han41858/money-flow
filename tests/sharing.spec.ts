@@ -95,6 +95,15 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
   await expect(
     viewer.getByRole('button', { name: /이름 수정$|유형 수정$/ }),
   ).toHaveCount(0);
+  const totals = viewer
+    .locator('.react-flow__node-money')
+    .filter({ has: viewer.getByText('공동 생활비 통장', { exact: true }) })
+    .locator('.node-totals');
+  await expect(totals.getByText('560만', { exact: true })).toBeVisible();
+  const incoming = '들어온 합계 5,600,000원';
+  const total = totals.getByRole('img', { name: incoming });
+  await total.focus();
+  await expect(total.getByText(incoming, { exact: true })).toBeVisible();
   await viewer
     .locator('.react-flow__node-money')
     .filter({ hasText: '급여 A' })

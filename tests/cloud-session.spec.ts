@@ -309,6 +309,80 @@ for (const outcome of ['ready', 'login', 'error'] as const) {
   });
 }
 
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  test(`기본 진입에서 Google 로그인 버튼에 접근할 수 있다 (${viewport.width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await simulateOnline(page);
+    await openConfiguredApp(page, '', { styles: true });
+    await restoreSession(page);
+
+    const brand = page.getByRole('heading', { name: 'Money Flow' });
+    const login = page.getByRole('button', { name: 'Google로 로그인' });
+    await expect(brand).toBeVisible();
+    await expect(login).toBeEnabled();
+
+    async function expectLoginLayout(width: number) {
+      const brandBox = (await brand.boundingBox())!;
+      const loginBox = (await login.boundingBox())!;
+      expect(loginBox.x).toBeGreaterThanOrEqual(0);
+      expect(loginBox.x + loginBox.width).toBeLessThanOrEqual(width);
+      expect(
+        await login.evaluate(
+          (button) => button.scrollWidth <= button.clientWidth,
+        ),
+      ).toBe(true);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+
+      const gap = loginBox.y - brandBox.y - brandBox.height;
+      if (width <= 720) {
+        for (const box of [brandBox, loginBox]) {
+          expect(
+            Math.abs(box.x + box.width / 2 - width / 2),
+          ).toBeLessThanOrEqual(1);
+        }
+        expect(gap).toBeGreaterThanOrEqual(8);
+        expect(gap).toBeLessThanOrEqual(24);
+      }
+      return gap;
+    }
+
+    const initialGap = await expectLoginLayout(viewport.width);
+    await login.click();
+    await expect(page.getByRole('status')).toHaveText(
+      'Google 로그인 창에서 계속하세요.',
+    );
+    await authEvent(page, 'test-auth-failure', 'auth/network-request-failed');
+    const alert = page.getByRole('alert');
+    await expect(alert).toBeVisible();
+    await expect(alert).not.toBeEmpty();
+    await expect(login).toBeEnabled();
+    expect(await expectLoginLayout(viewport.width)).toBeCloseTo(initialGap, 0);
+    await expect(login).toBeInViewport({ ratio: 1 });
+    await login.click({ trial: true });
+
+    if (viewport.width === 320) {
+      for (const size of [
+        { width: 568, height: 320 },
+        { width: 320, height: 160 },
+        viewport,
+      ]) {
+        await page.setViewportSize(size);
+        expect(await expectLoginLayout(size.width)).toBeCloseTo(initialGap, 0);
+        await expect(alert).toBeVisible();
+        await login.click({ trial: true });
+      }
+    }
+  });
+}
+
 test('설정된 클라우드는 로그아웃 상태에서 로컬 흐름 DB만 삭제한다', async ({
   page,
 }) => {

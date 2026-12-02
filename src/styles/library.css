@@ -206,6 +206,32 @@
   background: #f4f7fd;
 }
 
+@media (max-width: 720px) {
+  .cloud-page.home-sign-in {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding-block: 16px;
+    gap: 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .home-sign-in .start-brand,
+  .home-sign-in p {
+    margin: 0;
+  }
+
+  .home-sign-in .google-sign-in {
+    box-sizing: border-box;
+  }
+}
+
 .cloud-account-actions {
   margin-block: 12px;
 }

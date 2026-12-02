@@ -48,6 +48,7 @@ function Root() {
       >
         {diagram || cloudSyncEnabled ? (
           <CloudPage
+            home={home}
             sharedUrl={shared ? url : undefined}
             invitationHash={invitation ? hash : undefined}
             diagramHash={diagram ? hash : undefined}

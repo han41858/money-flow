@@ -226,6 +226,92 @@ async function emptyGroupPoint(region: Locator) {
   return { x: box.x + 28, y: box.y + box.height - 24 };
 }
 
+test('노드와 그룹은 포커스·선택·드래그가 겹쳐도 강조를 한 겹만 표시한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const node = {
+    ...example.nodes.find((item) => item.type === 'account')!,
+    groupId: undefined,
+    position: { x: 0, y: 0 },
+  };
+  const group = {
+    ...example.groups[0],
+    parentId: undefined,
+    position: { x: 240, y: 0 },
+    width: 240,
+    height: 180,
+  };
+  await openExample(page, {
+    ...example,
+    nodes: [node],
+    groups: [group],
+    edges: [],
+  });
+  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await page.getByRole('button', { name: '전체 보기' }).click();
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
+
+  const card = page.locator(`[data-id="${node.id}"] .money-node`);
+  const region = page.locator(`[data-id="group:${group.id}"] .group-region`);
+  for (const [surface, dragPoint, movingRing, selectionWidth] of [
+    [card, bodyPoint, dragRing, '3px'],
+    [region, emptyGroupPoint, groupDragRing, '2px'],
+  ] as const) {
+    const wrapper = surface.locator('..');
+    const focusWithTab = async () => {
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press('Tab');
+        if (
+          await wrapper.evaluate((element) => element.matches(':focus-visible'))
+        )
+          break;
+      }
+      await expect(wrapper).toBeFocused();
+    };
+
+    const expectFocusOutline = async () => {
+      await expect(surface).toHaveCSS('outline-color', 'rgb(33, 53, 100)');
+      await expect(surface).toHaveCSS('outline-style', 'solid');
+      await expect(surface).toHaveCSS('outline-width', '3px');
+    };
+
+    await focusWithTab();
+    const hover = await dragPoint(surface);
+    await page.mouse.move(hover.x, hover.y);
+    await expect(surface).toHaveCSS('box-shadow', 'none');
+    await expectFocusOutline();
+
+    if (surface === card) await selectNode(wrapper);
+    else await region.locator('.group-name-trigger').click();
+    await expect(surface).toHaveClass(/\bactive\b/);
+
+    for (const cancel of [false, true]) {
+      const start = await dragPoint(surface);
+      await page.mouse.move(start.x, start.y);
+      await expect(surface).toHaveCSS('box-shadow', 'none');
+      await page.mouse.down();
+      await expect(surface).not.toHaveCSS('box-shadow', movingRing);
+      await page.mouse.move(start.x + 42, start.y + 20, { steps: 8 });
+      await expect(surface).toHaveCSS('box-shadow', movingRing);
+      await expect(surface).toHaveCSS('outline-style', 'none');
+
+      if (cancel) {
+        await page.locator('.react-flow').dispatchEvent('pointercancel');
+        await expect(surface).toHaveCSS('box-shadow', 'none');
+        await expect(surface).toHaveCSS('outline-width', selectionWidth);
+      }
+      await page.mouse.up();
+      await expect(surface).toHaveCSS('box-shadow', 'none');
+      await expect(surface).toHaveCSS('outline-width', selectionWidth);
+    }
+
+    await focusWithTab();
+    await expectFocusOutline();
+    await expect(surface).toHaveCSS('box-shadow', 'none');
+  }
+});
+
 test('그룹 제목과 빈 공간에서 포인터가 가리키는 그룹만 강조한다', async ({
   page,
 }) => {

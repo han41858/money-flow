@@ -18,6 +18,10 @@
   background: #e7eaf2;
 }
 .group-region {
+  --object-ring-inset: inset;
+  --object-selection-outline: 2px solid
+    color-mix(in srgb, var(--group-outline) 68%, #25304a);
+  --object-selection-offset: 2px;
   width: 100%;
   height: 100%;
   border: 1.5px dashed var(--group-outline);
@@ -26,26 +30,6 @@
 }
 .react-flow__node-region.draggable .group-region {
   cursor: grab;
-}
-/* Region wrappers are siblings in the DOM, so only the hit region hovers. */
-@media (hover: hover) {
-  [data-port-mode='idle']:not(
-      [data-panning],
-      [data-node-dragging],
-      [data-group-resizing]
-    )
-    .react-flow__node-region.draggable
-    .group-region:hover:not(
-      :has(:is(.nodrag, .react-flow__resize-control):hover)
-    ) {
-    box-shadow: inset 0 0 0 2px #21356440;
-  }
-}
-/* Inset feedback leaves the separate outer selection and focus outlines intact. */
-[data-port-mode='idle'][data-group-dragging]:not([data-panning])
-  .react-flow__node-region.is-moving
-  .group-region {
-  box-shadow: inset 0 0 0 3px #213564b3;
 }
 /* Keep the drag cursor across canvas surfaces without overriding controls. */
 [data-port-mode='idle'][data-group-dragging]
@@ -60,8 +44,6 @@
 }
 .group-region.active {
   border-style: solid;
-  outline: 2px solid color-mix(in srgb, var(--group-outline) 68%, #25304a);
-  outline-offset: 2px;
 }
 .group-title {
   display: flex;

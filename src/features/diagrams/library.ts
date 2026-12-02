@@ -446,10 +446,11 @@ function listen() {
   });
 }
 
-export async function start() {
+export async function start({ retryCloudError = true } = {}) {
   if (state().session) return true;
   listen();
-  if (cloud) return state().error ? retrySave() : true;
+  // The home must show a watch failure that arrived before its module loaded.
+  if (cloud) return retryCloudError && state().error ? retrySave() : true;
   return action(async () => {
     await refresh();
     if (state().entries.length) return;

@@ -5,13 +5,15 @@ import { point, port, selectNode } from './gestures';
 
 test('연결선 레이블에서 고정 금액과 범위를 직접 수정한다', async ({ page }) => {
   await openExample(page);
-  const totals = page.locator('[data-id="joint"] .node-totals text');
+  const account = page.locator('[data-id="joint"]');
+  const totals = account.locator('.node-total > span:first-child');
   await expect(totals).toHaveText(['560만', '228~258만']);
-  await expect(totals.first()).toHaveAttribute('text-anchor', 'start');
-  await expect(totals.last()).toHaveAttribute('text-anchor', 'end');
-  expect(await totals.first().getAttribute('y')).toBe(
-    await totals.last().getAttribute('y'),
-  );
+  const card = (await account.locator('.money-node > svg').boundingBox())!;
+  const left = (await totals.first().boundingBox())!;
+  const right = (await totals.last().boundingBox())!;
+  expect(left.x).toBeCloseTo(card.x, 0);
+  expect(right.x + right.width).toBeCloseTo(card.x + card.width, 0);
+  expect(left.y).toBeCloseTo(right.y, 0);
   await expect(page.locator('[data-id="income-a"] .node-totals')).toHaveCount(
     0,
   );

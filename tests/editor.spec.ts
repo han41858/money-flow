@@ -1,6 +1,59 @@
 import { openExample } from './exampleFixture';
 import { test, expect, type Locator } from '@playwright/test';
 import { connect, point, port, selectNode } from './gestures';
+import { example } from '../src/app/example';
+
+test('계좌 아래 합계를 축약하고 마우스와 Tab으로 정확한 금액을 확인한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openExample(page, {
+    ...example,
+    edges: example.edges.map((edge) => {
+      if (edge.target === 'joint') return { ...edge, min: 0, max: 0 };
+      if (edge.id === 'card-payment') {
+        return { ...edge, min: 4_002_625, max: 5_802_625 };
+      }
+      return edge;
+    }),
+  });
+
+  const account = page.locator('.react-flow__node-money[data-id="joint"]');
+  await expect(account).toBeInViewport();
+  const totals = account.locator('.node-totals');
+  await expect(totals.getByText('0', { exact: true })).toBeVisible();
+  await expect(totals.getByText('약 500~680만', { exact: true })).toBeVisible();
+  const exactRange = '나간 합계 5,002,625원 ~ 6,802,625원';
+  const exactZero = '들어온 합계 0원';
+  const range = totals.getByRole('img', { name: exactRange });
+  const zero = totals.getByRole('img', { name: exactZero });
+  const rangeTooltip = range.getByText(exactRange, { exact: true });
+  const zeroTooltip = zero.getByText(exactZero, { exact: true });
+  await expect(rangeTooltip).toBeHidden();
+  await range.hover();
+  await expect(rangeTooltip).toBeVisible();
+  await zero.hover();
+  await expect(zeroTooltip).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(zeroTooltip).toBeHidden();
+
+  const kind = account.getByRole('button', { name: '계좌 유형 수정' });
+  await kind.focus();
+  await page.keyboard.press('Tab');
+  await expect(zero).toBeFocused();
+  await expect(zeroTooltip).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(range).toBeFocused();
+  await expect(rangeTooltip).toBeVisible();
+  await expect(zeroTooltip).toBeHidden();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(kind).toBeFocused();
+
+  await selectNode(account);
+  const inspector = page.getByRole('complementary', { name: '속성 패널' });
+  await expect(inspector.getByText('5,002,625원 ~ 6,802,625원')).toBeVisible();
+});
 
 test('빈 캔버스에서 급여 → 계좌 → 생활비를 그리고 금액·배치·삭제를 되돌린다', async ({
   page,

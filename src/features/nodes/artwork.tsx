@@ -36,13 +36,14 @@ export function NodeArtwork({
 }: Props) {
   const { cardFill, Icon } = data.appearance;
   const { width, height } = size;
+  const showTotals = !decorative && data.totals.length > 0;
   return (
     <svg
       x={x}
       y={y}
       width={width}
       height={height}
-      overflow={data.totals.length ? 'visible' : undefined}
+      overflow={showTotals ? 'visible' : undefined}
       fontFamily={cardFont}
       role={decorative ? undefined : 'img'}
       aria-hidden={decorative || undefined}
@@ -76,7 +77,7 @@ export function NodeArtwork({
       >
         {label}
       </text>
-      {data.totals.length ? (
+      {showTotals ? (
         <g className="node-totals" pointerEvents="none">
           {layoutTotals(data.totals, width, measure).map(
             ({ label, side, x }) => (

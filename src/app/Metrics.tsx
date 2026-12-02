@@ -6,7 +6,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Diagram } from '../types/diagram';
-import { amountLabel, difference, sum } from '../features/edges/money';
+import { difference, sum } from '../features/edges/money';
+
+const wonNumber = new Intl.NumberFormat('ko-KR', {
+  maximumFractionDigits: 20,
+});
 
 function Summary({
   icon: Icon,
@@ -27,7 +31,13 @@ function Summary({
       <div>
         <span>{label}</span>
         <strong>
-          {amountLabel(value.min, value.max)}
+          {wonNumber.format(value.min || 0)}
+          {value.min !== value.max && (
+            <>
+              ~<wbr />
+              {wonNumber.format(value.max || 0)}
+            </>
+          )}
           <small>원</small>
         </strong>
       </div>

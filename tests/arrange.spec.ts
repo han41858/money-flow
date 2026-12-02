@@ -146,6 +146,189 @@ test('자동 정렬에서 두 수입의 합류와 별도 지출 분기를 유지
   }
 });
 
+for (const blocked of [false, true]) {
+  test(
+    blocked
+      ? '하위 그룹이 일대일 연결의 대상 행을 차지하면 가장 가까운 쪽으로 지출을 옮긴다'
+      : '하위 그룹 카드와 부모 그룹 지출의 일대일 연결을 같은 행으로 정렬한다',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const parent = {
+        ...example.groups[2],
+        id: 'parent',
+        position: { x: 300, y: 0 },
+        width: 1000,
+        height: 820,
+      };
+      const child = {
+        ...parent,
+        id: 'child',
+        name: '중첩 카드 그룹',
+        parentId: parent.id,
+        position: { x: 340, y: 365 },
+        width: 600,
+        height: 415,
+      };
+      const nodes: typeof example.nodes = [
+        {
+          id: 'outside',
+          type: 'account',
+          name: '바깥 계좌',
+          position: { x: 0, y: 140 },
+        },
+        {
+          id: 'parent-account',
+          type: 'account',
+          name: '부모 계좌',
+          groupId: parent.id,
+          position: { x: 380, y: 60 },
+        },
+        ...['parent-bill-a', 'parent-bill-b'].map((id, index) => ({
+          id,
+          type: 'expense' as const,
+          category: 'consumption' as const,
+          name: `부모 지출 ${index + 1}`,
+          groupId: parent.id,
+          position: { x: 380, y: 165 + index * 105 },
+        })),
+        ...['child-card-a', 'source-card', 'child-card-b'].map((id, index) => ({
+          id,
+          type: 'card' as const,
+          name: `중첩 카드 ${index + 1}`,
+          groupId: child.id,
+          position: { x: 380, y: 410 + index * 115 },
+        })),
+        {
+          id: 'target-expense',
+          type: 'expense',
+          category: 'consumption',
+          name: '연결 지출',
+          groupId: parent.id,
+          position: { x: 985, y: 70 },
+        },
+      ];
+      const edges = nodes.slice(1, -1).map(({ id }, index) => ({
+        id: `fund-${id}`,
+        source: 'outside',
+        target: id,
+        min: 10000 + index * 1000,
+        max: 10000 + index * 1000,
+      }));
+      edges.push({
+        id: 'nested-payment',
+        source: 'source-card',
+        target: 'target-expense',
+        min: 7890,
+        max: 7890,
+      });
+      if (blocked) {
+        nodes.push({
+          id: 'child-bill',
+          type: 'expense',
+          category: 'consumption',
+          name: '중첩 지출',
+          groupId: child.id,
+          position: { x: 680, y: 640 },
+        });
+        edges.push({
+          id: 'child-payment',
+          source: 'child-card-b',
+          target: 'child-bill',
+          min: 8000,
+          max: 8000,
+        });
+      }
+      await openExample(page, {
+        ...example,
+        groups: [parent, child],
+        nodes,
+        edges,
+      });
+      await page.getByRole('button', { name: '자동 정렬' }).click();
+
+      await expect
+        .poll(async () => {
+          const saved = await page.evaluate(
+            (id) =>
+              new Promise<typeof example | undefined>((resolve, reject) => {
+                const open = indexedDB.open('money-flow', 2);
+                open.onerror = () => reject(open.error);
+                open.onsuccess = () => {
+                  const db = open.result;
+                  const read = db
+                    .transaction('diagrams')
+                    .objectStore('diagrams')
+                    .get(id);
+                  read.onerror = () => reject(read.error);
+                  read.onsuccess = () => resolve(read.result?.diagram);
+                  db.close();
+                };
+              }),
+            example.id,
+          );
+          const byId = new Map(saved?.nodes.map((node) => [node.id, node]));
+          const expense = byId.get('target-expense');
+          return {
+            arranged:
+              !!expense &&
+              (expense.position.x !== 985 || expense.position.y !== 70),
+            groupIds: nodes.map(({ id }) => byId.get(id)?.groupId),
+            childParent: saved?.groups.find(({ id }) => id === child.id)
+              ?.parentId,
+          };
+        })
+        .toEqual({
+          arranged: true,
+          groupIds: nodes.map(({ groupId }) => groupId),
+          childParent: parent.id,
+        });
+
+      const card = (id: string) =>
+        page.locator(`[data-id="${id}"] .money-node > svg`);
+      const group = (id: string) => page.locator(`[data-id="group:${id}"]`);
+      const [source, target, childBox, parentBox] = await Promise.all([
+        bounds(card('source-card')),
+        bounds(card('target-expense')),
+        bounds(group(child.id)),
+        bounds(group(parent.id)),
+      ]);
+      expect(target.x).toBeGreaterThan(source.x + source.width);
+      expect(overlaps(target, childBox)).toBe(false);
+      for (const [member, region] of [
+        [source, childBox],
+        [childBox, parentBox],
+        [target, parentBox],
+      ]) {
+        expect(member.x).toBeGreaterThan(region.x);
+        expect(member.x + member.width).toBeLessThan(region.x + region.width);
+        expect(member.y).toBeGreaterThan(region.y);
+        expect(member.y + member.height).toBeLessThan(region.y + region.height);
+      }
+      if (blocked) {
+        const sourceOffset = centerY(source) - centerY(childBox);
+        const targetOffset = centerY(target) - centerY(childBox);
+        expect(Math.abs(targetOffset)).toBeGreaterThan(
+          (childBox.height + target.height) / 2,
+        );
+        if (Math.abs(sourceOffset) > 0.5) {
+          expect(Math.sign(targetOffset)).toBe(Math.sign(sourceOffset));
+        }
+      } else {
+        expect(Math.abs(centerY(source) - centerY(target))).toBeLessThan(1);
+        expect(target.x).toBeGreaterThan(childBox.x + childBox.width);
+        const label = await bounds(
+          page.locator('.edge-label').filter({ hasText: /7,890/ }),
+        );
+        expect(label.x).toBeGreaterThan(source.x + source.width);
+        expect(label.x + label.width).toBeLessThan(target.x);
+        for (const node of nodes) {
+          expect(overlaps(label, await bounds(card(node.id)))).toBe(false);
+        }
+      }
+    },
+  );
+}
+
 test('빈 그룹을 추가해도 노드와 연결선은 그대로이고 빈 그룹은 각 범위의 마지막 열 뒤에 놓인다', async ({
   page,
   browser,

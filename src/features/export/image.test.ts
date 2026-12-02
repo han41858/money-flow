@@ -2,11 +2,15 @@ import { expect, test } from 'vitest';
 import { example } from '../../app/example';
 import { renderSvg } from './scene';
 import { amountLabel } from '../edges/money';
+import { groupAppearance } from '../groups/presentation';
 test('모든 노드·금액·그룹을 순수 SVG로 만들고 XML 문자를 이스케이프한다', () => {
   const svg = renderSvg({ ...example, name: 'A & <B>' }, new Map());
   for (const item of [...example.nodes, ...example.groups])
     expect(svg).toContain(item.name);
-  for (const g of example.groups) expect(svg).toContain(g.color);
+  for (const group of example.groups) {
+    const { fill, outline } = groupAppearance(group.color);
+    expect(svg).toContain(`fill="${fill}" stroke="${outline}"`);
+  }
   for (const e of example.edges)
     expect(svg).toContain(amountLabel(e.min, e.max));
   expect(svg.match(/<path\b[^>]*\bclass="transfer-arrow"/g)).toHaveLength(

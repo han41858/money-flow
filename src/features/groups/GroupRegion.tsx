@@ -4,11 +4,13 @@ import { useRef, useState, type CSSProperties } from 'react';
 import { onEditKey } from '../../lib/editing';
 import { editor } from '../editor/store';
 import { minGroupSize, type Group } from './geometry';
+import { groupAppearance } from './presentation';
 
 export type RegionNode = Node<{ group: Group; readOnly?: boolean }, 'region'>;
 
 export function GroupRegion({ data, selected }: NodeProps<RegionNode>) {
   const { group } = data;
+  const { fill, outline } = groupAppearance(group.color);
   const [draft, setDraft] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -26,7 +28,9 @@ export function GroupRegion({ data, selected }: NodeProps<RegionNode>) {
   return (
     <div
       className={'group-region' + (selected ? ' active' : '')}
-      style={{ '--group-color': group.color } as CSSProperties}
+      style={
+        { '--group-fill': fill, '--group-outline': outline } as CSSProperties
+      }
     >
       <div className="group-title">
         <Frame size={13} aria-hidden="true" />

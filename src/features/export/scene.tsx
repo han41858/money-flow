@@ -4,6 +4,7 @@ import { buildGraph, type FlowNode, type FlowEdge } from '../editor/graph';
 import { transferRoute } from '../edges/route';
 import type { Box } from '../edges/geometry';
 import type { NodeSizes, Group } from '../groups/geometry';
+import { groupAppearance } from '../groups/presentation';
 import {
   cardLabel,
   layoutTotals,
@@ -54,6 +55,7 @@ class Bounds {
 
 function groupShape(group: Group, bounds: Bounds, measure: MeasureText) {
   const { x, y } = group.position;
+  const { fill, outline } = groupAppearance(group.color);
   bounds.include(x - 1, y - 1, group.width + 2, group.height + 2);
   const width = Math.max(1, group.width - 24);
   const textLength = measure(group.name, 13, true) > width ? width : undefined;
@@ -65,9 +67,8 @@ function groupShape(group: Group, bounds: Bounds, measure: MeasureText) {
         width={group.width}
         height={group.height}
         rx={12}
-        fill={group.color}
-        fillOpacity={0.12}
-        stroke={group.color}
+        fill={fill}
+        stroke={outline}
       />
       <text
         x={x + 12}

@@ -62,6 +62,9 @@ export function browserResults(report) {
               ? spec.file
               : `tests/${spec.file}`,
             title: spec.title,
+            ...(Number.isSafeInteger(spec.line) && spec.line > 0
+              ? { line: spec.line }
+              : {}),
             status: test.status,
             outcome: test.results?.at(-1)?.status,
             expected: test.expectedStatus,

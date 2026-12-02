@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { CorrectableEditError } from './workspace.mjs';
+import { diagnosticPath } from './diagnostics.mjs';
 import {
   agents,
   ClaudeThinkingRejection,
@@ -150,6 +151,7 @@ export function createModels({
     async run({
       agent,
       mode,
+      candidateRound,
       instructions,
       context,
       inspect,
@@ -299,7 +301,27 @@ export function createModels({
             );
           toolCalls++;
           const input = isCodex ? parseJSON(args) : args;
-          const output = invokeTool(inspect, name, input);
+          const output = invokeTool(
+            (tool, args) =>
+              inspect(tool, args, (file, line) => {
+                const path = diagnosticPath(file);
+                if (path)
+                  console.log(
+                    JSON.stringify({
+                      event: 'model_file_read',
+                      agent,
+                      mode,
+                      candidate: candidateRound,
+                      request: turn,
+                      tool,
+                      path,
+                      line,
+                    }),
+                  );
+              }),
+            name,
+            input,
+          );
           if (!isCodex && mode === 'review')
             observedReads.push({ name, input, output });
           return output;

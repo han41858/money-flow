@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { safeText, Stop } from './github.mjs';
+import { diagnosticLocations } from './diagnostics.mjs';
 import {
   browserResults,
   browserTargetsArgs,
@@ -72,6 +73,11 @@ export class ValidationFailure extends Stop {
     super(description + '. Actions 로그에서 상세 내용을 확인하세요.');
     this.stage = stage;
     this.browser = browser;
+    this.command =
+      stage === firestoreStage
+        ? ['firebase', ...firestoreArgs].join(' ')
+        : stage && `pnpm ${packageScript(stage)}`;
+    this.locations = diagnosticLocations(output, browser);
     this.diagnostics = output
       .slice(-4500)
       .split('\n')
@@ -300,11 +306,27 @@ export class ReproductionFailure extends ValidationFailure {
   constructor(message, failure) {
     super(stages.indexOf(browserStage) + 20);
     this.stage = 'UI 재현';
+    this.command = failure?.command ?? `pnpm ${packageScript(browserStage)}`;
+    this.locations = failure?.locations ?? [];
     this.message = message;
     this.diagnostics = [safeText(message), failure?.diagnostics]
       .filter(Boolean)
       .join('\n');
   }
+}
+
+export function validationProgress(error) {
+  if (!(error instanceof ValidationFailure) || !error.command)
+    return error.message;
+  const phase =
+    error instanceof ReproductionFailure ? '기준 버전 재현' : '후보 격리 검사';
+  return [
+    error.message,
+    `**${phase} · \`${error.command}\`**`,
+    error.locations.map((location) => `- ${location}`).join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 export function retryValidationStage(

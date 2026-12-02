@@ -63,6 +63,9 @@ test('그룹 편집·드래그·리사이즈·삭제 뒤 노드와 그룹 간 �
   await name.fill('취소할 이름');
   await expect(name).toHaveCSS('cursor', 'text');
   const input = (await name.boundingBox())!;
+  await page.mouse.move(input.x + 4, input.y + input.height / 2);
+  await expect(name).toHaveCSS('cursor', 'text');
+  await expect(title.locator('..')).toHaveCSS('box-shadow', 'none');
   const titleBeforeSelection = (await title.boundingBox())!;
   await dragFrom(
     page,
@@ -102,12 +105,14 @@ test('그룹 편집·드래그·리사이즈·삭제 뒤 노드와 그룹 간 �
   expect((await income.boundingBox())!.x - before.x).toBeCloseTo(dx, 0);
   await expect(path).not.toHaveAttribute('d', oldPath!);
   const width = await page.getByLabel('너비 (px)').inputValue();
-  await drag(
-    page,
-    region.locator('.react-flow__resize-control.handle.bottom.right'),
-    35,
-    22,
+  const corner = region.locator(
+    '.react-flow__resize-control.handle.bottom.right',
   );
+  const cornerPoint = await point(corner);
+  await page.mouse.move(cornerPoint.x, cornerPoint.y);
+  expect(await cursorAt(page, cornerPoint)).toBe('nwse-resize');
+  await expect(region.locator('.group-region')).toHaveCSS('box-shadow', 'none');
+  await drag(page, corner, 35, 22);
   await expect(page.getByLabel('너비 (px)')).not.toHaveValue(width);
   await page.getByRole('button', { name: '실행 취소' }).click();
   await expect(page.getByLabel('너비 (px)')).toHaveValue(width);

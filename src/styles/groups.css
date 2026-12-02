@@ -27,7 +27,35 @@
 .react-flow__node-region.draggable .group-region {
   cursor: grab;
 }
-.react-flow__node-region.draggable.dragging .group-region {
+/* Region wrappers are siblings in the DOM, so only the hit region hovers. */
+@media (hover: hover) {
+  [data-port-mode='idle']:not(
+      [data-panning],
+      [data-node-dragging],
+      [data-group-resizing]
+    )
+    .react-flow__node-region.draggable
+    .group-region:hover:not(
+      :has(:is(.nodrag, .react-flow__resize-control):hover)
+    ) {
+    box-shadow: inset 0 0 0 2px #21356440;
+  }
+}
+/* Inset feedback leaves the separate outer selection and focus outlines intact. */
+[data-port-mode='idle'][data-group-dragging]:not([data-panning])
+  .react-flow__node-region.is-moving
+  .group-region {
+  box-shadow: inset 0 0 0 3px #213564b3;
+}
+/* Keep the drag cursor across canvas surfaces without overriding controls. */
+[data-port-mode='idle'][data-group-dragging]
+  :is(
+    .react-flow__pane,
+    .react-flow__node,
+    .group-region,
+    .money-node,
+    .card-name-trigger
+  ) {
   cursor: grabbing;
 }
 .group-region.active {

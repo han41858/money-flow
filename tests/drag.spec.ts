@@ -161,6 +161,228 @@ test('빈 캔버스 패닝이 노드 본체를 가로지를 때 커서만 바뀐
   await expect(income).toHaveCSS('box-shadow', hoverRing);
 });
 
+async function openGroupDragExample(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const base = example.groups[0];
+  const account = {
+    ...example.nodes.find((node) => node.type === 'account')!,
+    name: '계좌',
+    groupId: 'child',
+    position: { x: 160, y: 140 },
+  };
+  await openExample(page, {
+    ...example,
+    nodes: [account],
+    edges: [],
+    groups: [
+      {
+        ...base,
+        id: 'parent',
+        parentId: undefined,
+        name: '부모 그룹',
+        position: { x: 0, y: 0 },
+        width: 420,
+        height: 295,
+      },
+      {
+        ...base,
+        id: 'child',
+        parentId: 'parent',
+        name: '하위 그룹',
+        position: { x: 120, y: 76 },
+        width: 240,
+        height: 178,
+      },
+      {
+        ...base,
+        id: 'separate',
+        parentId: undefined,
+        name: '별도 그룹',
+        position: { x: 480, y: 32 },
+        width: 140,
+        height: 100,
+      },
+    ],
+  });
+  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await page.getByRole('button', { name: '전체 보기' }).click();
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
+  const region = (id: string) =>
+    page.locator(`[data-id="group:${id}"] .group-region`);
+  return {
+    parent: region('parent'),
+    child: region('child'),
+    separate: region('separate'),
+    account: page.locator(`[data-id="${account.id}"] .money-node`),
+  };
+}
+
+const groupHoverRing = `${hoverRing} inset`;
+const groupDragRing = `${dragRing} inset`;
+
+async function emptyGroupPoint(region: Locator) {
+  await expect(region).toBeVisible();
+  const box = (await region.boundingBox())!;
+  return { x: box.x + 28, y: box.y + box.height - 24 };
+}
+
+test('그룹 제목과 빈 공간에서 포인터가 가리키는 그룹만 강조한다', async ({
+  page,
+}) => {
+  const { parent, child, separate, account } = await openGroupDragExample(page);
+  for (const [region, other] of [
+    [parent, child],
+    [child, parent],
+  ]) {
+    const title = region.locator('.group-name-trigger');
+    for (const at of [await point(title), await emptyGroupPoint(region)]) {
+      await page.mouse.move(at.x, at.y);
+      await expect(region).toHaveCSS('box-shadow', groupHoverRing);
+      await expect(region).toHaveCSS('cursor', 'grab');
+      await expect(other).toHaveCSS('box-shadow', 'none');
+      await expect(separate).toHaveCSS('box-shadow', 'none');
+    }
+  }
+  const card = await bodyPoint(account);
+  await page.mouse.move(card.x, card.y);
+  await expect(account).toHaveCSS('box-shadow', hoverRing);
+  await expect(child).toHaveCSS('box-shadow', 'none');
+  await expect(parent).toHaveCSS('box-shadow', 'none');
+  await page.mouse.move(2, 2);
+  await expect(account).toHaveCSS('box-shadow', 'none');
+});
+
+for (const [target, moving, label] of [
+  ['parent', ['parent', 'child', 'account'], '부모 그룹'],
+  ['child', ['child', 'account'], '하위 그룹'],
+  ['account', ['account'], '내부 계좌'],
+] as const) {
+  test(`${label} 이동 중 실제로 움직이는 요소만 강조한다`, async ({ page }) => {
+    const items = await openGroupDragExample(page);
+    const start =
+      target === 'account'
+        ? await bodyPoint(items.account)
+        : target === 'parent'
+          ? await point(items.parent.locator('.group-name-trigger'))
+          : await emptyGroupPoint(items.child);
+    const entries = Object.entries(items) as [keyof typeof items, Locator][];
+    const before = await Promise.all(
+      entries.map(([, item]) => item.boundingBox()),
+    );
+    const movingIds = new Set<keyof typeof items>(moving);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 42, start.y + 20, { steps: 8 });
+
+    for (const [index, [id, item]] of entries.entries()) {
+      if (movingIds.has(id)) {
+        await expect(item).toHaveCSS(
+          'box-shadow',
+          id === 'account' ? dragRing : groupDragRing,
+        );
+        await expect(item).toHaveCSS('cursor', 'grabbing');
+        expect(
+          (await item.boundingBox())!.x - before[index]!.x,
+        ).toBeGreaterThan(20);
+      } else {
+        await expect(item).toHaveCSS('box-shadow', 'none');
+        expect(await item.boundingBox()).toEqual(before[index]);
+      }
+    }
+
+    if (target === 'parent') {
+      // Sample the pointer after it leaves the group but before the group follows.
+      const box = (await items.parent.boundingBox())!;
+      const sample = await items.parent.evaluateHandle((region) => {
+        const feedback = { outside: false, shadow: '', cursor: '' };
+        window.addEventListener(
+          'pointermove',
+          (event) => {
+            const hit = event.target;
+            feedback.outside = hit instanceof Element && !region.contains(hit);
+            feedback.shadow = getComputedStyle(region).boxShadow;
+            if (hit instanceof Element)
+              feedback.cursor = getComputedStyle(hit).cursor;
+          },
+          { capture: true, once: true },
+        );
+        return feedback;
+      });
+      await page.mouse.move(box.x - 15, start.y + 20);
+      expect(await sample.jsonValue()).toEqual({
+        outside: true,
+        shadow: groupDragRing,
+        cursor: 'grabbing',
+      });
+      await sample.dispose();
+      await expect(items.parent).toHaveCSS('box-shadow', groupDragRing);
+    }
+    if (target === 'child') {
+      await page.locator('.react-flow').dispatchEvent('pointercancel');
+      await page.mouse.move(start.x + 48, start.y + 22);
+      await expect(items.child).not.toHaveCSS('box-shadow', groupDragRing);
+      await expect(items.account).not.toHaveCSS('box-shadow', dragRing);
+    }
+    await page.mouse.up();
+    for (const [id, item] of entries) {
+      await expect(item).not.toHaveCSS(
+        'box-shadow',
+        id === 'account' ? dragRing : groupDragRing,
+      );
+    }
+    await page.mouse.move(2, 2);
+    for (const [, item] of entries) {
+      await expect(item).toHaveCSS('box-shadow', 'none');
+    }
+  });
+}
+
+test('빈 캔버스 패닝이 그룹을 가로지를 때 강조 없이 커서만 바뀐다', async ({
+  page,
+}) => {
+  const items = await openGroupDragExample(page);
+  const start = await emptyGroupPoint(items.parent);
+  const blank = { x: start.x, y: start.y + 72 };
+  await page.mouse.move(blank.x, blank.y);
+  await page.mouse.down();
+  await page.mouse.move(blank.x, blank.y + 12);
+  await expect
+    .poll(async () => (await emptyGroupPoint(items.parent)).y - start.y)
+    .toBeCloseTo(12, 0);
+  const crossing = await emptyGroupPoint(items.parent);
+  const sample = await items.parent.evaluateHandle((region) => {
+    const feedback = { hit: false, shadow: '', cursor: '' };
+    window.addEventListener(
+      'pointermove',
+      (event) => {
+        feedback.hit = event.target === region;
+        feedback.shadow = getComputedStyle(region).boxShadow;
+        feedback.cursor = getComputedStyle(region).cursor;
+      },
+      { capture: true, once: true },
+    );
+    return feedback;
+  });
+  await page.mouse.move(crossing.x, crossing.y);
+  expect(await sample.jsonValue()).toEqual({
+    hit: true,
+    shadow: 'none',
+    cursor: 'grabbing',
+  });
+  await sample.dispose();
+  for (const item of Object.values(items)) {
+    await expect(item).toHaveCSS('box-shadow', 'none');
+  }
+  await expect
+    .poll(async () => (await emptyGroupPoint(items.parent)).y - start.y)
+    .toBeCloseTo(crossing.y - blank.y, 0);
+  await page.mouse.up();
+  const end = await emptyGroupPoint(items.parent);
+  await page.mouse.move(end.x, end.y);
+  await expect(items.parent).toHaveCSS('cursor', 'grab');
+  await expect(items.parent).toHaveCSS('box-shadow', groupHoverRing);
+});
+
 for (const { name, id, handle } of [
   { name: '노드를', id: 'income-a', handle: '.money-node' },
   { name: '그룹을', id: 'group:personal-a', handle: '.group-title' },

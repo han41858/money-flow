@@ -310,7 +310,7 @@ export function snapshot(base, head) {
       // A proposed new test is validated by replaying it against the old code.
       return !(relevant.length && paths) && readUiSpecs.size === 0;
     },
-    inspect(name, input) {
+    inspect(name, input, onRead) {
       if (name === 'read_diff') return outputPage(diff(), input.line, 120);
       if (name === 'read_file' || name === 'find_in_file') {
         if (!isInspectable(input.path))
@@ -319,6 +319,7 @@ export function snapshot(base, head) {
         if (name === 'find_in_file') {
           if (!input.text.trim())
             return '비어 있지 않은 검색 문자열을 입력하세요.';
+          onRead?.(input.path);
           const hits = [];
           for (const [index, line] of source.split('\n').entries()) {
             if (line.includes(input.text))
@@ -328,6 +329,7 @@ export function snapshot(base, head) {
           return hits.join('\n') || '일치하는 줄이 없습니다.';
         }
         const page = outputPage(source, input.line, 120);
+        if (page) onRead?.(input.path, Math.max(1, input.line));
         if (isBrowserSpec(input.path) && /^\d+: [^\n]*\S/m.test(page))
           readUiSpecs.add(input.path);
         return page;

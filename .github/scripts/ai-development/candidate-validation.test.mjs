@@ -52,7 +52,18 @@ test('실패 후보를 읽어 수정분만 적용하고 게시할 때 합친 차
     work.inspect('read_diff', { line: 1 }),
     /ai-validation-test-candidate/,
   );
-  assert.match(work.inspect('read_file', { path, line: 1 }), /state = 1/);
+  const observed = [];
+  const onRead = (...location) => observed.push(location);
+  assert.match(
+    work.inspect('read_file', { path, line: 1 }, onRead),
+    /state = 1/,
+  );
+  work.inspect('find_in_file', { path, text: 'state' }, onRead);
+  work.inspect('read_file', { path: '.env', line: 1 }, onRead);
+  assert.throws(() =>
+    work.inspect('read_file', { path: 'src/missing.ts', line: 1 }, onRead),
+  );
+  assert.deepEqual(observed, [[path, 1], [path]]);
   const repair = resolveEdits(
     [{ path, before: 'state = 1', after: 'state = 2' }],
     work,

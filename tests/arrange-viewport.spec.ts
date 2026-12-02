@@ -124,9 +124,9 @@ test('노드 목록이 길어도 정렬한 노드가 브라우저 창 안에 보
       })),
     ],
   });
-  const sidebar = page.locator('.sidebar');
+  const list = page.locator('.sidebar .side-content');
   await expect
-    .poll(() => sidebar.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight))
     .toBeGreaterThan(0);
   await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   const nodes = page.locator('.react-flow__node-money');

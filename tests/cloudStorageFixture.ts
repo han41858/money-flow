@@ -200,10 +200,35 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
         return ownerId + '/' + diagramId;
       },
     },
-    watch(next) {
-      watchers.add(next);
-      next(snapshot());
-      return () => watchers.delete(next);
+    watch(next, error) {
+      if (sessionStorage.getItem('test-hold-cloud-list') !== 'true') {
+        watchers.add(next);
+        next(snapshot());
+        return () => watchers.delete(next);
+      }
+
+      const signal = document.documentElement.dataset;
+      function stopWaiting() {
+        delete signal.testCloudListPending;
+        document.removeEventListener('test-cloud-list-ready', release);
+        document.removeEventListener('test-cloud-list-failed', fail);
+      }
+      function release() {
+        stopWaiting();
+        watchers.add(next);
+        next(snapshot());
+      }
+      function fail() {
+        stopWaiting();
+        error(new Error('Test cloud list failure'));
+      }
+      document.addEventListener('test-cloud-list-ready', release);
+      document.addEventListener('test-cloud-list-failed', fail);
+      signal.testCloudListPending = 'true';
+      return () => {
+        stopWaiting();
+        watchers.delete(next);
+      };
     },
   };
 }

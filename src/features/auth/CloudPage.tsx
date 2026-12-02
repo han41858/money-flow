@@ -14,6 +14,7 @@ import {
   selectCloud,
   useLibrary,
 } from '../diagrams/library';
+import { useHomeStartup } from '../../app/HomeStartup';
 import { Logo } from '../../app/Logo';
 import { InvitationPage } from '../sharing/InvitationPage';
 import { parseDiagramHash } from '../sharing/diagramLink';
@@ -163,6 +164,15 @@ function CloudSession({
   const user = session?.user;
   const connected =
     !failed && access === 'approved' && Boolean(user && user.uid === cloudUid);
+  const showSessionNotice =
+    failed ||
+    (session !== null &&
+      (!user ||
+        !cloudSyncEnabled ||
+        access === 'denied' ||
+        access === 'failed'));
+  // A connected home is ready only when App has a list, an editor, or an error.
+  const startingHome = useHomeStartup(showSessionNotice);
   const feedback = (
     <>
       {pending && (
@@ -286,6 +296,8 @@ function CloudSession({
       </section>
     );
   }
+
+  if (startingHome && !showSessionNotice) return null;
 
   return (
     <main className="library-start cloud-page">

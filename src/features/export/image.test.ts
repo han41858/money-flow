@@ -28,6 +28,22 @@ test('모든 노드·금액·그룹을 순수 SVG로 만들고 XML 문자를 이
   expect(svg).toContain('A &amp; &lt;B&gt;');
   expect(svg).not.toMatch(/foreignObject|react-flow/);
 });
+test('내보낸 노드 합계만 축약하고 연결선 범위는 그대로 표시한다', () => {
+  const svg = renderSvg(
+    {
+      ...example,
+      edges: example.edges.map((edge) =>
+        edge.id === 'card-payment'
+          ? { ...edge, min: 4_002_625, max: 5_802_625 }
+          : edge,
+      ),
+    },
+    new Map(),
+  );
+  expect(svg).toContain('>약 500~680만</text>');
+  expect(svg).toContain('>4,002,625~5,802,625</text>');
+});
+
 test('음수 좌표에서 측정된 전체 노드와 40px 여백을 포함하고 뷰포트와 무관하다', () => {
   const node = { ...example.nodes[0], position: { x: -470, y: -600 } };
   const d = { ...example, nodes: [node], groups: [], edges: [] };

@@ -1,4 +1,12 @@
-import { StrictMode, lazy, Suspense, useSyncExternalStore } from 'react';
+import {
+  StrictMode,
+  lazy,
+  Suspense,
+  useCallback,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { HomeLoading, HomeStartupContext } from './app/HomeStartup';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { cloudSyncEnabled } from './features/auth/firebaseConfig';
@@ -21,22 +29,38 @@ function subscribe(listener: () => void) {
 function Root() {
   const url = useSyncExternalStore(subscribe, () => location.href);
   const { hash } = new URL(url);
+  const shared = hash.startsWith('#share');
+  const invitation = hash.startsWith('#invite=');
+  const diagram = isDiagramHash(hash);
+  const home = !shared && !invitation && !diagram && hash !== '#cloud';
+  const [homeReady, setHomeReady] = useState(false);
+  const finishHome = useCallback(() => setHomeReady(true), []);
+  const startingHome = home && !homeReady;
+
   return (
-    <Suspense fallback={<main role="status">화면을 여는 중…</main>}>
-      {isDiagramHash(hash) || cloudSyncEnabled ? (
-        <CloudPage
-          sharedUrl={hash.startsWith('#share') ? url : undefined}
-          invitationHash={hash.startsWith('#invite=') ? hash : undefined}
-          diagramHash={isDiagramHash(hash) ? hash : undefined}
-        />
-      ) : hash.startsWith('#share') ? (
-        <SharedPage key={url} url={url} />
-      ) : hash === '#cloud' ? (
-        <CloudPage />
-      ) : (
-        <App />
-      )}
-    </Suspense>
+    <HomeStartupContext.Provider value={startingHome ? finishHome : null}>
+      {/* Keep the status mounted while the stages inside Suspense change. */}
+      {startingHome && <HomeLoading />}
+      <Suspense
+        fallback={
+          startingHome ? null : <main role="status">화면을 여는 중…</main>
+        }
+      >
+        {diagram || cloudSyncEnabled ? (
+          <CloudPage
+            sharedUrl={shared ? url : undefined}
+            invitationHash={invitation ? hash : undefined}
+            diagramHash={diagram ? hash : undefined}
+          />
+        ) : shared ? (
+          <SharedPage key={url} url={url} />
+        ) : hash === '#cloud' ? (
+          <CloudPage />
+        ) : (
+          <App />
+        )}
+      </Suspense>
+    </HomeStartupContext.Provider>
   );
 }
 

@@ -62,6 +62,7 @@ Vercel Git 연동은 `dev`에 프리뷰를, `main`에 프로덕션을 배포합�
 
 ## 문서
 
+- [캔버스 붙여넣기](docs/canvas-paste.md)
 - [초기 개발 명세서](docs/spec.md): 기능, 데이터 구조, 기술 스택, 구현 순서
 - [AGENTS.md](AGENTS.md): AI 개발 도구가 따를 작업 지침
 

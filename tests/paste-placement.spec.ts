@@ -80,6 +80,19 @@ for (const multiple of [false, true]) {
     await openExample(page, fixture);
     await page.getByRole('button', { name: '100% 배율로 설정' }).click();
     await expect(page.getByLabel('확대 비율')).toHaveText('100%');
+    if (!multiple) {
+      await page.getByRole('button', { name: '확대', exact: true }).click();
+      await expect(page.getByLabel('확대 비율')).not.toHaveText('100%');
+      const beforePan = await viewport(page).getAttribute('style');
+      const area = await box(page.locator('.flow-area'));
+      const x = area.x + 30;
+      const y = area.y + 220;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 45, y + 30, { steps: 5 });
+      await page.mouse.up();
+      await expect(viewport(page)).not.toHaveAttribute('style', beforePan!);
+    }
     await selectNode(cards(page).nth(0));
     if (multiple) {
       await selectNode(cards(page).nth(1), {
@@ -207,4 +220,34 @@ test('화면을 채우는 그룹 밖에 붙여넣고 새 노드를 표시한다'
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(cards(page)).toHaveCount(1);
+});
+
+test('현재 배율에 들어가지 않는 노드 묶음은 전체가 보이도록 축소한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openExample(page, { ...fixture, groups: [] });
+  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await selectNode(cards(page).nth(0));
+  await selectNode(cards(page).nth(1), { modifiers: ['ControlOrMeta'] });
+  await expect(cards(page).nth(0)).toHaveClass(/\bselected\b/);
+  await expect(cards(page).nth(1)).toHaveClass(/\bselected\b/);
+  await page.keyboard.press('ControlOrMeta+c');
+
+  const zoom = page.getByLabel('확대 비율');
+  const zoomIn = page.getByRole('button', { name: '확대', exact: true });
+  for (let i = 0; i < 4; i++) await zoomIn.click();
+  const before = await zoom.innerText();
+  const first = await box(cards(page).nth(0));
+  const second = await box(cards(page).nth(1));
+  expect(second.x + second.width - first.x).toBeGreaterThan(1280);
+
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(cards(page)).toHaveCount(5);
+  await expect(zoom).not.toHaveText(before);
+  expect(parseInt(await zoom.innerText(), 10)).toBeLessThan(
+    parseInt(before, 10),
+  );
+  for (const card of (await cards(page).all()).slice(3))
+    await expectInCanvas(page, await box(card));
 });

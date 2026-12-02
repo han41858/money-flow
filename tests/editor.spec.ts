@@ -71,6 +71,89 @@ test('빈 캔버스에서 급여 → 계좌 → 생활비를 그리고 금액·�
   await expect(page.locator('.react-flow__edge')).toHaveCount(2);
 });
 
+test('사이드바의 긴 노드 이름은 한 줄로 줄여도 전체 이름으로 선택할 수 있다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const sidebar = page.getByRole('complementary', { name: '다이어그램 탐색' });
+  const list = sidebar.locator('.side-content');
+  const nameInput = page.getByLabel('이름', { exact: true });
+  const names = [
+    '급여',
+    '매달 정기적으로 들어오는 기본 급여와 추가 수당을 구분하는 이름',
+    'MonthlyIncomeWithoutSpaces'.repeat(3),
+  ];
+  const row = (name: string) =>
+    sidebar.getByRole('button', { name, exact: true });
+  const layout = (button: Locator) =>
+    button.evaluate((element) => {
+      const { left, width, height } = element.getBoundingClientRect();
+      const adornments = Array.from(
+        element.querySelectorAll(':scope > :first-child, :scope > :last-child'),
+        (child) => {
+          const rect = child.getBoundingClientRect();
+          return { offset: rect.left - left, width: rect.width };
+        },
+      );
+      return { width, height, adornments };
+    });
+  const add = async (name: string) => {
+    await sidebar.getByRole('button', { name: '수입 추가' }).click();
+    await nameInput.fill(name);
+    await nameInput.press('Enter');
+    await expect(row(name)).toBeVisible();
+  };
+
+  await add(names[0]);
+  const initialListWidth = await list.evaluate(
+    (element) => element.clientWidth,
+  );
+  const initialRow = await layout(row(names[0]));
+  for (const name of names.slice(1)) await add(name);
+  expect(await list.evaluate((element) => element.clientWidth)).toBe(
+    initialListWidth,
+  );
+  expect(await layout(row(names[0]))).toEqual(initialRow);
+
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    const shortRow = await layout(row(names[0]));
+    for (const [index, name] of names.entries()) {
+      const button = row(name);
+      const label = await button.evaluate((element) => {
+        const label = element.querySelector('.node-row__name') ?? element;
+        const { whiteSpace, textOverflow, overflowX } = getComputedStyle(label);
+        return {
+          whiteSpace,
+          textOverflow,
+          overflowX,
+          clipped: label.scrollWidth > label.clientWidth,
+        };
+      });
+      expect(label).toEqual({
+        whiteSpace: 'nowrap',
+        textOverflow: 'ellipsis',
+        overflowX: 'hidden',
+        clipped: index > 0,
+      });
+      expect(await layout(button)).toEqual(shortRow);
+    }
+    for (const container of [list, sidebar]) {
+      expect(
+        await container.evaluate(
+          (element) => element.scrollWidth - element.clientWidth,
+        ),
+      ).toBe(0);
+    }
+
+    for (const name of names) {
+      await row(name).click();
+      await expect(nameInput).toHaveValue(name);
+    }
+  }
+});
+
 test('여러 노드를 함께 이동·삭제하고 입력 중 삭제 키는 글자에만 적용한다', async ({
   page,
 }) => {

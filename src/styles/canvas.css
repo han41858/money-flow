@@ -112,6 +112,36 @@
   outline: 3px solid #213564;
   outline-offset: 4px;
 }
+/* Keep pointer feedback inside the separate selection outline. */
+@media (hover: hover) {
+  [data-port-mode='idle']:not([data-panning], [data-node-dragging])
+    .react-flow__node-money.draggable
+    .money-node:hover:not(:has(.nodrag:hover)) {
+    box-shadow: 0 0 0 2px #21356440;
+    cursor: grab;
+  }
+  [data-port-mode='idle']:not([data-panning], [data-node-dragging])
+    .react-flow__node-money.draggable
+    .card-name-trigger:hover {
+    cursor: grab;
+  }
+}
+[data-port-mode='idle'][data-node-dragging]:not([data-panning])
+  .react-flow__node-money.is-moving
+  .money-node {
+  box-shadow: 0 0 0 3px #213564b3;
+  cursor: grabbing;
+}
+[data-port-mode='idle'][data-node-dragging]:not([data-panning])
+  .react-flow__node-money.is-moving
+  .card-name-trigger {
+  cursor: grabbing;
+}
+/* The pane owns the cursor during a pan, even over descendants with cursors. */
+.flow-area[data-panning] .react-flow,
+.flow-area[data-panning] .react-flow * {
+  cursor: grabbing !important;
+}
 .flow-area .node-port-anchor {
   visibility: hidden;
   pointer-events: none;

@@ -1,6 +1,165 @@
 import { openExample } from './exampleFixture';
-import { expect, test } from '@playwright/test';
-import { point } from './gestures';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { connect, point, port, selectNode } from './gestures';
+import { example } from '../src/app/example';
+
+async function openDragExample(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const nodes = (['income', 'account', 'expense'] as const).map((type, i) => ({
+    ...example.nodes.find((node) => node.type === type)!,
+    name: ['수입', '계좌', '지출'][i],
+    groupId: undefined,
+    position: { x: [0, 200, 100][i], y: [0, 0, 180][i] },
+  }));
+  await openExample(page, { ...example, nodes, edges: [], groups: [] });
+  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await page.getByRole('button', { name: '전체 보기' }).click();
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
+  return nodes.map(({ id }) => page.locator(`[data-id="${id}"] .money-node`));
+}
+
+async function bodyPoint(card: Locator) {
+  await expect(card).toBeVisible();
+  const box = (await card.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + 2 };
+}
+
+const hoverRing = 'rgba(33, 53, 100, 0.25) 0px 0px 0px 2px';
+const dragRing = 'rgba(33, 53, 100, 0.7) 0px 0px 0px 3px';
+
+test('노드 본체의 호버 표시가 이탈하면 사라지고 포트는 연결 커서를 유지한다', async ({
+  page,
+}) => {
+  const [income, account] = await openDragExample(page);
+  const start = await bodyPoint(income);
+  const before = await income.boundingBox();
+  await page.mouse.move(start.x, start.y);
+  await expect(income).toHaveCSS('box-shadow', hoverRing);
+  await expect(income).toHaveCSS('cursor', 'grab');
+  expect(await income.boundingBox()).toEqual(before);
+
+  const source = await port(page, income.locator('..'), 'source');
+  const from = await point(source);
+  await page.mouse.move(from.x, from.y);
+  await expect(source).toHaveCSS('cursor', 'crosshair');
+  await expect(income).toHaveCSS('box-shadow', 'none');
+  await connect(page, income.locator('..'), account.locator('..'));
+  await expect(page.locator('.react-flow__edge-path')).toHaveCount(1);
+});
+
+test('단일 노드 드래그 중 움직이는 카드만 강조하고 놓기와 취소 시 해제한다', async ({
+  page,
+}) => {
+  const cards = await openDragExample(page);
+  const [income, account, expense] = cards;
+  for (const cancel of [false, true]) {
+    const start = await bodyPoint(income);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await expect(income).not.toHaveCSS('box-shadow', dragRing);
+    // Measure movement after React Flow's drag threshold has been crossed.
+    const activation = { x: start.x + 12, y: start.y + 12 };
+    await page.mouse.move(activation.x, activation.y, { steps: 3 });
+    await expect(income).toHaveCSS('box-shadow', dragRing);
+    const activeStart = await bodyPoint(income);
+    const end = { x: start.x + 48, y: start.y + 26 };
+    await page.mouse.move(end.x, end.y, { steps: 8 });
+    await expect
+      .poll(async () => (await bodyPoint(income)).x - activeStart.x)
+      .toBeCloseTo(end.x - activation.x, 0);
+    await expect(income).toHaveCSS('box-shadow', dragRing);
+    await expect(income).toHaveCSS('cursor', 'grabbing');
+    await expect(account).toHaveCSS('box-shadow', 'none');
+    await expect(expense).toHaveCSS('box-shadow', 'none');
+
+    if (cancel) {
+      await page.locator('.react-flow').dispatchEvent('pointercancel');
+      await expect(income).not.toHaveCSS('box-shadow', dragRing);
+    }
+    await page.mouse.up();
+    await expect(income).not.toHaveCSS('box-shadow', dragRing);
+    await page.mouse.move(2, 2);
+    await expect(income).toHaveCSS('box-shadow', 'none');
+  }
+});
+
+test('Ctrl/⌘로 선택한 두 노드만 함께 이동하며 강조된다', async ({ page }) => {
+  const [income, account, expense] = await openDragExample(page);
+  await selectNode(income.locator('..'));
+  await selectNode(account.locator('..'), { modifiers: ['ControlOrMeta'] });
+  for (const card of [income, account]) {
+    await expect(card).toHaveClass(/\bactive\b/);
+    await expect(card).toHaveCSS('outline-width', '3px');
+  }
+  const start = await bodyPoint(income);
+  const expenseStart = await expense.boundingBox();
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  const activation = { x: start.x + 12, y: start.y + 12 };
+  await page.mouse.move(activation.x, activation.y, { steps: 3 });
+  await expect(income).toHaveCSS('box-shadow', dragRing);
+  const movingCards = [income, account];
+  const activeStarts = await Promise.all(movingCards.map(bodyPoint));
+  const end = { x: start.x + 55, y: start.y + 55 };
+  await page.mouse.move(end.x, end.y, { steps: 10 });
+  for (const [index, card] of movingCards.entries()) {
+    await expect
+      .poll(async () => (await bodyPoint(card)).x - activeStarts[index].x)
+      .toBeCloseTo(end.x - activation.x, 0);
+    await expect(card).toHaveCSS('box-shadow', dragRing);
+    await expect(card).toHaveCSS('cursor', 'grabbing');
+  }
+  expect(await expense.boundingBox()).toEqual(expenseStart);
+  await expect(expense).toHaveCSS('box-shadow', 'none');
+  await page.mouse.up();
+  await page.mouse.move(2, 2);
+  for (const card of [income, account]) {
+    await expect(card).toHaveCSS('box-shadow', 'none');
+    await expect(card).toHaveCSS('outline-width', '3px');
+  }
+});
+
+test('빈 캔버스 패닝이 노드 본체를 가로지를 때 커서만 바뀐다', async ({
+  page,
+}) => {
+  const cards = await openDragExample(page);
+  const [income] = cards;
+  const start = await bodyPoint(income);
+  const blank = { x: start.x, y: start.y + 100 };
+  await page.mouse.move(blank.x, blank.y);
+  await page.mouse.down();
+  await page.mouse.move(blank.x, blank.y + 12);
+  const crossing = await bodyPoint(income);
+  // Sample the card under the pointer before the ensuing mousemove pans it.
+  const feedback = await income.evaluateHandle((card) => {
+    const sample = { hit: false, shadow: '', cursor: '' };
+    window.addEventListener(
+      'pointermove',
+      (event) => {
+        sample.hit =
+          event.target instanceof Node && card.contains(event.target);
+        sample.shadow = getComputedStyle(card).boxShadow;
+        sample.cursor = getComputedStyle(card).cursor;
+      },
+      { capture: true, once: true },
+    );
+    return sample;
+  });
+  await page.mouse.move(crossing.x, crossing.y);
+  expect(await feedback.jsonValue()).toEqual({
+    hit: true,
+    shadow: 'none',
+    cursor: 'grabbing',
+  });
+  await feedback.dispose();
+  for (const card of cards) await expect(card).toHaveCSS('box-shadow', 'none');
+  expect((await bodyPoint(income)).y - start.y).toBeCloseTo(-88, 0);
+  await page.mouse.up();
+  const end = await bodyPoint(income);
+  await page.mouse.move(end.x, end.y);
+  await expect(income).toHaveCSS('cursor', 'grab');
+  await expect(income).toHaveCSS('box-shadow', hoverRing);
+});
 
 for (const { name, id, handle } of [
   { name: '노드를', id: 'income-a', handle: '.money-node' },

@@ -222,6 +222,13 @@
   opacity: 0;
   pointer-events: none;
 }
+[data-port-mode='idle'] .node-port.target[data-preview] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+[data-port-mode='connecting'] .node-port.target:not([data-revealed]) {
+  pointer-events: none;
+}
 [data-port-mode='idle'] .node-port.source.connectionindicator {
   pointer-events: auto;
   cursor: crosshair;

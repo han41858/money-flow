@@ -30,11 +30,13 @@ function Port({
   location,
   color,
   revealed,
+  preview = false,
 }: {
   type: PortType;
   location: { x: number; y: number };
   color: string;
   revealed: boolean;
+  preview?: boolean;
 }) {
   const outgoing = type === 'source';
   return (
@@ -45,6 +47,7 @@ function Port({
       isConnectableEnd={!outgoing}
       className="node-port"
       data-revealed={revealed || undefined}
+      data-preview={preview || undefined}
       style={{
         ...portDimensions,
         left: location.x,
@@ -251,6 +254,7 @@ export const MoneyNodeCard = memo(function MoneyNodeCard({
               location={{ x: positionAbsoluteX - portSize, y: portY }}
               color={portColor}
               revealed={data.connectionTarget === true}
+              preview={hovered}
             />
           )}
           {node.type !== 'expense' && (

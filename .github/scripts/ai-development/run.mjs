@@ -1,4 +1,4 @@
-import { cleanMergeTree, gitText } from './base-refresh.mjs';
+import { cleanMergeTree, gitText, updatePullBranch } from './base-refresh.mjs';
 import {
   BaselineFailure,
   ValidationFailure,
@@ -751,19 +751,7 @@ async function resumeReview({ atMergeTurn = false } = {}) {
     if (pull.head.sha === previous) {
       if (!env.AI_AUTOMATION_TOKEN)
         throw new Stop('AI_AUTOMATION_TOKEN이 필요합니다.');
-      await gh.repo(`${path}/update-branch`, {
-        method: 'PUT',
-        publish: true,
-        data: { expected_head_sha: previous },
-      });
-      for (
-        let attempt = 0;
-        attempt < 15 && pull.head.sha === previous;
-        attempt++
-      ) {
-        await sleep(2_000);
-        pull = await gh.repo(path);
-      }
+      pull = await updatePullBranch({ gh, path, previous, wait: sleep });
     }
     assertReviewPull(pull);
     fetchCommit(pull.head.sha);

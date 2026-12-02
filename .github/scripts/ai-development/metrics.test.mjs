@@ -72,7 +72,22 @@ test('실행기가 아는 중단 원인과 실행 시작 방식을 기록용 값
       { sender: { login: 'owner', type: 'User' }, inputs: { phase: 'review' } },
       'resume-review',
     ),
-    { event: 'workflow_dispatch', actor: 'human', phase: 'review' },
+    { event: 'workflow_dispatch', actor: 'human', phase: 'review', attempt: 1 },
+  );
+  assert.deepEqual(
+    runTrigger(
+      'issues',
+      { sender: { login: 'owner', type: 'User' } },
+      'develop',
+      { attempt: 2, triggeringActor: 'maintainer' },
+    ),
+    {
+      event: 'issues',
+      actor: 'human',
+      phase: 'develop',
+      attempt: 2,
+      triggeredBy: 'human',
+    },
   );
   assert.deepEqual(
     runTrigger(
@@ -80,7 +95,7 @@ test('실행기가 아는 중단 원인과 실행 시작 방식을 기록용 값
       { sender: { login: 'github-actions[bot]', type: 'Bot' }, inputs: {} },
       'develop',
     ),
-    { event: 'workflow_dispatch', actor: 'bot', phase: 'develop' },
+    { event: 'workflow_dispatch', actor: 'bot', phase: 'develop', attempt: 1 },
   );
 });
 
@@ -211,4 +226,80 @@ test('중단 없이 끝난 이슈만 무개입 완료로 센다', async () => {
   });
   assert.equal(summary.firstResult, 'passed');
   assert.equal(summary.unattended, true);
+});
+
+const completedRun = (id, trigger, attempt = 1) => ({
+  id,
+  attempt,
+  ...(trigger && { trigger }),
+  entries: [entry('completed', 'completed', '완료', '2026-12-02T00:10:00Z')],
+});
+const reviewedRun = (id, trigger) => ({
+  id,
+  attempt: 1,
+  trigger,
+  entries: [
+    entry('waiting_ci', 'waiting_ci', '리뷰 통과', '2026-12-02T00:00:00Z'),
+  ],
+});
+
+test('실행 시작 방식을 확인하지 못하면 무개입 완료 대신 확인 불가로 표시한다', async () => {
+  const summary = await summarizeHistory(
+    {
+      runs: [
+        reviewedRun(1, { event: 'issues', actor: 'human', attempt: 1 }),
+        completedRun(2),
+      ],
+    },
+    async () => null,
+  );
+  assert.equal(summary.completed, true);
+  assert.equal(summary.unknownTriggers, 1);
+  assert.equal(summary.unattended, null);
+  const table = renderSummary([{ issue: 9, summary }]);
+  assert.match(table, /\| 확인 불가 \|/);
+  assert.match(table, /무개입 완료 0\/1 \(확인 불가 1\)/);
+});
+
+test('원래 이벤트를 유지한 재실행도 사람이 요청했으면 수동 재개로 센다', async () => {
+  const issueTrigger = { event: 'issues', actor: 'human', attempt: 1 };
+  const rerun = await summarizeHistory({
+    runs: [
+      reviewedRun(1, issueTrigger),
+      completedRun(
+        1,
+        { event: 'issues', actor: 'human', attempt: 2, triggeredBy: 'human' },
+        2,
+      ),
+    ],
+  });
+  assert.equal(rerun.manualResumes, 1);
+  assert.equal(rerun.unattended, false);
+
+  // Attempts requested by automation are not manual resumes.
+  const automatic = await summarizeHistory({
+    runs: [
+      reviewedRun(1, issueTrigger),
+      completedRun(
+        1,
+        { event: 'issues', actor: 'human', attempt: 2, triggeredBy: 'bot' },
+        2,
+      ),
+    ],
+  });
+  assert.equal(automatic.manualResumes, 0);
+  assert.equal(automatic.unattended, true);
+
+  // An older record of a re-run is resolved per attempt; without the
+  // requester it stays undetermined.
+  const lookups = [];
+  const legacy = await summarizeHistory(
+    { runs: [reviewedRun(1, issueTrigger), completedRun(1, undefined, 2)] },
+    async (run) => {
+      lookups.push([run.id, run.attempt]);
+      return { event: 'issues', actor: 'human', attempt: 2 };
+    },
+  );
+  assert.deepEqual(lookups, [[1, 2]]);
+  assert.equal(legacy.unattended, null);
 });

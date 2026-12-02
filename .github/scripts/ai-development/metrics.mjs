@@ -11,17 +11,41 @@ export function failureCause(error, message, baseChanged = false) {
   return undefined;
 }
 
-export function runTrigger(eventName, event, mode) {
+const actorType = (login, type) =>
+  type === 'Bot' || login?.endsWith('[bot]') ? 'bot' : 'human';
+
+// `event` and `sender` describe the original trigger. A re-run keeps both, so
+// the attempt number and the account that requested this attempt are stored too.
+export function runTrigger(
+  eventName,
+  event,
+  mode,
+  { attempt = 1, triggeringActor } = {},
+) {
   if (!eventName) return undefined;
   const sender = event?.sender;
   return {
     event: eventName,
-    actor:
-      sender?.type === 'Bot' || sender?.login?.endsWith('[bot]')
-        ? 'bot'
-        : 'human',
+    actor: actorType(sender?.login, sender?.type),
     phase: event?.inputs?.phase ?? mode,
+    attempt,
+    ...(triggeringActor && { triggeredBy: actorType(triggeringActor) }),
   };
+}
+
+// Returns true or false, or null when the trigger cannot be determined.
+export function manualResume(run, trigger, index) {
+  if (!trigger) return null;
+  const attempt = trigger.attempt ?? run.attempt ?? 1;
+  if (attempt > 1) {
+    if (!trigger.triggeredBy) return null;
+    if (trigger.triggeredBy === 'human') return true;
+  }
+  return (
+    index > 0 &&
+    trigger.event === 'workflow_dispatch' &&
+    (trigger.triggeredBy ?? trigger.actor) === 'human'
+  );
 }
 
 export const failureCategories = {
@@ -93,14 +117,12 @@ export async function summarizeHistory(
   );
   const repairs = {};
   let manualResumes = 0;
+  let unknownTriggers = 0;
   for (const [index, run] of runs.entries()) {
     const trigger = run.trigger ?? (await resolveTrigger(run));
-    if (
-      index > 0 &&
-      trigger?.event === 'workflow_dispatch' &&
-      trigger.actor === 'human'
-    )
-      manualResumes++;
+    const manual = manualResume(run, trigger, index);
+    if (manual === null) unknownTriggers++;
+    else if (manual) manualResumes++;
     for (const { message } of run.entries) {
       const stage = repairPattern.exec(message ?? '')?.[1];
       if (stage) repairs[stage] = (repairs[stage] ?? 0) + 1;
@@ -123,6 +145,7 @@ export async function summarizeHistory(
         ? 'passed'
         : `${first.status}:${first.code}`,
     manualResumes,
+    unknownTriggers,
     repairs,
     stops,
     startedAt,
@@ -132,8 +155,20 @@ export async function summarizeHistory(
         ? Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60_000)
         : null,
     completed,
-    unattended: completed && !stopCount && !manualResumes && !history.archived,
+    // Unknown triggers leave the result open instead of counting as unattended.
+    unattended:
+      completed && !stopCount && !manualResumes && !history.archived
+        ? unknownTriggers
+          ? null
+          : true
+        : false,
   };
+}
+
+function unattendedLabel({ completed, unattended }) {
+  if (!completed) return '미완료';
+  if (unattended === null) return '확인 불가';
+  return unattended ? '예' : '아니요';
 }
 
 export function renderSummary(rows) {
@@ -157,18 +192,21 @@ export function renderSummary(rows) {
       .map(([stage, count]) => `${stage}×${count}`)
       .join(', ');
     lines.push(
-      `| #${issue} | ${summary.runs}${summary.archivedRuns ? `+${summary.archivedRuns}` : ''} | ${summary.firstResult ?? '-'} | ${summary.manualResumes} | ${repairs || 0} | ${categories.map((key) => summary.stops[key]).join(' | ')} | ${summary.minutes ?? '-'} | ${summary.unattended ? '예' : summary.completed ? '아니요' : '미완료'} |`,
+      `| #${issue} | ${summary.runs}${summary.archivedRuns ? `+${summary.archivedRuns}` : ''} | ${summary.firstResult ?? '-'} | ${summary.manualResumes} | ${repairs || 0} | ${categories.map((key) => summary.stops[key]).join(' | ')} | ${summary.minutes ?? '-'} | ${unattendedLabel(summary)} |`,
     );
   }
   const completed = rows.filter(({ summary }) => summary.completed).length;
   const unattended = rows.filter(({ summary }) => summary.unattended).length;
+  const unknown = rows.filter(
+    ({ summary }) => summary.unattended === null,
+  ).length;
   const resumes = rows.reduce(
     (sum, { summary }) => sum + summary.manualResumes,
     0,
   );
   lines.push(
     '',
-    `완료 ${completed}/${rows.length}, 무개입 완료 ${unattended}/${rows.length}, 수동 재개 ${resumes}회`,
+    `완료 ${completed}/${rows.length}, 무개입 완료 ${unattended}/${rows.length}${unknown ? ` (확인 불가 ${unknown})` : ''}, 수동 재개 ${resumes}회`,
   );
   return lines.join('\n');
 }
@@ -199,19 +237,30 @@ async function main(args) {
       .map(({ number }) => number)
       .sort((a, b) => a - b);
   const triggers = new Map();
-  async function resolveTrigger({ id }) {
+  // A failed lookup stays unknown, so the issue is reported as undetermined.
+  async function resolveTrigger({ id, attempt = 1 }) {
     if (!id) return undefined;
-    if (!triggers.has(id)) {
-      const run = await gh.repo(`/actions/runs/${id}`).catch(() => null);
+    const key = `${id}/${attempt}`;
+    if (!triggers.has(key)) {
+      const run = await gh
+        .repo(`/actions/runs/${id}/attempts/${attempt}`)
+        .catch(() => null);
       triggers.set(
-        id,
+        key,
         run && {
           event: run.event,
-          actor: run.triggering_actor?.type === 'Bot' ? 'bot' : 'human',
+          actor: actorType(run.actor?.login, run.actor?.type),
+          attempt: run.run_attempt ?? attempt,
+          ...(run.triggering_actor && {
+            triggeredBy: actorType(
+              run.triggering_actor.login,
+              run.triggering_actor.type,
+            ),
+          }),
         },
       );
     }
-    return triggers.get(id);
+    return triggers.get(key);
   }
   const rows = [];
   for (const issue of numbers) {

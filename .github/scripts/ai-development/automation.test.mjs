@@ -241,69 +241,76 @@ test('Claude 서명 오류로 게시된 미승인 PR만 리뷰를 재개한다',
   assert(!canResumeReview(restored, 11));
 });
 
-for (const recovered of [true, false]) {
-  test(`Claude 서명 오류에서만 읽기 근거를 보존해 한 번 재요청한다 (${recovered})`, async () => {
-    const requests = [];
-    let authorizedCalls = 0;
-    const verdict = { status: 'pass', summary: '확인했습니다.', findings: [] };
-    const mockRoot = { status: 400 };
-    const models = createModels({
-      keys: { claude: 'mock' },
-      modelNames: { claude: 'mock' },
-      log: () => {},
-      beforeRequest: async () => {
-        authorizedCalls++;
-      },
-      request: async (_url, init) => {
-        requests.push(JSON.parse(init.body));
-        if (requests.length === 1)
-          return Response.json({
-            stop_reason: 'tool_use',
-            content: [
-              { type: 'thinking', thinking: 'internal', signature: 'opaque' },
-              {
-                type: 'tool_use',
-                id: 'tool-1',
-                name: 'read_file',
-                input: { path: 'tests/sharing.spec.ts', line: 1 },
-              },
-            ],
-          });
-        if (requests.length === 2 || !recovered)
-          return Response.json(
-            {
-              error: {
-                message: 'messages.1.content.0: invalid thinking signature',
-              },
-            },
-            mockRoot,
-          );
+test('Claude 리뷰는 읽기 결과와 교정 지시를 보존하고 서명 블록을 보내지 않는다', async () => {
+  const requests = [];
+  let authorizedCalls = 0;
+  const verdict = { status: 'pass', summary: '확인했습니다.', findings: [] };
+  const models = createModels({
+    keys: { claude: 'mock' },
+    modelNames: { claude: 'mock' },
+    log: () => {},
+    beforeRequest: async () => {
+      authorizedCalls++;
+    },
+    request: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      requests.push(body);
+      assert.equal(body.messages.length, 1);
+      assert.equal(body.messages[0].role, 'user');
+      assert.equal(typeof body.messages[0].content, 'string');
+      assert(!Object.hasOwn(body, 'thinking'));
+      assert.doesNotMatch(
+        body.messages[0].content,
+        /private-thought|opaque-signature|private-redaction/,
+      );
+      if (requests.length === 1)
         return Response.json({
-          stop_reason: 'end_turn',
-          content: [{ type: 'text', text: JSON.stringify(verdict) }],
+          stop_reason: 'tool_use',
+          content: [
+            {
+              type: 'thinking',
+              thinking: 'private-thought',
+              signature: 'opaque-signature',
+            },
+            { type: 'redacted_thinking', data: 'private-redaction' },
+            {
+              type: 'tool_use',
+              id: 'tool-1',
+              name: 'read_file',
+              input: { path: 'tests/sharing.spec.ts', line: 1 },
+            },
+          ],
         });
-      },
-    });
-    const review = models.run({
-      agent: 'claude',
-      mode: 'review',
-      instructions: 'test',
-      context: 'initial evidence',
-      inspect: () => 'trusted tool output',
-    });
-    if (recovered) assert.deepEqual(await review, verdict);
-    else await assert.rejects(review, /Claude API HTTP 400/);
-    assert.equal(requests.length, 3);
-    assert.equal(authorizedCalls, 3);
-    assert.match(JSON.stringify(requests[1].messages), /opaque/);
-    assert.doesNotMatch(
-      JSON.stringify(requests[2].messages),
-      /internal|opaque/,
-    );
-    assert.match(JSON.stringify(requests[2].messages), /trusted tool output/);
-    assert.deepEqual(requests[2].thinking, { type: 'disabled' });
+      return Response.json({
+        stop_reason: 'end_turn',
+        content: [
+          {
+            type: 'text',
+            text:
+              requests.length === 2 ? 'invalid JSON' : JSON.stringify(verdict),
+          },
+        ],
+      });
+    },
   });
-}
+  const result = await models.run({
+    agent: 'claude',
+    mode: 'review',
+    instructions: 'test',
+    context: 'initial evidence',
+    inspect: () => 'trusted tool output',
+  });
+  assert.deepEqual(result, verdict);
+  assert.equal(authorizedCalls, 3);
+  assert.equal(requests.length, 3);
+  for (const request of requests.slice(1)) {
+    assert.match(request.messages[0].content, /initial evidence/);
+    assert.match(request.messages[0].content, /trusted tool output/);
+    assert.match(request.messages[0].content, /tests\/sharing\.spec\.ts/);
+  }
+  assert.match(requests[2].messages[0].content, /교정한 리뷰 JSON/);
+  assert.match(requests[2].messages[0].content, /invalid JSON/);
+});
 
 test('리뷰에서 검증 부족과 사람의 판단이 필요한 경우를 각각 반환한다', () => {
   const verification = {

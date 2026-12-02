@@ -19,8 +19,12 @@
 }
 .group-region {
   --object-ring-inset: inset;
-  --object-selection-outline: 2px solid
-    color-mix(in srgb, var(--group-outline) 68%, #25304a);
+  --object-selection-width: 2px;
+  --object-selection-color: color-mix(
+    in srgb,
+    var(--group-outline) 68%,
+    #25304a
+  );
   --object-selection-offset: 2px;
   width: 100%;
   height: 100%;

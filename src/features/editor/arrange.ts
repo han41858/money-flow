@@ -257,11 +257,44 @@ type GroupLayout = {
   children: { id: string; offsetY: number }[];
 };
 
+type RowObstacle = { bounds: Bounds; gap: number };
+
+function nearestFreeRow(bounds: Bounds, obstacles: RowObstacle[]) {
+  const { x, y } = bounds.position;
+  const blocked = obstacles
+    .filter(
+      ({ bounds: other, gap }) =>
+        x < other.position.x + other.width + gap &&
+        x + bounds.width + gap > other.position.x,
+    )
+    .map(({ bounds: other, gap }) => ({
+      top: other.position.y - bounds.height - gap,
+      bottom: other.position.y + other.height + gap,
+    }))
+    .sort((a, b) => a.top - b.top);
+
+  // Merge overlapping forbidden intervals. Touching intervals leave a legal
+  // row exactly at their boundary, where both required gaps are satisfied.
+  let top = -Infinity;
+  let bottom = -Infinity;
+  for (const interval of blocked) {
+    if (interval.top >= bottom) {
+      if (top < y && y < bottom) break;
+      top = interval.top;
+    }
+    bottom = Math.max(bottom, interval.bottom);
+  }
+  if (y <= top || y >= bottom) return y;
+  return y - top <= bottom - y ? top : bottom;
+}
+
 function arrangeGroups(
   groups: Group[],
   members: Map<string, MoneyNode[]>,
   arrangeNodes: (contents: MoneyNode[]) => MoneyNode[],
   sizes: NodeSizes,
+  columnX: Metrics['columnX'],
+  alignFrom: ReadonlyMap<string, string>,
 ) {
   const children = new Map(groups.map(({ id }) => [id, [] as Group[]]));
   for (const group of groups)
@@ -270,7 +303,11 @@ function arrangeGroups(
   const layouts = new Map<string, GroupLayout>();
   for (const group of groupsInLayerOrder(groups).reverse()) {
     const contents = members.get(group.id)!;
-    const nodes = arrangeNodes(contents);
+    const aligned = contents.filter(({ id }) => alignFrom.has(id));
+    const regular = aligned.length
+      ? contents.filter(({ id }) => !alignFrom.has(id))
+      : contents;
+    const nodes = arrangeNodes(regular);
     const nested = children.get(group.id)!;
     if (!nested.length) {
       layouts.set(group.id, {
@@ -288,18 +325,54 @@ function arrangeGroups(
       }));
     if (nodes.length)
       regions.push({
-        position: contents[0].position,
+        position: regular[0].position,
         bounds: nodeBounds(nodes, sizes),
       });
     const { placed, pack } = createPacker();
     const childLayouts: GroupLayout['children'] = [];
+    const obstacles: RowObstacle[] = [];
     for (const { id, bounds } of regions.sort(byPosition)) {
-      const offsetY = pack(bounds).position.y - bounds.position.y;
-      if (id) childLayouts.push({ id, offsetY });
-      else for (const node of nodes) node.position.y += offsetY;
+      const packed = pack(bounds);
+      const offsetY = packed.position.y - bounds.position.y;
+      if (id) {
+        childLayouts.push({ id, offsetY });
+        if (aligned.length) obstacles.push({ bounds: packed, gap: regionGap });
+      } else {
+        for (const node of nodes) node.position.y += offsetY;
+      }
+    }
+
+    const alignedBounds: Bounds[] = [];
+    if (aligned.length) {
+      // Reserve the regular layout first. Only the expense moves; the source
+      // keeps the row established inside its own group.
+      const sourceCenters = new Map<string, number>();
+      for (const { id, offsetY } of childLayouts) {
+        for (const node of layouts.get(id)!.nodes) {
+          sourceCenters.set(
+            node.id,
+            node.position.y + offsetY + sizes.get(node.id)!.height / 2,
+          );
+        }
+      }
+      for (const node of nodes) {
+        obstacles.push({ bounds: nodeBounds([node], sizes), gap: rowGap });
+      }
+      for (const target of aligned) {
+        const size = sizes.get(target.id)!;
+        const center = sourceCenters.get(alignFrom.get(target.id)!)!;
+        const bounds = {
+          ...size,
+          position: { x: columnX(target.id), y: center - size.height / 2 },
+        };
+        bounds.position.y = nearestFreeRow(bounds, obstacles);
+        nodes.push({ ...target, position: bounds.position });
+        alignedBounds.push(bounds);
+        obstacles.push({ bounds, gap: rowGap });
+      }
     }
     layouts.set(group.id, {
-      bounds: paddedGroupBounds(enclosingBounds(placed)),
+      bounds: paddedGroupBounds(enclosingBounds([...placed, ...alignedBounds])),
       nodes,
       children: childLayouts,
     });
@@ -444,11 +517,30 @@ function packDiagram(
       : arrangeColumns(contents, metrics);
   }
 
+  const parentOf = new Map(
+    diagram.groups.map(({ id, parentId }) => [id, parentId]),
+  );
+  const alignFrom = new Map<string, string>();
+  for (const target of ordered) {
+    if (target.type !== 'expense' || !target.groupId) continue;
+    const source = byId.get(soleParent.get(target.id) ?? '');
+    if (
+      source?.type === 'card' &&
+      source.groupId &&
+      parentOf.get(source.groupId) === target.groupId &&
+      outgoing.get(source.id)!.length === 1 &&
+      ranks.get(source.id)! + 1 === ranks.get(target.id)
+    ) {
+      alignFrom.set(target.id, source.id);
+    }
+  }
   const groupLayouts = arrangeGroups(
     diagram.groups,
     members,
     arrangeNodes,
     nodeSizes,
+    metrics.columnX,
+    alignFrom,
   );
   const { placed, pack } = createPacker();
   const positions = new Map<string, Position>();

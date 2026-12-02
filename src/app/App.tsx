@@ -92,61 +92,58 @@ function Workspace({
     const area = document.querySelector('#editor-main .flow-area');
     if (!clipboard || !area) return false;
     const canvas = area.getBoundingClientRect();
-    if (clipboard.groups?.length) {
-      const center = screenToFlowPosition({
-        x: canvas.left + canvas.width / 2,
-        y: canvas.top + canvas.height / 2,
-      });
-      setSelected(editor.pasteSelection(clipboard, center, browserTextWidth));
-    } else {
-      const available = visibleArea(area);
-      const controlsTop = area
-        .querySelector('.canvas-controls')
-        ?.getBoundingClientRect().top;
-      const visible = {
-        left: Math.max(0, available.left),
-        top: Math.max(0, available.top),
-        right: Math.min(window.innerWidth, available.right),
-        bottom: Math.min(
-          window.innerHeight,
-          available.bottom,
-          controlsTop ?? Infinity,
-        ),
-      };
-      if (visible.right <= visible.left || visible.bottom <= visible.top)
-        return false;
-      const view = getViewport();
-      const toFlowX = (x: number) => (x - canvas.left - view.x) / view.zoom;
-      const toFlowY = (y: number) => (y - canvas.top - view.y) / view.zoom;
-      // Read the store here rather than the rendered diagram so a quick second
-      // paste already treats the first copy as occupied.
-      const current = editor.current();
-      const plan = planNodePaste(
-        current,
+    const available = visibleArea(area);
+    const controlsTop = area
+      .querySelector('.canvas-controls')
+      ?.getBoundingClientRect().top;
+    const visible = {
+      left: Math.max(0, available.left),
+      top: Math.max(0, available.top),
+      right: Math.min(window.innerWidth, available.right),
+      bottom: Math.min(
+        window.innerHeight,
+        available.bottom,
+        controlsTop ?? Infinity,
+      ),
+    };
+    if (visible.right <= visible.left || visible.bottom <= visible.top)
+      return false;
+    const view = getViewport();
+    const start = screenToFlowPosition(
+      { x: visible.left, y: visible.top },
+      { snapToGrid: false },
+    );
+    const end = screenToFlowPosition(
+      { x: visible.right, y: visible.bottom },
+      { snapToGrid: false },
+    );
+    // A quick second paste must also see the first copy in the store.
+    const current = editor.current();
+    const plan = planNodePaste(
+      current,
+      clipboard,
+      { left: start.x, top: start.y, right: end.x, bottom: end.y },
+      measuredSizes(current.nodes, getInternalNode),
+      browserTextWidth,
+    );
+    if (!plan) return false;
+    setSelected(
+      editor.pasteSelection(
         clipboard,
-        {
-          left: toFlowX(visible.left),
-          top: toFlowY(visible.top),
-          right: toFlowX(visible.right),
-          bottom: toFlowY(visible.bottom),
-        },
-        measuredSizes(current.nodes, getInternalNode),
+        plan.center,
         browserTextWidth,
+        plan.offset,
+      ),
+    );
+    if (plan.reveal) {
+      const viewport = centeredViewport(
+        plan,
+        plan.sizes,
+        canvas,
+        visible,
+        view.zoom,
       );
-      if (!plan) return false;
-      setSelected(
-        editor.pasteSelection(clipboard, plan.center, browserTextWidth),
-      );
-      if (plan.reveal) {
-        const viewport = centeredViewport(
-          { nodes: plan.nodes, groups: [] },
-          plan.sizes,
-          canvas,
-          visible,
-          view.zoom,
-        );
-        if (viewport) void setViewport(viewport);
-      }
+      if (viewport) void setViewport(viewport);
     }
     setMobile(null);
     return true;

@@ -14,7 +14,7 @@ export type NodeClipboard = Pick<
   Diagram,
   'nodes' | 'edges' | 'customInstitutions'
 > &
-  Partial<Pick<Diagram, 'groups'>>;
+  Partial<Pick<Diagram, 'groups'>> & { sourceDiagramId?: Diagram['id'] };
 
 // Expand selected groups before collecting nodes and internal links.
 export function copyNodes(
@@ -38,6 +38,7 @@ export function copyNodes(
   if (!nodes.length && !groups.length) return null;
   const brands = new Set(nodes.map((node) => node.institutionId));
   return {
+    sourceDiagramId: diagram.id,
     nodes,
     ...(groups.length ? { groups } : {}),
     edges: diagram.edges.filter(
@@ -49,13 +50,14 @@ export function copyNodes(
   };
 }
 
-// Returns the diagram change that pastes the clipboard around `center`, and
-// the IDs given to the pasted nodes.
+// Commit an exact planned translation when provided. Center-only callers use
+// the original placement fallback.
 export function pasteNodes(
   diagram: Diagram,
   clipboard: NodeClipboard,
   center: Position,
   measure?: MeasureText,
+  offset?: Position,
 ) {
   const customInstitutions = [...diagram.customInstitutions];
   const brandIds = new Map(
@@ -98,12 +100,15 @@ export function pasteNodes(
   const occupied = diagram.nodes.map(boundsOf);
   if (copiedGroups.length) occupied.push(...diagram.groups.map(groupBounds));
   const positions = bounds.map((rect) =>
-    absoluteFrom(relativeTo(rect, origin), center),
+    offset
+      ? absoluteFrom(rect, offset)
+      : absoluteFrom(relativeTo(rect, origin), center),
   );
-  // Shift the entire paste together until it clears the occupied area.
+  // Only center-based callers need collision resolution here.
   let shift = 0;
   const shifted = ({ x, y }: Position) => ({ x: x + shift, y: y + shift });
   while (
+    !offset &&
     positions.some((point, index) => {
       const { width, height } = bounds[index];
       const pasted = { ...shifted(point), width, height };

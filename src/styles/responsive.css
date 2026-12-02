@@ -56,13 +56,15 @@
 }
 .mobile-panel .sidebar.open,
 .mobile-panel .detail-wrap.open {
-  display: block;
   position: relative;
   inset: auto;
   width: 100%;
   height: 100%;
   margin: 0;
   border: 0;
+}
+.mobile-panel .detail-wrap.open {
+  display: block;
 }
 @media (max-width: 720px) {
   .mobile-panel button,

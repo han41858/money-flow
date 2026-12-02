@@ -34,33 +34,35 @@ function boundsOf(boxes: Box[]) {
   );
 }
 
-function obstaclesFor(
+function groupBox({ position, width, height }: Diagram['groups'][number]): Box {
+  return { ...position, width, height };
+}
+
+function targetGeometry(
   diagram: Diagram,
   sizes: NodeSizes,
   measure: MeasureText,
 ) {
   const graph = buildGraph(diagram, measure, sizes);
-  const obstacles: Obstacle[] = diagram.groups.map(
-    ({ position, ...group }) => ({
-      box: { ...position, width: group.width, height: group.height },
-      gap: transferClearance,
-    }),
+  const groups = new Map(
+    diagram.groups.map((group) => [group.id, groupBox(group)]),
   );
+  const nodes = new Map<string, Box>();
   for (const { id, data } of graph.nodes) {
     const card = cardSize(data.node.name, measure);
     const measured = sizes.get(id);
-    obstacles.push({
-      box: {
-        ...data.node.position,
-        width: Math.max(card.width, measured?.width ?? 0),
-        height: Math.max(
-          card.height + (data.totals.length ? totalLineHeight : 0),
-          measured?.height ?? 0,
-        ),
-      },
-      gap: transferClearance,
+    nodes.set(id, {
+      ...data.node.position,
+      width: Math.max(card.width, measured?.width ?? 0),
+      height: Math.max(
+        card.height + (data.totals.length ? totalLineHeight : 0),
+        measured?.height ?? 0,
+      ),
     });
   }
+  const obstacles: Obstacle[] = [...groups.values(), ...nodes.values()].map(
+    (box) => ({ box, gap: transferClearance }),
+  );
   for (const { data } of graph.edges) {
     if (!data) continue;
     const { geometry, label, stroke } = transferRoute(data);
@@ -84,7 +86,28 @@ function obstaclesFor(
       });
     }
   }
-  return obstacles;
+  return { obstacles, nodes, groups };
+}
+
+function liveSourceBounds(
+  diagram: Diagram,
+  clipboard: NodeClipboard,
+  target: ReturnType<typeof targetGeometry>,
+) {
+  if (!clipboard.sourceDiagramId || clipboard.sourceDiagramId !== diagram.id)
+    return;
+  const boxes: Box[] = [];
+  for (const { id } of clipboard.nodes) {
+    const box = target.nodes.get(id);
+    if (!box) return;
+    boxes.push(box);
+  }
+  for (const { id } of clipboard.groups ?? []) {
+    const box = target.groups.get(id);
+    if (!box) return;
+    boxes.push(box);
+  }
+  return boundsOf(boxes);
 }
 
 function nearestFree(
@@ -173,7 +196,8 @@ export function planNodePaste(
   sizes: NodeSizes,
   measure: MeasureText,
 ) {
-  if (!clipboard.nodes.length) return;
+  const groups = clipboard.groups ?? [];
+  if (!clipboard.nodes.length && !groups.length) return;
   const copies = buildGraph({ ...diagram, ...clipboard, groups: [] }, measure);
   const bodies = clipboard.nodes.map((node) => ({
     ...node.position,
@@ -183,29 +207,58 @@ export function planNodePaste(
     ...bodies[index],
     height: bodies[index].height + (data.totals.length ? totalLineHeight : 0),
   }));
-  const bounds = boundsOf(cards);
-  const ideal = {
-    x: (visible.left + visible.right - bounds.width) / 2 - bounds.position.x,
-    y: (visible.top + visible.bottom - bounds.height) / 2 - bounds.position.y,
-  };
-  const obstacles = obstaclesFor(diagram, sizes, measure);
-  const onScreen = nearestFree(cards, obstacles, ideal, {
+  const groupBoxes = groups.map(groupBox);
+  const footprint = [...cards, ...groupBoxes];
+  const bounds = boundsOf(footprint);
+  const target = targetGeometry(diagram, sizes, measure);
+  const source = liveSourceBounds(diagram, clipboard, target);
+  const ideal = source
+    ? {
+        x: source.position.x - bounds.position.x,
+        y:
+          source.position.y +
+          source.height +
+          transferClearance +
+          0.001 -
+          bounds.position.y,
+      }
+    : {
+        x:
+          (visible.left + visible.right - bounds.width) / 2 - bounds.position.x,
+        y:
+          (visible.top + visible.bottom - bounds.height) / 2 -
+          bounds.position.y,
+      };
+  const limits = {
     left: visible.left - bounds.position.x,
     top: visible.top - bounds.position.y,
     right: visible.right - bounds.position.x - bounds.width,
     bottom: visible.bottom - bounds.position.y - bounds.height,
-  });
-  const offset = onScreen ?? nearestFree(cards, obstacles, ideal, unbounded);
+  };
+  // An identifiable source is a stronger anchor than the current viewport.
+  const offset =
+    (!source && nearestFree(footprint, target.obstacles, ideal, limits)) ||
+    nearestFree(footprint, target.obstacles, ideal, unbounded);
   if (!offset) return;
-  // The clipboard commit takes the center of the card bodies, not the top-left
-  // or the center of the extended footprint that includes totals.
-  const bodyBounds = boundsOf(bodies);
+  const bodyBounds = boundsOf([...bodies, ...groupBoxes]);
   return {
+    offset,
     center: {
       x: bodyBounds.position.x + bodyBounds.width / 2 + offset.x,
       y: bodyBounds.position.y + bodyBounds.height / 2 + offset.y,
     },
-    reveal: !onScreen,
+    reveal:
+      offset.x < limits.left ||
+      offset.x > limits.right ||
+      offset.y < limits.top ||
+      offset.y > limits.bottom,
+    groups: groups.map((group) => ({
+      ...group,
+      position: {
+        x: group.position.x + offset.x,
+        y: group.position.y + offset.y,
+      },
+    })),
     nodes: clipboard.nodes.map((node) => ({
       ...node,
       position: {

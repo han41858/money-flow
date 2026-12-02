@@ -335,6 +335,7 @@ h1 {
   color: #667429;
 }
 .metric > div {
+  flex: 1;
   min-width: 0;
 }
 .metric > div > span {
@@ -344,6 +345,7 @@ h1 {
 }
 .metric strong {
   display: block;
+  text-align: right;
   font-size: clamp(19px, 1.75vw, 27px);
   font-weight: 720;
   font-variant-numeric: tabular-nums;

@@ -31,6 +31,9 @@ async function expectMonthlyAmounts(page: Page, values: string[]) {
   const metrics = page.locator('#editor-main > .metrics');
   const amounts = metrics.locator('.metric strong');
   await expect(amounts).toHaveText(values);
+  for (const amount of await amounts.all()) {
+    await expect(amount).toHaveCSS('text-align', 'right');
+  }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
   const rendered = await amounts.evaluateAll((elements) => {
@@ -58,6 +61,15 @@ async function expectMonthlyAmounts(page: Page, values: string[]) {
       return {
         number: typography(element),
         unit: typography(unit),
+        alignedRight:
+          Math.abs(
+            fragments.at(-1)!.right -
+              (card.right -
+                parseFloat(
+                  getComputedStyle(element.closest('.metric')!).paddingRight,
+                ) -
+                1),
+          ) <= 1,
         fits:
           fragments.length > 0 &&
           fragments.every(
@@ -78,6 +90,7 @@ async function expectMonthlyAmounts(page: Page, values: string[]) {
     expect(amount.number, values[index]).toEqual(rendered[0].number);
     expect(amount.unit, values[index]).toEqual(rendered[0].unit);
     expect(amount.fits, values[index]).toBe(true);
+    expect(amount.alignedRight, values[index]).toBe(true);
   }
   expect(
     await page.evaluate(() => {

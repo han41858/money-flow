@@ -210,6 +210,15 @@ function fetchCommit(head) {
   );
 }
 
+function assertRefreshTime() {
+  // Leave enough time for one validation subprocess and the final checkpoint.
+  if (Date.now() >= developmentDeadline - 2 * 60_000)
+    throw new RepairLimit(
+      'development_time_limit',
+      '최신 dev에서 재검증할 시간이 부족합니다.',
+    );
+}
+
 async function develop() {
   const dependencyResume =
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
@@ -473,7 +482,16 @@ async function develop() {
           changes: allChanges,
           targets,
           initialResults: initialUi,
+          ...(state.baseRefreshes
+            ? {
+                probe: (...args) => {
+                  assertRefreshTime();
+                  return probeBrowser(...args);
+                },
+              }
+            : {}),
         });
+        if (state.baseRefreshes) assertRefreshTime();
         browser = validateCandidate(candidateHead);
         assertUiReproductionFixed(browser, reproduced);
         validatedHead = candidateHead;
@@ -484,12 +502,14 @@ async function develop() {
           throw new Stop(
             'dev 갱신 한도에 도달했습니다. 최신 기준을 확인하세요.',
           );
+        assertRefreshTime();
         fetchCommit(latest);
         const tree = cleanMergeTree(base, candidateHead, latest);
         const refreshed = snapshot(latest, tree);
         if (!refreshed.hasOnlyEditableChanges())
           throw new Stop('갱신할 후보에 허용 범위 밖의 변경이 있습니다.');
-        candidateHead = checkpoint(latest, refreshed.existingBranchEdits());
+        allChanges = refreshed.existingBranchEdits();
+        candidateHead = checkpoint(latest, allChanges);
         base = latest;
         state.base = latest;
         state.head = latest;
@@ -501,7 +521,9 @@ async function develop() {
           'developing',
           '최신 dev에 후보를 적용해 전체 검사를 다시 실행합니다.',
         );
+        assertRefreshTime();
         prepareValidation(base);
+        if (targets.length) assertRefreshTime();
         initialUi = targets.length ? probeBrowser(base, targets) : [];
         uiBaseline = targets.length
           ? describeUiBaseline(initialUi, targets)
@@ -730,12 +752,17 @@ async function resumeReview() {
   if (!authorized(issue) || fingerprint(issue) !== state.issueHash)
     throw new Stop('이슈가 닫혔거나 승인 라벨 또는 이슈 범위가 바뀌었습니다.');
   await assertApproval();
+  if (auto) {
+    reviewResumeStarted = true;
+    state.run = Number(env.GITHUB_RUN_ID);
+  }
   const base = await gh.ref(baseBranch);
+  if (auto && sha.test(base ?? '') && base !== env.GITHUB_SHA)
+    throw new BaseChanged();
   if (!sha.test(base ?? '') || base !== env.GITHUB_SHA)
     throw new Stop('실행 기준과 최신 dev가 다릅니다. 최신 dev에서 실행하세요.');
   const path = `/pulls/${state.pr}`;
   const previous = state.head;
-  if (auto) reviewResumeStarted = true;
   let pull = await gh.repo(path);
   function assertReviewPull(pull) {
     assertPull(pull, { ...state, head: pull.head.sha });

@@ -140,9 +140,15 @@ button:focus-visible {
   grid-column: 1 / -1;
 }
 .sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: #fafbfd;
   border-right: 1px solid #dbdde2;
   padding: 26px 15px;
+}
+.sidebar > :not(.side-content) {
+  flex: none;
 }
 .side-head {
   justify-content: space-between;
@@ -164,8 +170,15 @@ button:focus-visible {
   margin: 0;
 }
 .side-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   border-top: 1px solid #dcdee4;
   padding-top: 21px;
+}
+.side-content .node-row:focus-visible {
+  outline-offset: -3px;
 }
 .node-group {
   margin-top: 17px;
@@ -189,12 +202,23 @@ button:focus-visible {
   color: #343946;
   padding: 5px 6px;
 }
-.node-row > span {
+.node-row__icon,
+.node-row > svg {
+  flex: none;
+}
+.node-row__icon {
   width: 25px;
   height: 25px;
   display: grid;
   place-items: center;
   border-radius: 6px;
+}
+.node-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .node-row > svg:last-child,
 .related > svg:last-child {

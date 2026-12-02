@@ -30,6 +30,7 @@ import {
   uiReproductionTargets,
 } from './reproduction.mjs';
 import { createRepairBudget, RepairLimit } from './repair-budget.mjs';
+import { failureCause, runTrigger } from './metrics.mjs';
 import {
   closeTrackingIssue,
   findTrackingParent,
@@ -73,6 +74,10 @@ const gh = createGitHub({
   publishToken: env.AI_AUTOMATION_TOKEN,
   runId: Number(env.GITHUB_RUN_ID),
   runAttempt: Number(env.GITHUB_RUN_ATTEMPT ?? 1),
+  trigger: runTrigger(env.GITHUB_EVENT_NAME, event, mode, {
+    attempt: Number(env.GITHUB_RUN_ATTEMPT ?? 1),
+    triggeringActor: env.GITHUB_TRIGGERING_ACTOR,
+  }),
 });
 const issuePath = `/issues/${issueNumber}`;
 const developmentDeadline = Date.now() + 55 * 60_000;
@@ -1037,6 +1042,7 @@ try {
         {
           modelExplanation:
             error instanceof ModelHandoff ? error.explanation : undefined,
+          cause: failureCause(error, message, error instanceof BaseChanged),
         },
       )
       .catch(() => {});

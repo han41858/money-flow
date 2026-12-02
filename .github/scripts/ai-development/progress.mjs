@@ -45,6 +45,7 @@ export function appendProgress(
   message,
   visible,
   modelExplanation,
+  cause,
 ) {
   const { runs, archived } = history;
   if (archived && compare(execution, archived.through) <= 0) return null;
@@ -86,6 +87,7 @@ export function appendProgress(
     at: updatedAt,
     pr,
     modelExplanation,
+    ...(cause && { cause }),
   };
   run.entries.push(entry);
   if (latest) run.current = entry;

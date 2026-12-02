@@ -131,6 +131,32 @@ export async function trustedCI(gh, state) {
   throw new Stop('현재 HEAD의 필수 CI를 통과하지 못했습니다.');
 }
 
+export async function runMergeTurn({
+  complete,
+  refresh,
+  wait,
+  staleBase,
+  legacyRefresh = false,
+}) {
+  let refreshes = 0;
+  if (legacyRefresh) {
+    await refresh();
+    refreshes++;
+  }
+  for (;;) {
+    try {
+      const completed = await complete();
+      if (completed) return completed;
+    } catch (error) {
+      if (!staleBase(error) || refreshes >= 2) throw error;
+      await refresh();
+      refreshes++;
+      continue;
+    }
+    if (!(await wait())) return;
+  }
+}
+
 export function createCompletion({
   gh,
   state,

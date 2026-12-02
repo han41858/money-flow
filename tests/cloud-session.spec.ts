@@ -805,12 +805,10 @@ test('클라우드 저장으로 PNG 썸네일을 갱신하고 렌더링 실패�
   const initial = (await saved())?.thumbnail;
   const addIncome = page.getByRole('button', { name: '수입 추가' });
   await addIncome.click();
-  await expect
-    .poll(saved)
-    .toMatchObject({
-      count: 1,
-      thumbnail: expect.stringMatching(/^data:image\/png;base64,/),
-    });
+  await expect.poll(saved).toMatchObject({
+    count: 1,
+    thumbnail: expect.stringMatching(/^data:image\/png;base64,/),
+  });
   const first = (await saved())!.thumbnail;
   expect(first).not.toBe(initial);
   await page.reload();

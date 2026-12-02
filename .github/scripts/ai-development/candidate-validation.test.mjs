@@ -82,6 +82,29 @@ test('실패 후보를 읽어 수정분만 적용하고 게시할 때 합친 차
   );
 });
 
+test('긴 파일과 diff의 끝부분을 실제 줄 번호와 함께 읽는다', () => {
+  const head = git('rev-parse', 'HEAD').trim();
+  const path = 'src/long-read-example.ts';
+  const content = Array.from(
+    { length: 150 },
+    (_, i) => `// ${i + 1} ${'x'.repeat(1200)}`,
+  ).join('\n');
+  const next = checkpoint(head, [{ path, text: content + '\n' }]);
+  const work = snapshot(head, next);
+  const reads = [];
+  const tail = work.inspect('read_file', { path, line: -1 }, (...read) =>
+    reads.push(read),
+  );
+  assert.match(tail, /^150: \/\/ 150 /m);
+  assert.doesNotMatch(tail, /^1:|다음 줄 번호:/m);
+  assert(tail.length <= 5500);
+  assert.equal(reads[0][1], Number(/^\d+/.exec(tail)[0]));
+  assert.match(work.inspect('read_diff', { line: -1 }), /\+\/\/ 150 /);
+  const first = work.inspect('read_file', { path, line: 1 });
+  assert.match(first, /^1: \/\/ 1 /m);
+  assert.match(first, /다음 줄 번호: 5$/);
+});
+
 test('지정된 UI 재현 검사의 파일 본문만 읽기 확인에 사용한다', () => {
   const head = git('rev-parse', 'HEAD').trim();
   const work = snapshot(head, head);

@@ -22,7 +22,7 @@ import {
   renderProgress,
 } from './progress.mjs';
 import { createFeedback, ValidationFailure } from './validation.mjs';
-import { resolveEdits } from './workspace.mjs';
+import { CorrectableEditError, resolveEdits } from './workspace.mjs';
 
 const issue = {
   title: 'Example',
@@ -154,6 +154,42 @@ test('정확한 편집을 적용하고 보호 경로와 중복 원문을 거부�
         work,
       ),
     );
+});
+
+test('여러 파일의 독립 편집 충돌을 한 번에 보고하고 계획 전체를 거부한다', () => {
+  const a = 'src/a.ts';
+  const b = 'src/b.ts';
+  const work = {
+    files: new Map([
+      [a, '100644'],
+      [b, '100644'],
+    ]),
+    read: (path) => (path === a ? 'original' : 'same same'),
+  };
+  const edits = [
+    { path: a, before: 'missing', after: 'new' },
+    { path: a, before: 'new', after: 'later' },
+    { path: b, before: 'same', after: 'unique' },
+    { path: 'src/c.ts', before: null, after: 'valid' },
+  ];
+  assert.throws(
+    () => resolveEdits(edits, work),
+    (error) => {
+      assert(error instanceof CorrectableEditError);
+      assert.match(error.message, /src\/a\.ts \(1번째 편집\)/);
+      assert.match(error.message, /src\/b\.ts \(3번째 편집\)/);
+      assert.doesNotMatch(error.message, /2번째|src\/c\.ts/);
+      return true;
+    },
+  );
+  assert.throws(
+    () =>
+      resolveEdits(
+        [...edits, { path: 'package.json', before: null, after: '{}' }],
+        work,
+      ),
+    /허용 범위 밖/,
+  );
 });
 
 test('리뷰 지적이 남아 있는 승인은 거부한다', () => {

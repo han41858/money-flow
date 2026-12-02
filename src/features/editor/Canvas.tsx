@@ -70,12 +70,13 @@ export function Canvas({
     resizing,
     dragged,
     changeNodes,
-    clearDragFeedback,
+    cancelDragFeedback,
+    enableDragFeedback,
   } = useCanvasNodeInteractions(diagram, readOnly, selectionChanges);
   useEffect(() => {
     if (readOnly) return;
     const clearFeedback = () => {
-      clearDragFeedback();
+      cancelDragFeedback();
       setPanning(false);
     };
     window.addEventListener('blur', clearFeedback);
@@ -84,7 +85,7 @@ export function Canvas({
       window.removeEventListener('blur', clearFeedback);
       window.removeEventListener('pointercancel', clearFeedback, true);
     };
-  }, [clearDragFeedback, readOnly]);
+  }, [cancelDragFeedback, readOnly]);
   const labels = useMemo(() => canvasLabels(readOnly), [readOnly]);
   const graph = useMemo(
     () => buildGraph(diagram, browserTextWidth, measurements),
@@ -132,6 +133,7 @@ export function Canvas({
       measured: measurements.get(n.id),
       data: { ...n.data, readOnly },
       selected: selected.groups.includes(n.data.group.id),
+      className: movingGroups.has(n.id) ? 'is-moving' : undefined,
       ...(resizing?.id === n.id ? resizing.size : {}),
     })),
     ...graph.nodes.map((n) => {
@@ -237,7 +239,12 @@ export function Canvas({
         data-port-mode={readOnly ? undefined : source ? 'connecting' : 'idle'}
         data-panning={(!readOnly && panning) || undefined}
         data-node-dragging={(!readOnly && dragged.size > 0) || undefined}
-        onPointerDownCapture={trackView}
+        data-group-dragging={(!readOnly && movingGroups.size > 0) || undefined}
+        data-group-resizing={(!readOnly && resizing !== null) || undefined}
+        onPointerDownCapture={() => {
+          trackView();
+          enableDragFeedback();
+        }}
         onWheelCapture={trackView}
         onFocusCapture={(event) => {
           const target = event.target;

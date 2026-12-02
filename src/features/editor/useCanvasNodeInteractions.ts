@@ -38,9 +38,18 @@ export function useCanvasNodeInteractions(
   );
   const resizePositions = useRef(new Map<string, XYPosition>());
   const [dragged, setDragged] = useState<ReadonlySet<string>>(() => new Set());
-  const clearDragFeedback = useCallback(() => {
+  const dragFeedbackEnabled = useRef(true);
+  function clearDragFeedback() {
+    setDragged((previous) => (previous.size ? new Set() : previous));
+  }
+  const cancelDragFeedback = useCallback(() => {
+    // Ignore further updates from the interrupted gesture until a new press.
+    dragFeedbackEnabled.current = false;
     setDragged((previous) => (previous.size ? new Set() : previous));
   }, []);
+  function enableDragFeedback() {
+    dragFeedbackEnabled.current = true;
+  }
 
   function changeNodes(
     changes: NodeChange<CanvasNode>[],
@@ -125,7 +134,7 @@ export function useCanvasNodeInteractions(
       }
     }
     if (moving.size) {
-      setDragged(new Set(moving.keys()));
+      if (dragFeedbackEnabled.current) setDragged(new Set(moving.keys()));
       setPositions((previous) => new Map([...previous, ...moving]));
     }
     if (finished.size) {
@@ -167,6 +176,7 @@ export function useCanvasNodeInteractions(
     resizing,
     dragged,
     changeNodes,
-    clearDragFeedback,
+    cancelDragFeedback,
+    enableDragFeedback,
   };
 }

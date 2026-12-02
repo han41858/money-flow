@@ -109,12 +109,18 @@
   transform: translate(-100%, -50%);
 }
 @media (hover: hover) {
-  [data-port-mode='idle']:not([data-panning], [data-node-dragging])
+  [data-port-mode='idle']:not(
+      [data-panning],
+      [data-node-dragging],
+      [data-group-dragging]
+    )
     .react-flow__node-money.draggable
-    .money-node:hover:not(:has(.nodrag:hover)) {
-    cursor: grab;
-  }
-  [data-port-mode='idle']:not([data-panning], [data-node-dragging])
+    .money-node:hover:not(:has(.nodrag:hover)),
+  [data-port-mode='idle']:not(
+      [data-panning],
+      [data-node-dragging],
+      [data-group-dragging]
+    )
     .react-flow__node-money.draggable
     .card-name-trigger:hover {
     cursor: grab;
@@ -139,15 +145,22 @@
 :is(.money-node, .group-region) {
   box-shadow: var(--object-feedback-shadow, none);
 }
-/* Equal specificity makes the order explicit: hover, selection, focus, drag. */
+/* Hover adds a shadow on idle surfaces and thickens existing outlines inward. */
 @media (hover: hover) {
-  :where([data-port-mode='idle']:not([data-panning], [data-node-dragging]))
+  :where(
+      [data-port-mode='idle']:not(
+        [data-panning],
+        [data-node-dragging],
+        [data-group-dragging]
+      )
+    )
     :where(.react-flow__node-money.draggable)
     .money-node:where(:hover:not(:has(.nodrag:hover))),
   :where(
       [data-port-mode='idle']:not(
         [data-panning],
         [data-node-dragging],
+        [data-group-dragging],
         [data-group-resizing]
       )
     )
@@ -156,17 +169,25 @@
       :hover:not(:has(:is(.nodrag, .react-flow__resize-control):hover))
     ) {
     --object-feedback-shadow: 0 0 0 2px #21356440 var(--object-ring-inset,);
+    --object-hover-outline-growth: 2px;
   }
 }
 :is(.money-node, .group-region):where(.active) {
   --object-feedback-shadow: none;
-  outline: var(--object-selection-outline, 3px solid #213564);
-  outline-offset: var(--object-selection-offset, 4px);
+  outline: solid var(--object-selection-color, #213564);
+  outline-width: calc(
+    var(--object-selection-width, 3px) + var(--object-hover-outline-growth, 0px)
+  );
+  outline-offset: calc(
+    var(--object-selection-offset, 4px) -
+      var(--object-hover-outline-growth, 0px)
+  );
 }
 :where(.react-flow__node:focus-visible) :is(.money-node, .group-region) {
   --object-feedback-shadow: none;
-  outline: 3px solid #213564;
-  outline-offset: 4px;
+  outline: solid #213564;
+  outline-width: calc(3px + var(--object-hover-outline-growth, 0px));
+  outline-offset: calc(4px - var(--object-hover-outline-growth, 0px));
 }
 :where([data-port-mode='idle'][data-node-dragging]:not([data-panning]))
   :where(.react-flow__node-money.is-moving)

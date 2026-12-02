@@ -358,3 +358,54 @@ test('같은 기준 브라우저 오류만 환경 중단으로 기록한다', ()
       assert.fail('변경된 재현 검사는 환경 오류로 분류하지 않습니다.'),
     );
 });
+
+test('브라우저 테스트를 바꾼 후보는 해당 spec만 먼저 검사한다', async () => {
+  const { changedSpecTargets, precheckChangedSpecs } =
+    await import('./validation.mjs');
+  const changes = [
+    { path: 'tests/editor.spec.ts', text: 'changed' },
+    { path: 'tests/new.spec.ts', text: 'added' },
+    { path: 'tests/removed.spec.ts', text: null },
+    { path: 'tests/exampleFixture.ts', text: 'support' },
+    { path: 'src/app/App.tsx', text: 'product' },
+  ];
+  assert.deepEqual(changedSpecTargets(changes), [
+    { file: 'tests/editor.spec.ts' },
+    { file: 'tests/new.spec.ts' },
+  ]);
+
+  const calls = [];
+  assert.equal(
+    precheckChangedSpecs('head', changes, (head, options) =>
+      calls.push({ head, ...options }),
+    ),
+    true,
+  );
+  assert.deepEqual(calls, [
+    {
+      head: 'head',
+      stages: ['typecheck', 'build', 'test:e2e'],
+      targets: [
+        { file: 'tests/editor.spec.ts' },
+        { file: 'tests/new.spec.ts' },
+      ],
+    },
+  ]);
+
+  // Candidates without browser spec edits go straight to the full check.
+  assert.equal(
+    precheckChangedSpecs('head', changes.slice(2), () => {
+      throw new Error('should not run');
+    }),
+    false,
+  );
+
+  const failure = new Error('spec failed');
+  assert.throws(
+    () =>
+      precheckChangedSpecs('head', changes, () => {
+        throw failure;
+      }),
+    (error) => error === failure,
+  );
+});

@@ -8,14 +8,22 @@ import type {
 import type { Invitation } from '../src/lib/storage/cloudInvites';
 import { Conflict } from '../src/lib/storage/database';
 
-import { prepareCloudDocument } from '../src/lib/storage/cloud';
-import { readThumbnail } from '../src/features/export/thumbnail';
+import * as cloudDocument from '../src/lib/storage/cloud';
 
 async function storedThumbnail(diagram: Diagram, revision: number) {
-  const { payload } = await prepareCloudDocument(diagram, revision);
-  return readThumbnail(
-    JSON.parse(new TextDecoder().decode(payload.toUint8Array())).thumbnail,
-  );
+  // The UI reproduction also runs this fixture against dev, before previews exist.
+  const prepare = Reflect.get(cloudDocument, 'prepareCloudDocument') as
+    | ((
+        diagram: Diagram,
+        revision: number,
+      ) => Promise<ReturnType<typeof cloudDocument.encodeCloudDocument>>)
+    | undefined;
+  if (!prepare) return undefined;
+  const { payload } = await prepare(diagram, revision);
+  const thumbnail: unknown = JSON.parse(
+    new TextDecoder().decode(payload.toUint8Array()),
+  ).thumbnail;
+  return typeof thumbnail === 'string' ? thumbnail : undefined;
 }
 
 type TestRow = {

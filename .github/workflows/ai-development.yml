@@ -28,9 +28,9 @@ on:
         description: 'Resume development, review, CI/closure, or merge synchronization'
         type: choice
         default: complete
-        options: [complete, review, restart, dependency, sync]
+        options: [complete, review, restart, dependency, refresh, sync]
       expected_run:
-        description: 'Run ID from the current stopped issue checkpoint (restart only)'
+        description: 'Run ID from the current stopped issue checkpoint (restart or refresh)'
         type: string
       expected_head:
         description: 'Exact PR HEAD SHA after manually resolving a conflict (review only)'
@@ -57,12 +57,12 @@ jobs:
       github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/dev' &&
       ((github.event_name == 'issues' && github.event.label.name == 'ai:develop') ||
-       (github.event_name == 'workflow_dispatch' && (inputs.phase == 'review' || inputs.phase == 'restart' || inputs.phase == 'dependency')))
+       (github.event_name == 'workflow_dispatch' && (inputs.phase == 'review' || inputs.phase == 'refresh' || inputs.phase == 'restart' || inputs.phase == 'dependency')))
     runs-on: ubuntu-24.04
     environment: ai-development
     timeout-minutes: 65
     permissions:
-      actions: read
+      actions: write
       contents: read
       issues: write
       pull-requests: write
@@ -79,7 +79,7 @@ jobs:
           node-version: 24
       - name: Develop and review
         id: develop
-        run: node .github/scripts/ai-development/run.mjs ${{ inputs.phase == 'review' && 'resume-review' || 'develop' }}
+        run: node .github/scripts/ai-development/run.mjs ${{ (inputs.phase == 'review' || inputs.phase == 'refresh') && 'resume-review' || 'develop' }}
         env:
           GH_TOKEN: ${{ github.token }}
           AI_AUTOMATION_TOKEN: ${{ secrets.AI_AUTOMATION_TOKEN }}
@@ -101,7 +101,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      actions: read
+      actions: write
       contents: write
       issues: write
       pull-requests: write

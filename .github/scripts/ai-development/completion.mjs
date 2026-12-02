@@ -230,7 +230,10 @@ export function createCompletion({
       });
     } catch (error) {
       pull = await gh.repo(path);
-      if (!pull.merged) throw error;
+      if (!pull.merged) {
+        await guard();
+        throw error;
+      }
     }
     return closeIssue(await gh.repo(path));
   }

@@ -138,7 +138,7 @@ function logValidationTiming(event, started, details) {
   console.log(JSON.stringify({ event, durationMs, ...details }));
 }
 
-export function prepareValidation() {
+export function prepareValidation(base) {
   const started = performance.now();
   const context = mkdtempSync(join(tmpdir(), 'money-flow-ai-image-'));
   let outcome = 'failure';
@@ -147,8 +147,18 @@ export function prepareValidation() {
       'package.json',
       'pnpm-lock.yaml',
       'pnpm-workspace.yaml',
-    ])
-      copyFileSync(file, join(context, file));
+    ]) {
+      const destination = join(context, file);
+      if (base) {
+        writeFileSync(
+          destination,
+          execFileSync('git', ['show', base + ':' + file], {
+            timeout: 30_000,
+            maxBuffer: 8 * 1024 * 1024,
+          }),
+        );
+      } else copyFileSync(file, destination);
+    }
     writeFileSync(
       join(context, 'Dockerfile'),
       `FROM eclipse-temurin:21-jre-jammy@sha256:a8bff88f760e87e0c8844f8461f807c203fd5e8f78c951c843024647e965eaf5 AS java

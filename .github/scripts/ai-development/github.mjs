@@ -267,6 +267,8 @@ export function createGitHub({
         failure = new Error(
           `GitHub ${method} ${endpoint} 전송 실패 (${detail})`,
         );
+        // No response arrived, so the request may or may not have taken effect.
+        failure.transport = true;
       }
       if (
         attempt === maxAttempts ||

@@ -38,11 +38,15 @@ test('노드 본체의 호버 표시가 이탈하면 사라지고 포트는 연�
   await expect(income).toHaveCSS('cursor', 'grab');
   expect(await income.boundingBox()).toEqual(before);
 
+  await selectNode(income.locator('..'));
+  await expect(income).toHaveClass(/\bactive\b/);
   const source = await port(page, income.locator('..'), 'source');
   const from = await point(source);
   await page.mouse.move(from.x, from.y);
   await expect(source).toHaveCSS('cursor', 'crosshair');
   await expect(income).toHaveCSS('box-shadow', 'none');
+  await expect(income).toHaveCSS('outline-width', '3px');
+  await expect(income).toHaveCSS('outline-offset', '4px');
   await connect(page, income.locator('..'), account.locator('..'));
   await expect(page.locator('.react-flow__edge-path')).toHaveCount(1);
 });
@@ -87,6 +91,7 @@ test('Ctrl/⌘로 선택한 두 노드만 함께 이동하며 강조된다', asy
   const [income, account, expense] = await openDragExample(page);
   await selectNode(income.locator('..'));
   await selectNode(account.locator('..'), { modifiers: ['ControlOrMeta'] });
+  await page.mouse.move(2, 2);
   for (const card of [income, account]) {
     await expect(card).toHaveClass(/\bactive\b/);
     await expect(card).toHaveCSS('outline-width', '3px');
@@ -226,15 +231,15 @@ async function emptyGroupPoint(region: Locator) {
   return { x: box.x + 28, y: box.y + box.height - 24 };
 }
 
-test('노드와 그룹은 포커스·선택·드래그가 겹쳐도 강조를 한 겹만 표시한다', async ({
+test('노드와 그룹의 선택·키보드 포커스 외곽선은 호버에서 한 겹으로 두꺼워진다', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const node = {
-    ...example.nodes.find((item) => item.type === 'account')!,
+  const nodes = (['income', 'account'] as const).map((type, index) => ({
+    ...example.nodes.find((item) => item.type === type)!,
     groupId: undefined,
-    position: { x: 0, y: 0 },
-  };
+    position: { x: 0, y: index * 100 },
+  }));
   const group = {
     ...example.groups[0],
     parentId: undefined,
@@ -244,7 +249,7 @@ test('노드와 그룹은 포커스·선택·드래그가 겹쳐도 강조를 �
   };
   await openExample(page, {
     ...example,
-    nodes: [node],
+    nodes,
     groups: [group],
     edges: [],
   });
@@ -252,12 +257,16 @@ test('노드와 그룹은 포커스·선택·드래그가 겹쳐도 강조를 �
   await page.getByRole('button', { name: '전체 보기' }).click();
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
 
-  const card = page.locator(`[data-id="${node.id}"] .money-node`);
+  const cards = nodes.map(({ id }) =>
+    page.locator(`[data-id="${id}"] .money-node`),
+  );
   const region = page.locator(`[data-id="group:${group.id}"] .group-region`);
-  for (const [surface, dragPoint, movingRing, selectionWidth] of [
-    [card, bodyPoint, dragRing, '3px'],
-    [region, emptyGroupPoint, groupDragRing, '2px'],
-  ] as const) {
+  for (const surface of [...cards, region]) {
+    const isGroup = surface === region;
+    const dragPoint = isGroup ? emptyGroupPoint : bodyPoint;
+    const movingRing = isGroup ? groupDragRing : dragRing;
+    const selectionWidth = isGroup ? 2 : 3;
+    const selectionOffset = isGroup ? 2 : 4;
     const wrapper = surface.locator('..');
     const focusWithTab = async () => {
       for (let i = 0; i < 60; i++) {
@@ -269,46 +278,67 @@ test('노드와 그룹은 포커스·선택·드래그가 겹쳐도 강조를 �
       }
       await expect(wrapper).toBeFocused();
     };
-
-    const expectFocusOutline = async () => {
-      await expect(surface).toHaveCSS('outline-color', 'rgb(33, 53, 100)');
+    const expectOutline = async (width: number, offset: number) => {
+      await expect(surface).toHaveCSS('box-shadow', 'none');
       await expect(surface).toHaveCSS('outline-style', 'solid');
-      await expect(surface).toHaveCSS('outline-width', '3px');
+      await expect(surface).toHaveCSS('outline-width', `${width}px`);
+      await expect(surface).toHaveCSS('outline-offset', `${offset}px`);
     };
 
+    await page.mouse.move(2, 2);
     await focusWithTab();
+    await expectOutline(3, 4);
     const hover = await dragPoint(surface);
     await page.mouse.move(hover.x, hover.y);
-    await expect(surface).toHaveCSS('box-shadow', 'none');
-    await expectFocusOutline();
+    await expect(surface).toHaveCSS('cursor', 'grab');
+    await expectOutline(5, 2);
+    await expect(surface).toHaveCSS('outline-color', 'rgb(33, 53, 100)');
+    await expect(wrapper).toBeFocused();
+    await page.mouse.move(2, 2);
+    await expectOutline(3, 4);
 
-    if (surface === card) await selectNode(wrapper);
-    else await region.locator('.group-name-trigger').click();
+    if (isGroup) await region.locator('.group-name-trigger').click();
+    else await selectNode(wrapper);
     await expect(surface).toHaveClass(/\bactive\b/);
+    await page.mouse.move(2, 2);
+    await expectOutline(selectionWidth, selectionOffset);
+    await page.mouse.move(hover.x, hover.y);
+    await expect(surface).toHaveCSS('cursor', 'grab');
+    await expectOutline(selectionWidth + 2, selectionOffset - 2);
+    await page.mouse.move(2, 2);
+    await expectOutline(selectionWidth, selectionOffset);
+
+    if (isGroup) {
+      const corner = region.locator('.group-resize-corner.bottom.right');
+      await corner.hover();
+      await expect(corner).toHaveCSS('cursor', 'nwse-resize');
+      await expectOutline(selectionWidth, selectionOffset);
+    }
 
     for (const cancel of [false, true]) {
       const start = await dragPoint(surface);
       await page.mouse.move(start.x, start.y);
-      await expect(surface).toHaveCSS('box-shadow', 'none');
+      await expectOutline(selectionWidth + 2, selectionOffset - 2);
       await page.mouse.down();
       await expect(surface).not.toHaveCSS('box-shadow', movingRing);
       await page.mouse.move(start.x + 42, start.y + 20, { steps: 8 });
       await expect(surface).toHaveCSS('box-shadow', movingRing);
       await expect(surface).toHaveCSS('outline-style', 'none');
+      await expect(surface).toHaveCSS('cursor', 'grabbing');
 
       if (cancel) {
         await page.locator('.react-flow').dispatchEvent('pointercancel');
         await expect(surface).toHaveCSS('box-shadow', 'none');
-        await expect(surface).toHaveCSS('outline-width', selectionWidth);
+        await expect(surface).toHaveCSS('outline-style', 'solid');
       }
       await page.mouse.up();
-      await expect(surface).toHaveCSS('box-shadow', 'none');
-      await expect(surface).toHaveCSS('outline-width', selectionWidth);
+      await page.mouse.move(2, 2);
+      await expectOutline(selectionWidth, selectionOffset);
     }
 
     await focusWithTab();
-    await expectFocusOutline();
-    await expect(surface).toHaveCSS('box-shadow', 'none');
+    await expect(surface).toHaveCSS('outline-color', 'rgb(33, 53, 100)');
+    await expectOutline(3, 4);
   }
 });
 

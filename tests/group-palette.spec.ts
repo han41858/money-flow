@@ -71,6 +71,7 @@ test('기존 중첩 그룹의 배경이 편집·공유 화면과 SVG·PNG에서 
     await area.locator('.group-title svg').click();
     await expect(page.getByLabel('배경색')).toHaveValue(group.color);
     await expect(area).toHaveCSS('border-top-style', 'solid');
+    await page.mouse.move(2, 2);
     await expect(area).toHaveCSS('outline-width', '2px');
     await expect
       .soft(area)

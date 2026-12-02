@@ -12,13 +12,20 @@ const toolConfigName = /\.config(?:\.|$)/i;
 
 function outputPage(text, start, span) {
   const lines = text.split('\n');
-  const offset = Math.max(0, start - 1);
+  const tail = start === -1;
+  if (tail && lines.length > 1 && !lines.at(-1)) lines.pop();
+  const offset = tail
+    ? Math.max(0, lines.length - span)
+    : Math.max(0, start - 1);
   const result = lines
     .slice(offset, offset + span)
     .map((line, index) => `${offset + index + 1}: ${line.slice(0, 1500)}`);
-  // The next page offset describes the lines actually served, including long minified lines.
-  while (result.join('\n').length > 5500) result.pop();
-  if (offset + result.length < lines.length)
+  // Keep the end of a tail request even when its lines exceed the character budget.
+  while (result.join('\n').length > 5500) {
+    if (tail) result.shift();
+    else result.pop();
+  }
+  if (!tail && offset + result.length < lines.length)
     result.push(`다음 줄 번호: ${offset + result.length + 1}`);
   return result.join('\n');
 }
@@ -74,6 +81,7 @@ export class EditConflict extends CorrectableEditError {
 
 export function resolveEdits(edits, { files, read }) {
   const updated = new Map();
+  const conflicts = new Map();
   for (const [index, { path, before, after }] of edits.entries()) {
     if (!isEditable(path))
       throw new WorkspaceError(
@@ -92,45 +100,54 @@ export function resolveEdits(edits, { files, read }) {
         '일반 파일 이외의 경로 또는 기존 폴더를 변경하려 했습니다. 수동 검토가 필요합니다.',
       );
     }
-    const current = updated.has(path)
-      ? updated.get(path)
-      : mode
-        ? read(path)
-        : null;
-    if (before === null) {
-      if (current !== null || after === null)
-        throw new EditConflict(
+    if (conflicts.has(path)) continue;
+    try {
+      const current = updated.has(path)
+        ? updated.get(path)
+        : mode
+          ? read(path)
+          : null;
+      if (before === null) {
+        if (current !== null || after === null)
+          throw new EditConflict(
+            path,
+            index,
+            '새 파일 편집이 기존 파일 또는 다른 편집과 충돌했습니다.',
+          );
+        updated.set(path, after);
+      } else if (after === null) {
+        if (current !== before)
+          throw new EditConflict(
+            path,
+            index,
+            '삭제할 파일 내용이 최신 HEAD와 정확히 일치하지 않습니다.',
+          );
+        updated.set(path, null);
+      } else {
+        const first = current?.indexOf(before) ?? -1;
+        if (!before || first < 0)
+          throw new EditConflict(
+            path,
+            index,
+            '편집할 원문을 찾을 수 없습니다. 파일의 실제 내용을 다시 확인하세요.',
+          );
+        if (current.indexOf(before, first + 1) !== -1)
+          throw new EditConflict(
+            path,
+            index,
+            '같은 원문이 여러 곳에 있습니다. 앞뒤 문맥을 포함해 한 곳을 지정하세요.',
+          );
+        updated.set(
           path,
-          index,
-          '새 파일 편집이 기존 파일 또는 다른 편집과 충돌했습니다.',
+          current.slice(0, first) +
+            after +
+            current.slice(first + before.length),
         );
-      updated.set(path, after);
-    } else if (after === null) {
-      if (current !== before)
-        throw new EditConflict(
-          path,
-          index,
-          '삭제할 파일 내용이 최신 HEAD와 정확히 일치하지 않습니다.',
-        );
-      updated.set(path, null);
-    } else {
-      const first = current?.indexOf(before) ?? -1;
-      if (!before || first < 0)
-        throw new EditConflict(
-          path,
-          index,
-          '편집할 원문을 찾을 수 없습니다. 파일의 실제 내용을 다시 확인하세요.',
-        );
-      if (current.indexOf(before, first + 1) !== -1)
-        throw new EditConflict(
-          path,
-          index,
-          '같은 원문이 여러 곳에 있습니다. 앞뒤 문맥을 포함해 한 곳을 지정하세요.',
-        );
-      updated.set(
-        path,
-        current.slice(0, first) + after + current.slice(first + before.length),
-      );
+      }
+    } catch (error) {
+      if (!(error instanceof EditConflict)) throw error;
+      conflicts.set(path, error);
+      continue;
     }
     const content = updated.get(path);
     if (
@@ -140,6 +157,15 @@ export function resolveEdits(edits, { files, read }) {
       throw new WorkspaceError(
         '편집 결과가 일반 텍스트 파일의 크기 제한을 벗어났습니다.',
       );
+  }
+  if (conflicts.size === 1) throw conflicts.values().next().value;
+  if (conflicts.size > 1) {
+    const messages = [...conflicts.values()]
+      .slice(0, 8)
+      .map((error) => error.message);
+    if (conflicts.size > messages.length)
+      messages.push(`그 밖의 충돌 파일 ${conflicts.size - messages.length}개`);
+    throw new CorrectableEditError(messages.join('\n'));
   }
   const changes = [...updated].filter(
     ([path, value]) => value !== (files.has(path) ? read(path) : null),
@@ -329,7 +355,7 @@ export function snapshot(base, head) {
           return hits.join('\n') || '일치하는 줄이 없습니다.';
         }
         const page = outputPage(source, input.line, 120);
-        if (page) onRead?.(input.path, Math.max(1, input.line));
+        if (page) onRead?.(input.path, Number(/^\d+/.exec(page)?.[0]));
         if (isBrowserSpec(input.path) && /^\d+: [^\n]*\S/m.test(page))
           readUiSpecs.add(input.path);
         return page;

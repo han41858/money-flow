@@ -61,12 +61,12 @@ export const tools = {
   },
   read_file: {
     description:
-      '추적 중인 UTF-8 텍스트를 줄 번호와 함께 읽습니다. 처음부터 읽으려면 line에 1을 사용하세요.',
+      '추적 중인 UTF-8 텍스트를 줄 번호와 함께 읽습니다. 처음부터 읽으려면 line에 1을, 파일 끝부분을 읽으려면 -1을 사용하세요.',
     input: object({ path: string, line: integer }),
   },
   read_diff: {
     description:
-      '최초 기준 커밋부터 현재 HEAD까지의 전체 PR 변경 내역을 줄 단위로 페이지를 나눠 읽습니다.',
+      '최초 기준 커밋부터 현재 HEAD까지의 전체 PR 변경 내역을 줄 단위로 페이지를 나눠 읽습니다. 끝부분은 line에 -1을 사용하세요.',
     input: object({ line: integer }),
   },
 };

@@ -34,8 +34,8 @@
 
 ## AI 개발 자동화
 
-- 자동화 도입·수정·검토 시 [ai-native 자동화 지침](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation.md)과 [체크리스트](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation-checklist.md)를 현재 구현과 대조합니다. 해당하는 미충족 항목만 보완하고 Money Flow의 보호 조건과 운영 정책을 유지합니다. 공통 지침을 고칠 필요가 있으면 별도 작업으로 제안합니다.
-- 개발 요구사항은 기본적으로 `ai:develop` 이슈로 진행합니다. [이슈 작성 기준](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation.md#12-자동-개발-issue-작성-기준)에 따라 기존 동작과 새 동작의 적용 범위, 선행 조건, 검증 가능한 완료 기준을 적습니다. 등록만 하거나 시작을 보류하라는 요청이 있으면 승인 라벨 없이 등록합니다.
+- 자동화 도입·수정·검토 시 [ai-native 자동화 지침](https://github.com/han41858/ai-native/blob/05df3cdedefae8e64688c88d42454faae873be76/docs/ai-automation.md)과 [체크리스트](https://github.com/han41858/ai-native/blob/05df3cdedefae8e64688c88d42454faae873be76/docs/ai-automation-checklist.md)를 현재 구현과 대조합니다. 해당하는 미충족 항목만 보완하고 Money Flow의 보호 조건과 운영 정책을 유지합니다. 공통 지침을 고칠 필요가 있으면 별도 작업으로 제안합니다.
+- 개발 요구사항은 기본적으로 `ai:develop` 이슈로 진행합니다. [이슈 작성 기준](https://github.com/han41858/ai-native/blob/05df3cdedefae8e64688c88d42454faae873be76/docs/ai-automation.md#12-자동-개발-issue-작성-기준)에 따라 기존 동작과 새 동작의 적용 범위, 선행 조건, 검증 가능한 완료 기준을 적습니다. 등록만 하거나 시작을 보류하라는 요청이 있으면 승인 라벨 없이 등록합니다.
 - 자동 편집 권한과 검증·재개 절차는 [Money Flow AI 개발 자동화](docs/ai-development.md)를 따릅니다. 상위 추적 이슈에는 개발 승인 라벨을 붙이지 않으며, 구현 하위 이슈에 각각 승인합니다.
 
 ## 검증과 보고

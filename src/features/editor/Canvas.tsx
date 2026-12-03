@@ -38,6 +38,7 @@ type CanvasNode = FlowNode | RegionNode;
 const nodeTypes = { money: MoneyNodeCard, region: GroupRegion };
 const edgeTypes = { transfer: TransferEdge };
 const fitOptions = { padding: 0.13, maxZoom: 1.25 };
+const maxZoom = 2;
 type Props = {
   diagram: Diagram;
   selected: Selection;
@@ -110,15 +111,8 @@ export function Canvas({
         }
       : fitOptions,
   );
-  const {
-    fitView,
-    zoomIn,
-    zoomOut,
-    zoomTo,
-    getInternalNode,
-    getViewport,
-    setViewport,
-  } = useReactFlow();
+  const { zoomIn, zoomOut, zoomTo, getInternalNode, getViewport, setViewport } =
+    useReactFlow();
   // React Flow reports a dragged group, not the children carried with it.
   const movingGroups = new Set<string>();
   for (const { id, parentId } of graph.groupNodes) {
@@ -177,7 +171,7 @@ export function Canvas({
 
   function fitVisibleArea() {
     const sizes = measuredSizes(diagram.nodes, getInternalNode);
-    centerDiagram(diagram, sizes);
+    centerDiagram(diagram, sizes, maxZoom);
   }
 
   function arrange() {
@@ -186,7 +180,11 @@ export function Canvas({
     centerDiagram(editor.current(), sizes);
   }
 
-  function centerDiagram({ nodes, groups }: Diagram, sizes: NodeSizes) {
+  function centerDiagram(
+    { nodes, groups }: Diagram,
+    sizes: NodeSizes,
+    fitMaxZoom?: number,
+  ) {
     if (!nodes.length && !groups.length) return;
     trackView();
     const area = areaRef.current!;
@@ -205,6 +203,7 @@ export function Canvas({
       canvas,
       { ...visible, top: screenTop, bottom: screenBottom },
       getViewport().zoom,
+      fitMaxZoom,
     );
     if (viewport) void setViewport(viewport);
   }
@@ -326,7 +325,7 @@ export function Canvas({
             fitView={shouldFit}
             fitViewOptions={initialFit}
             minZoom={Math.min(0.15, zoom, diagram.viewport.zoom)}
-            maxZoom={2}
+            maxZoom={maxZoom}
             aria-label="월간 자금 흐름도"
           >
             {grid && (
@@ -373,14 +372,7 @@ export function Canvas({
                 100%
               </button>
               <i />
-              <button
-                aria-label="전체 보기"
-                onClick={
-                  readOnly
-                    ? () => void fitView({ ...fitOptions, duration: 180 })
-                    : fitVisibleArea
-                }
-              >
+              <button aria-label="전체 보기" onClick={fitVisibleArea}>
                 <Maximize size={15} />
               </button>
               {!readOnly && (

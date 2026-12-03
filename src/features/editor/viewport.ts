@@ -11,6 +11,7 @@ export function centeredViewport(
   canvas: { left: number; top: number },
   visible: { left: number; top: number; right: number; bottom: number },
   currentZoom: number,
+  fitMaxZoom?: number,
 ) {
   const width = visible.right - visible.left;
   const height = visible.bottom - visible.top;
@@ -22,12 +23,14 @@ export function centeredViewport(
   const overflows =
     bounds.width * currentZoom > width || bounds.height * currentZoom > height;
   const margin = Math.min(16, width / 4, height / 4);
-  const zoom = overflows
-    ? Math.min(
-        (width - 2 * margin) / bounds.width,
-        (height - 2 * margin) / bounds.height,
-      )
-    : currentZoom;
+  const zoom =
+    fitMaxZoom !== undefined || overflows
+      ? Math.min(
+          fitMaxZoom ?? currentZoom,
+          (width - 2 * margin) / bounds.width,
+          (height - 2 * margin) / bounds.height,
+        )
+      : currentZoom;
   return {
     x:
       (visible.left + visible.right) / 2 -

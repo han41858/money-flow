@@ -95,6 +95,7 @@ let workflowOutcome;
 let reviewResumeStarted = false;
 let dependencyPreflight = false;
 let developmentStarted = false;
+let initializationStage;
 class DependencyBaseChanged extends Stop {}
 
 class ReviewStop extends ModelHandoff {
@@ -355,7 +356,37 @@ async function develop() {
     }
     throw error;
   }
+  const restartingValidation = restarting && state.code === 'validation_failed';
+  const restartingUiSpec = restarting && state.code === 'ui_spec_unread';
+  const correctingTargets = restarting && state.code === 'ui_targets_invalid';
+  state = {
+    ...initialState,
+    preflightRestarts:
+      state?.preflightRestarts ||
+      Number(
+        Boolean(
+          restarting &&
+          !restartingValidation &&
+          !restartingUiSpec &&
+          !correctingTargets,
+        ),
+      ),
+    validationRestarts:
+      (state?.validationRestarts ?? 0) + Number(Boolean(restartingValidation)),
+    uiSpecRestarts:
+      (state?.uiSpecRestarts ?? 0) + Number(Boolean(restartingUiSpec)),
+  };
+  dependencyPreflight = false;
+  developmentStarted = true;
+  initializationStage = '의존성 설치';
+  await gh.record(
+    state,
+    'developing',
+    '개발 도구를 설치합니다.',
+    'initialization',
+  );
   installTrustedFormattingTools();
+  initializationStage = '개발 환경 확인';
   const { createModels } = await import('./models.mjs');
   const { snapshot } = await import('./workspace.mjs');
   const { prepareValidation, probeBrowser } = await import('./validation.mjs');
@@ -380,28 +411,6 @@ async function develop() {
   });
   models.verify();
 
-  const restartingValidation = restarting && state.code === 'validation_failed';
-  const restartingUiSpec = restarting && state.code === 'ui_spec_unread';
-  const correctingTargets = restarting && state.code === 'ui_targets_invalid';
-  state = {
-    ...initialState,
-    preflightRestarts:
-      state?.preflightRestarts ||
-      Number(
-        Boolean(
-          restarting &&
-          !restartingValidation &&
-          !restartingUiSpec &&
-          !correctingTargets,
-        ),
-      ),
-    validationRestarts:
-      (state?.validationRestarts ?? 0) + Number(Boolean(restartingValidation)),
-    uiSpecRestarts:
-      (state?.uiSpecRestarts ?? 0) + Number(Boolean(restartingUiSpec)),
-  };
-  dependencyPreflight = false;
-  developmentStarted = true;
   await gh.record(
     state,
     'developing',
@@ -409,7 +418,9 @@ async function develop() {
       ? '선행 작업의 dev 반영을 확인하여 개발을 자동으로 재개합니다.'
       : '격리 검증 환경을 준비합니다.',
   );
+  initializationStage = '격리 검사 환경 준비';
   prepareValidation();
+  initializationStage = undefined;
   await guard();
   return developCandidates({
     base,
@@ -1162,8 +1173,9 @@ try {
         : error instanceof Stop && !invalidUiTargets
           ? 'needs_human'
           : 'failed';
-    const code =
-      error instanceof ClaudeThinkingRejection && state.status === 'reviewing'
+    const code = initializationStage
+      ? 'initialization_failed'
+      : error instanceof ClaudeThinkingRejection && state.status === 'reviewing'
         ? 'review_api_thinking'
         : error instanceof InvalidUiReproduction
           ? 'ui_targets_invalid'
@@ -1185,9 +1197,11 @@ try {
       .record(
         state,
         status,
-        error instanceof ValidationFailure
-          ? validationProgress(error)
-          : message,
+        initializationStage
+          ? `개발 초기화 실패 · ${initializationStage}. ${message}`
+          : error instanceof ValidationFailure
+            ? validationProgress(error)
+            : message,
         code,
         {
           modelExplanation:

@@ -39,7 +39,13 @@ export function manualResume(run, trigger, index) {
   const attempt = trigger.attempt ?? run.attempt ?? 1;
   if (attempt > 1) {
     if (!trigger.triggeredBy) return null;
-    if (trigger.triggeredBy === 'human') return true;
+    return trigger.triggeredBy === 'human';
+  }
+  if (index > 0 && trigger.event === 'issues' && trigger.actor === 'human') {
+    // Only an authorized issues.labeled event can enter development and
+    // write progress. Duplicate label events that exit early leave no run.
+    if (!trigger.phase) return null;
+    return trigger.phase === 'develop';
   }
   return (
     index > 0 &&
@@ -52,6 +58,7 @@ export const failureCategories = {
   human: '사람 판단',
   transient: '일시 오류',
   validation: '검증 실패',
+  initialization: '초기화 실패',
   budget: '한도 소진',
   other: '기타',
 };
@@ -74,6 +81,7 @@ const codeCategories = {
   validation_baseline_failed: 'validation',
   review_repair_limit: 'validation',
   ui_spec_unread: 'validation',
+  initialization_failed: 'initialization',
   codex_request_limit: 'budget',
   claude_request_limit: 'budget',
   development_time_limit: 'budget',
@@ -95,7 +103,7 @@ const legacyMessages = [
 ];
 
 export function failureCategory({ status, code, cause, message }) {
-  if (!stopStatuses.has(status)) return null;
+  if (code === 'review_repair_queued' || !stopStatuses.has(status)) return null;
   if (status === 'ci_failed') return 'validation';
   if (codeCategories[code]) return codeCategories[code];
   if (causeCategories[cause]) return causeCategories[cause];

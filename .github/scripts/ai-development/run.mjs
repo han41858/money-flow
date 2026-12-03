@@ -68,14 +68,11 @@ import {
 const env = process.env;
 const mode = process.argv[2];
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
-const pullIssue = /^ai\/issue-([1-9]\d*)$/.exec(
-  event.pull_request?.head.ref ?? '',
-)?.[1];
 const ciEvent = env.GITHUB_EVENT_NAME === 'workflow_run';
 const issueNumber = Number(
   ciEvent
     ? ciIssue(event.workflow_run)
-    : (event.issue?.number ?? event.inputs?.issue ?? pullIssue),
+    : (event.issue?.number ?? event.inputs?.issue),
 );
 const gh = createGitHub({
   token: env.GH_TOKEN,
@@ -1050,17 +1047,9 @@ async function completeMergeTurn() {
 }
 
 async function main() {
-  // A merged pull request runs on its merge ref, but the job checks out dev and
-  // only synchronizes state or rescans dependents.
-  const mergedPull =
-    env.GITHUB_EVENT_NAME === 'pull_request' &&
-    event.action === 'closed' &&
-    event.pull_request?.merged === true &&
-    event.pull_request.base.ref === baseBranch &&
-    ['sync', 'scan-dependencies'].includes(mode);
   if (
     env.GITHUB_REPOSITORY !== repository ||
-    (env.GITHUB_REF !== 'refs/heads/dev' && !mergedPull)
+    env.GITHUB_REF !== 'refs/heads/dev'
   )
     throw new Stop('실행 저장소 또는 브랜치가 잘못됐습니다.');
   if (mode === 'scan-dependencies') {
@@ -1119,13 +1108,7 @@ async function main() {
   if (mode === 'resume-review') return resumeReview();
   if (mode === 'develop') return develop();
   if (mode === 'sync') {
-    if (
-      env.GITHUB_EVENT_NAME !== 'workflow_dispatch' &&
-      (env.GITHUB_EVENT_NAME !== 'pull_request' ||
-        state?.pr !== event.pull_request?.number ||
-        !event.pull_request?.merged)
-    )
-      return;
+    if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return;
     await createCompletion({
       gh,
       state,
@@ -1134,8 +1117,7 @@ async function main() {
       guard,
       assertApproval,
     }).syncManualMerge();
-    if (env.GITHUB_EVENT_NAME === 'workflow_dispatch')
-      await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
+    await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
     return;
   }
   const completed = await completeMergeTurn();

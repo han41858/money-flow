@@ -116,7 +116,7 @@ const waiting = {
   approval: approval.id,
 };
 
-test('외부 종료·dev 병합과 자동 완료에서 후속 검사를 시작한다', () => {
+test('외부 종료와 자동 완료에서 후속 검사를 시작한다', () => {
   const event = { repository: { full_name: repository } };
   assert.deepEqual(dependencyScan('workflow_run', event, { completed: '3' }), {
     completed: 3,
@@ -132,18 +132,6 @@ test('외부 종료·dev 병합과 자동 완료에서 후속 검사를 시작�
       {},
     ),
     { completed: 3 },
-  );
-  assert.deepEqual(
-    dependencyScan(
-      'pull_request',
-      {
-        ...event,
-        action: 'closed',
-        pull_request: { merged: true, base: { ref: 'dev' } },
-      },
-      {},
-    ),
-    {},
   );
   assert.deepEqual(dependencyScan('schedule', event, {}), {});
   assert.deepEqual(
@@ -462,30 +450,21 @@ test('수동 PR 병합 이벤트는 선행 조건을 모두 충족한 경우에�
       },
     }),
   };
-  const scan = dependencyScan(
-    'pull_request',
-    {
-      repository: { full_name: repository },
-      action: 'closed',
-      pull_request: mergedManualPull,
-    },
-    {},
-  );
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   dependencyClosed = true;
   await dispatchReadyDependencies(gh, { completed: 3 });
   dependencyClosed = false;
   manualPullMerged = true;
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   dependencyClosed = true;
   currentIssue = { ...currentIssue, labels: [] };
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   assert.deepEqual(dispatches, []);
 
   currentIssue = { ...currentIssue, labels: issue.labels };
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   currentState = { ...currentState, status: 'developing' };
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   assert.deepEqual(dispatches, [
     { ref: 'dev', inputs: { issue: '10', phase: 'dependency' } },
   ]);
@@ -494,7 +473,7 @@ test('수동 PR 병합 이벤트는 선행 조건을 모두 충족한 경우에�
   currentState = { ...waiting, issueHash: fingerprint(currentIssue) };
   await dispatchReadyDependencies(gh, { completed: 8 });
   assert.equal(dispatches.length, 1);
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   assert.equal(dispatches.length, 2);
 });
 

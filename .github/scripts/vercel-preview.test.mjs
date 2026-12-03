@@ -85,3 +85,35 @@ test('이슈 라벨의 연결 PR과 그 PR의 닫는 이슈를 중복 없이 확
   labeled = false;
   assert.equal(await eligiblePreview(github, repo, 3, 'current'), null);
 });
+
+test('프리뷰 요청 실행이 끝나면 그 HEAD의 같은 저장소 PR만 다시 확인한다', async () => {
+  const data = { ...pr, labels: [{ name: 'preview' }] };
+  const github = {
+    rest: { pulls: { get: async () => ({ data }) } },
+    graphql: async () => ({
+      repository: { pullRequest: { closingIssuesReferences: page([]) } },
+    }),
+  };
+  const context = (headSha, pulls) => ({
+    repo,
+    payload: {
+      workflow_run: { head_sha: headSha, pull_requests: pulls },
+    },
+  });
+  assert.deepEqual(
+    await previewCandidates(github, context('current', [{ number: 3 }])),
+    [{ number: 3, sha: 'current' }],
+  );
+  // A newer push replaced the HEAD that requested this run.
+  assert.deepEqual(
+    await previewCandidates(github, context('obsolete', [{ number: 3 }])),
+    [],
+  );
+  // Fork pull requests are not listed on the run.
+  assert.deepEqual(await previewCandidates(github, context('current', [])), []);
+  data.labels = [];
+  assert.deepEqual(
+    await previewCandidates(github, context('current', [{ number: 3 }])),
+    [],
+  );
+});

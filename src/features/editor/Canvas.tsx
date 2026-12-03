@@ -115,7 +115,7 @@ export function Canvas({
         }
       : fitOptions,
   );
-  const { zoomIn, zoomOut, zoomTo, getInternalNode, getViewport, setViewport } =
+  const { zoomIn, zoomOut, getInternalNode, getViewport, setViewport } =
     useReactFlow();
   // React Flow reports a dragged group, not the children carried with it.
   const movingGroups = new Set<string>();
@@ -382,13 +382,6 @@ export function Canvas({
               <output aria-label="확대 비율">{Math.round(zoom * 100)}%</output>
               <button aria-label="확대" onClick={() => void zoomIn()}>
                 <Plus size={16} />
-              </button>
-              <button
-                className="zoom-reset"
-                aria-label="100% 배율로 설정"
-                onClick={() => void zoomTo(1)}
-              >
-                100%
               </button>
               <i />
               <button aria-label="전체 보기" onClick={fitVisibleArea}>

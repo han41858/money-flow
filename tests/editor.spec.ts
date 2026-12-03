@@ -498,6 +498,125 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`${width}px 상단 실행 취소·다시 실행 버튼에 앱 툴팁을 표시한다`, async ({
+    page,
+  }) => {
+    const mobile = width === 390;
+    const height = 800;
+    await page.setViewportSize({ width, height });
+    await openExample(page, {
+      ...example,
+      edges: example.edges.filter((edge) => edge.target !== 'living'),
+    });
+    const sidebar = page.getByRole('complementary', {
+      name: '다이어그램 탐색',
+    });
+    const inspector = page.getByRole('complementary', { name: '속성 패널' });
+    const kind = inspector.getByRole('combobox', { name: /^유형/ });
+    if (mobile) {
+      await page.getByRole('button', { name: '편집 도구 열기' }).click();
+    }
+    await sidebar.getByRole('button', { name: '생활비', exact: true }).click();
+    await expect(kind).toBeVisible();
+    await kind.selectOption({ label: '저축/투자' });
+    await expect(kind).toHaveValue('saving');
+    if (mobile && (await inspector.isVisible())) {
+      await page.keyboard.press('Escape');
+      await expect(inspector).toBeHidden();
+    }
+
+    const undo = page.getByRole('button', { name: '실행 취소', exact: true });
+    const redo = page.getByRole('button', { name: '다시 실행', exact: true });
+    const library = page.getByRole('button', {
+      name: '내 자금 흐름',
+      exact: true,
+    });
+    await expect(undo).toBeEnabled();
+    await expect(redo).toBeDisabled();
+    await expect(undo).not.toHaveAttribute('title');
+    await expect(redo).not.toHaveAttribute('title');
+    await expect(undo).toHaveAttribute('data-tooltip', '실행 취소 (Ctrl/⌘ Z)');
+    await expect(redo).toHaveAttribute(
+      'data-tooltip',
+      '다시 실행 (Ctrl/⌘ Shift Z)',
+    );
+
+    const tooltip = (button: Locator) =>
+      button.evaluate((element) => {
+        const style = getComputedStyle(element, '::after');
+        const box = element.getBoundingClientRect();
+        const borderBox = style.boxSizing === 'border-box';
+        const tipWidth =
+          parseFloat(style.width) +
+          (borderBox
+            ? 0
+            : parseFloat(style.paddingLeft) + parseFloat(style.paddingRight));
+        const tipHeight =
+          parseFloat(style.height) +
+          (borderBox
+            ? 0
+            : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom));
+        const left = box.left + element.clientLeft + parseFloat(style.left);
+        const top = box.top + element.clientTop + parseFloat(style.top);
+        return {
+          content: style.content,
+          visible: style.visibility === 'visible',
+          left,
+          right: left + tipWidth,
+          top,
+          bottom: top + tipHeight,
+          buttonBottom: box.bottom,
+        };
+      });
+    const expectTooltipInView = async (button: Locator) => {
+      await expect.poll(async () => (await tooltip(button)).visible).toBe(true);
+      const info = await tooltip(button);
+      expect(info.content).not.toBe('none');
+      expect(info.top).toBeGreaterThanOrEqual(info.buttonBottom);
+      expect(info.left).toBeGreaterThanOrEqual(0);
+      expect(info.right).toBeLessThanOrEqual(width);
+      expect(info.bottom).toBeLessThanOrEqual(height);
+    };
+    const focusBackTo = async (target: Locator) => {
+      await library.focus();
+      for (let step = 0; step < 4; step++) {
+        if (await target.evaluate((el) => el === document.activeElement)) {
+          break;
+        }
+        await page.keyboard.press('Shift+Tab');
+      }
+      await expect(target).toBeFocused();
+    };
+
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+    await undo.hover();
+    await expectTooltipInView(undo);
+    await page.mouse.move(0, height - 1);
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+
+    await focusBackTo(undo);
+    await expectTooltipInView(undo);
+    await page.keyboard.press('Enter');
+    await expect(redo).toBeEnabled();
+    if (!mobile) await expect(kind).toHaveValue('expense');
+
+    await focusBackTo(redo);
+    await expectTooltipInView(redo);
+    await page.keyboard.press('Enter');
+    await expect(undo).toBeEnabled();
+    if (!mobile) await expect(kind).toHaveValue('saving');
+
+    await page.mouse.move(0, height - 1);
+    await undo.hover();
+    await expectTooltipInView(undo);
+    await undo.click();
+    await expect(redo).toBeEnabled();
+    await redo.hover();
+    await expectTooltipInView(redo);
+  });
+}
+
 test('긴 카드 이름은 240px 안에서 줄이고 전체 이름은 편집에 유지한다', async ({
   page,
 }) => {

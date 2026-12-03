@@ -35,16 +35,18 @@ export function Topbar({
         {!readOnly && (
           <>
             <button
+              className="history-button"
               aria-label="실행 취소"
-              title="실행 취소 (Ctrl/⌘ Z)"
+              data-tooltip="실행 취소 (Ctrl/⌘ Z)"
               disabled={!undoable}
               onClick={() => editor.history.getState().undo()}
             >
               <Undo2 size={17} />
             </button>
             <button
+              className="history-button"
               aria-label="다시 실행"
-              title="다시 실행 (Ctrl/⌘ Shift Z)"
+              data-tooltip="다시 실행 (Ctrl/⌘ Shift Z)"
               disabled={!redoable}
               onClick={() => editor.history.getState().redo()}
             >

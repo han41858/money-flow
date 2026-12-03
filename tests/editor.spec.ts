@@ -668,6 +668,20 @@ for (const width of [1280, 390]) {
     await expect(redo).not.toBeFocused();
     await expectTooltipInView(undo, undoText);
     await expect.poll(async () => (await tooltip(redo)).visible).toBe(false);
+
+    // Shortcuts can disable and enable the hovered button without any pointer
+    // movement; the tooltip follows the button's state under the pointer.
+    await page.mouse.move(0, height - 1);
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    for (let step = 0; step < 4 && (await undo.isEnabled()); step++) {
+      await page.keyboard.press('ControlOrMeta+z');
+    }
+    await expect(undo).toBeDisabled();
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(undo).toBeEnabled();
+    await expectTooltipInView(undo, undoText);
   });
 }
 

@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   type FocusEvent,
   type PointerEvent,
@@ -43,24 +44,32 @@ export function Topbar({
     usable(recent) && (recent === hovered || recent === focused)
       ? recent
       : (usable(hovered) ?? usable(focused));
-  // A disabled button receives no pointer or focus events, so its hover or
-  // focus could otherwise remain recorded after the pointer has moved away.
+  // A disabled button receives no pointer or focus events, so its recorded
+  // hover or focus can go stale. Whenever a button's state changes, read the
+  // browser's actual :hover and :focus-visible state for it instead.
+  const buttons = useRef<Record<HistoryAction, HTMLButtonElement | null>>({
+    undo: null,
+    redo: null,
+  });
   useEffect(() => {
-    for (const [action, on] of [
-      ['undo', undoable],
-      ['redo', redoable],
-    ] as const) {
-      if (on) continue;
-      const clear = (current: HistoryAction | null) =>
-        current === action ? null : current;
-      setHovered(clear);
-      setFocused(clear);
+    for (const action of ['undo', 'redo'] as const) {
+      const button = buttons.current[action];
+      const sync = (now: boolean) => (current: HistoryAction | null) =>
+        now ? action : current === action ? null : current;
+      // Touch screens can keep :hover after a tap; only a pointer that can
+      // hover shows hover tooltips, as in the pointer handlers.
+      const canHover = window.matchMedia('(hover: hover)').matches;
+      setHovered(sync(canHover && Boolean(button?.matches(':hover'))));
+      setFocused(sync(Boolean(button?.matches(':focus-visible'))));
     }
   }, [undoable, redoable]);
   function tooltipProps(action: HistoryAction) {
     const clear = (current: HistoryAction | null) =>
       current === action ? null : current;
     return {
+      ref: (button: HTMLButtonElement | null) => {
+        buttons.current[action] = button;
+      },
       'data-tooltip-visible': tooltip === action || undefined,
       onPointerEnter: (event: PointerEvent) => {
         if (event.pointerType !== 'mouse') return;

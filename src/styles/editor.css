@@ -244,6 +244,72 @@
   background: #f0f2f6;
   border-radius: 6px;
 }
+.brand-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 6px 7px;
+  border: 1px solid #a7acb7;
+  border-radius: 6px;
+  background: #fff;
+  color: #262c39;
+  text-align: left;
+}
+.brand-trigger[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.brand-picker svg {
+  flex: none;
+}
+.brand-trigger span,
+.brand-menu [role='option'] span {
+  overflow-wrap: anywhere;
+}
+.brand-menu {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px;
+  border: 1px solid #c8ccd7;
+  border-radius: 6px;
+  background: #fff;
+}
+.brand-menu input,
+.brand-menu p {
+  margin: 0;
+}
+.brand-menu [role='listbox'] {
+  max-height: min(208px, 32dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.brand-menu [role='option'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.brand-menu [aria-selected='true'] {
+  font-weight: 700;
+  color: #20376d;
+  background: #f0f2f6;
+}
+.brand-menu [role='option']:hover,
+.brand-menu [data-active] {
+  background: #dce5f5;
+}
+.brand-register {
+  justify-self: start;
+  padding: 4px 7px;
+}
 .delete-objects {
   gap: 6px;
   color: #963e35;
@@ -263,6 +329,9 @@
   color: #5d6370;
   font-size: 14px;
 }
+.empty-canvas-tools {
+  display: none;
+}
 .invalid-target .money-node {
   opacity: 0.48;
 }
@@ -272,6 +341,22 @@
   }
 }
 @media (max-width: 720px) {
+  .empty-canvas:has(> .empty-canvas-tools) {
+    /* The React Flow renderer is at z-index: 4. */
+    z-index: 5;
+  }
+  .empty-canvas-tools {
+    display: block;
+    pointer-events: auto;
+    min-height: 44px;
+    margin: 10px auto 0;
+    padding: 8px 12px;
+    border: 1px solid #0c2459;
+    border-radius: 6px;
+    background: #0c2459;
+    color: #fff;
+    font-weight: 600;
+  }
   .detail-wrap {
     display: none;
   }

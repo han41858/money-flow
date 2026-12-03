@@ -181,6 +181,7 @@ export function createModels({
         'read_file을 사용해 관련 tests/*.spec.ts를 읽으세요. 역할, 접근성 이름, 사용자 조작을 포함해 테스트의 로케이터와 검증문을 변경된 동작과 비교하세요. 그런 다음 완전한 편집 계획이나 리뷰 판정을 반환하세요. 테스트가 이전 동작을 검증하거나 필요한 검증이 빠졌으면 수정을 요청하세요.';
       let correction;
       let uiSpecReadTurn;
+      let finalReviewCorrectionTurn;
       let reviewCanPass = true;
       const missingBlocker =
         '자동화가 사람 확인을 요청했지만 구체적인 중단 사유를 제공하지 않았습니다.';
@@ -247,15 +248,21 @@ export function createModels({
       }
       for (
         let turn = 1;
-        turn <= (uiSpecReadTurn ? uiSpecReadTurn + 1 : turnLimit);
+        turn <=
+        Math.max(
+          uiSpecReadTurn ? uiSpecReadTurn + 1 : turnLimit,
+          finalReviewCorrectionTurn ?? 0,
+        );
         turn++
       ) {
         const started = performance.now();
         const readUiSpec = turn === uiSpecReadTurn;
-        const finalTurn = uiSpecReadTurn
-          ? !readUiSpec
-          : turn === turnLimit ||
-            (Boolean(correction) && correction !== 'edits');
+        const finalTurn =
+          turn === finalReviewCorrectionTurn ||
+          (uiSpecReadTurn
+            ? !readUiSpec
+            : turn === turnLimit ||
+              (Boolean(correction) && correction !== 'edits'));
         // Reserve the last review request for repairing an invalid verdict.
         const remainingReads = readUiSpec
           ? 1
@@ -563,11 +570,21 @@ export function createModels({
             error instanceof ModelError
           )
             return unexplainedStop;
+          const finalReviewError =
+            mode === 'review' && finalTurn && error instanceof ModelError;
+          if (finalReviewError && finalReviewCorrectionTurn)
+            return {
+              status: 'needs_human',
+              summary: `리뷰 결과 형식을 교정하지 못했습니다. ${error.message}`,
+              findings: [],
+              invalidReviewResult: true,
+            };
+          if (finalReviewError) finalReviewCorrectionTurn = turn + 1;
           if (
             (mode !== 'review' &&
               correction !== 'blocker' &&
               result?.status !== 'completed') ||
-            finalTurn ||
+            (finalTurn && !finalReviewError) ||
             correction === 'edits' ||
             !(
               error instanceof ModelError ||

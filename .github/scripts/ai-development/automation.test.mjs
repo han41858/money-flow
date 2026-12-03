@@ -1273,3 +1273,37 @@ test('Claude 개발은 UI 테스트 확인 턴에도 도구와 이전 메시지�
   );
   assert.equal(results[1].content, '12: test(...)');
 });
+
+for (const recovers of [true, false]) {
+  test(`마지막 Claude 리뷰 형식 오류는 도구 없이 한 번 교정한다 (${recovers})`, async () => {
+    const requests = [];
+    const models = createModels({
+      keys: { claude: 'mock' },
+      modelNames: { claude: 'mock' },
+      limits: { ...config.limits, reviewTurns: 1 },
+      log: () => {},
+      request: async (_url, init) => {
+        requests.push(JSON.parse(init.body));
+        const result = {
+          status: 'pass',
+          summary: recovers && requests.length > 1 ? '검토했습니다.' : '',
+          findings: [],
+        };
+        return Response.json({
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: JSON.stringify(result) }],
+        });
+      },
+    });
+    const result = await models.run({
+      agent: 'claude',
+      mode: 'review',
+      instructions: 'test',
+      context: '{}',
+    });
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[1].tool_choice, { type: 'none' });
+    assert.equal(result.status, recovers ? 'pass' : 'needs_human');
+    assert.equal(result.invalidReviewResult, recovers ? undefined : true);
+  });
+}

@@ -266,26 +266,33 @@ export function createModels({
         const requireResult =
           !readUiSpec &&
           (remainingReads === 0 || finalTurn || turn === turnLimit - 1);
-        const availableTools = readUiSpec
-          ? { read_file: tools.read_file }
-          : tools;
+        // Claude validates earlier thinking blocks against an unchanged tools
+        // array, so it keeps every tool and the runner limits calls instead.
+        const availableTools =
+          readUiSpec && isCodex ? { read_file: tools.read_file } : tools;
         const turnNote = readUiSpec
           ? '이번 요청에서 관련 UI 테스트 본문을 read_file로 한 번 읽으세요. 최종 결과는 다음 요청에서 반환하세요.'
           : requireResult
             ? `지금 최종 구조화 결과를 반환하세요.${mode === 'development' ? ' in_progress는 사용할 수 없습니다. 지금까지의 근거로 완전한 편집 후보를 completed로 반환하세요.' : ''} 근거가 부족하면 구체적인 사유와 함께 needs_human을 반환하세요.`
             : `이번 요청을 포함해 남은 API 요청은 ${turnLimit - turn + 1}회입니다. 이번 요청에서 읽기 도구를 최대 ${remainingReads}회 호출할 수 있습니다. 필요한 읽기는 이번 요청에서 한꺼번에 호출하세요. 하나씩 나눠 호출하면 남은 요청이 부족해집니다. 근거가 충분해지면 최종 구조화 결과를 반환하세요.`;
         const turnInstructions = `${taskInstructions}\n${turnNote}`;
+        // Counts the reads executed in this request; skipped calls use no slot.
+        let turnReads = 0;
         function readTool(index, name, args) {
           if (requireResult)
             throw new ModelError(
               '최종 결과 요청 중 탐색 호출이 반환되었습니다.',
             );
-          if (index >= remainingReads)
+          if (readUiSpec && name !== 'read_file') {
+            if (isCodex)
+              throw new ModelError(
+                'UI 테스트 확인 중에는 read_file만 호출할 수 있습니다.',
+              );
+            return '이번 요청에서는 관련 UI 테스트 본문을 read_file로만 읽을 수 있어 이 호출은 실행되지 않았습니다.';
+          }
+          if (turnReads >= remainingReads)
             return '이번 요청의 읽기 호출 한도에 도달해 실행되지 않았습니다. 이미 반환된 근거를 사용하거나, 호출 여유가 있으면 다음 요청에서 이 읽기 작업을 우선하세요.';
-          if (readUiSpec && name !== 'read_file')
-            throw new ModelError(
-              'UI 테스트 확인 중에는 read_file만 호출할 수 있습니다.',
-            );
+          turnReads++;
           toolCalls++;
           const input = isCodex ? parseJSON(args) : args;
           const output = invokeTool(

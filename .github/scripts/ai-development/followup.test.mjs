@@ -750,3 +750,18 @@ test('기준 갱신 횟수 한도와 일반 실패는 병합을 막는다', asyn
   await assert.rejects(attempt(stale), stale);
   assert.equal(refreshes, 2);
 });
+
+test('병합 차례에 리뷰 보완이 예약되면 CI 대기 없이 차례를 반납한다', async () => {
+  let checked = 0;
+  await runMergeTurn({
+    complete: async () => {
+      checked++;
+      throw new Error('dev 변경');
+    },
+    staleBase: () => true,
+    refresh: async () => false,
+    wait: async () =>
+      assert.fail('병합 차례에서 개발 작업을 기다리면 안 됩니다.'),
+  });
+  assert.equal(checked, 1);
+});

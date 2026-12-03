@@ -354,27 +354,8 @@ async function develop() {
   }
   installTrustedFormattingTools();
   const { createModels } = await import('./models.mjs');
-  const {
-    checkpoint,
-    confirmedProtectedPaths,
-    formatChanges,
-    resolveEdits,
-    snapshot,
-  } = await import('./workspace.mjs');
-  const {
-    confirmBaselineFailure,
-    createFeedback,
-    prepareValidation,
-    probeBrowser,
-    retryValidationStage,
-    precheckChangedSpecs,
-    validateCandidate,
-  } = await import('./validation.mjs');
-  const {
-    assertUiReproductionFixed,
-    candidateReproduction,
-    describeUiBaseline,
-  } = await import('./ui-validation.mjs');
+  const { snapshot } = await import('./workspace.mjs');
+  const { prepareValidation, probeBrowser } = await import('./validation.mjs');
   const modelNames = {
     codex: env.AI_CODEX_MODEL?.trim(),
     claude: env.AI_CLAUDE_MODEL?.trim(),
@@ -427,14 +408,63 @@ async function develop() {
   );
   prepareValidation();
   await guard();
-  const initialUi = targets.length ? probeBrowser(base, targets) : [];
+  return developCandidates({
+    base,
+    issue,
+    targets,
+    initialUi: targets.length ? probeBrowser(base, targets) : [],
+    instructions: reviewInstructions(snapshot(base, base).read('AGENTS.md')),
+    models,
+    repairBudget,
+  });
+}
+
+function applyReviewFeedback(feedback, budget, review) {
+  if (
+    !feedback.reviewed(
+      review.findings.filter(({ severity }) => severity === 'blocking'),
+      review.findings.filter(({ severity }) => severity === 'minor'),
+    )
+  )
+    throw new Stop('같은 리뷰 지적이 반복됐습니다. PR을 확인하세요.');
+  budget.repairReview();
+}
+
+async function developCandidates({
+  base,
+  issue,
+  targets,
+  initialUi,
+  instructions,
+  models,
+  repairBudget,
+  initialReview,
+}) {
+  const {
+    checkpoint,
+    confirmedProtectedPaths,
+    formatChanges,
+    resolveEdits,
+    snapshot,
+  } = await import('./workspace.mjs');
+  const {
+    confirmBaselineFailure,
+    createFeedback,
+    retryValidationStage,
+    precheckChangedSpecs,
+    validateCandidate,
+  } = await import('./validation.mjs');
+  const {
+    assertUiReproductionFixed,
+    candidateReproduction,
+    describeUiBaseline,
+  } = await import('./ui-validation.mjs');
+  const branch = state.branch;
   const uiBaseline = targets.length
     ? describeUiBaseline(initialUi, targets)
     : undefined;
-  const instructions = reviewInstructions(
-    snapshot(base, base).read('AGENTS.md'),
-  );
   const feedback = createFeedback();
+  if (initialReview) applyReviewFeedback(feedback, repairBudget, initialReview);
   let candidateHead = state.head;
   let failedCheck;
   let pullDescription;
@@ -444,7 +474,7 @@ async function develop() {
     if (context.length > 30_000)
       throw new Stop('이슈 설명이 자동화 입력 한도를 초과합니다.');
     await guard();
-    state.attempts = round;
+    state.attempts = initialReview ? state.attempts + 1 : round;
     await gh.record(
       state,
       'developing',
@@ -595,7 +625,7 @@ async function develop() {
       assertPull(pull, state);
       if (!pull.draft) throw new Stop('초안 PR 상태를 확인하지 못했습니다.');
     }
-    if (round > 1) {
+    if (round > 1 || initialReview) {
       await gh.record(
         state,
         'developing',
@@ -612,14 +642,7 @@ async function develop() {
       changes: allChanges,
     });
     if (review.status === 'pass') return;
-    if (
-      !feedback.reviewed(
-        review.findings.filter(({ severity }) => severity === 'blocking'),
-        review.findings.filter(({ severity }) => severity === 'minor'),
-      )
-    )
-      throw new Stop('같은 리뷰 지적이 반복됐습니다. PR을 확인하세요.');
-    repairBudget.repairReview();
+    applyReviewFeedback(feedback, repairBudget, review);
   }
 }
 
@@ -712,11 +735,23 @@ async function resumeReview({ atMergeTurn = false } = {}) {
   const expectedHead = atMergeTurn
     ? undefined
     : event.inputs?.expected_head?.trim();
+  const pendingReview =
+    !atMergeTurn &&
+    !expectedHead &&
+    state?.code === 'review_repair_queued' &&
+    String(state.run) === event.inputs?.expected_run &&
+    state.pendingReview;
+  if (
+    !atMergeTurn &&
+    event.sender?.login === 'github-actions[bot]' &&
+    !pendingReview
+  )
+    throw new Stop('자동 보완에 예약된 리뷰 상태를 확인할 수 없습니다.');
   if (
     !atMergeTurn &&
     (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
       event.inputs?.phase !== 'review' ||
-      !canResumeReview(state, issueNumber, expectedHead))
+      (!pendingReview && !canResumeReview(state, issueNumber, expectedHead)))
   )
     throw new Stop('리뷰 재개 조건이나 지정한 PR 커밋을 확인할 수 없습니다.');
   await gh.assertEnvironment();
@@ -795,6 +830,8 @@ async function resumeReview({ atMergeTurn = false } = {}) {
   }
   state = {
     ...state,
+    developer: state.developer ?? 'codex',
+    pendingReview: undefined,
     base,
     head: pull.head.sha,
     reviewedHead: undefined,
@@ -810,18 +847,23 @@ async function resumeReview({ atMergeTurn = false } = {}) {
     await import('./ui-validation.mjs');
   const reviewer = reviewAgent(state);
   const reviewerName = agents[reviewer].name;
-  const key = reviewer === 'codex' ? env.OPENAI_API_KEY : env.ANTHROPIC_API_KEY;
-  const model = (
-    reviewer === 'codex' ? env.AI_CODEX_MODEL : env.AI_CLAUDE_MODEL
-  )?.trim();
-  if (!key || !model)
+  const keys = { codex: env.OPENAI_API_KEY, claude: env.ANTHROPIC_API_KEY };
+  const modelNames = {
+    codex: env.AI_CODEX_MODEL?.trim(),
+    claude: env.AI_CLAUDE_MODEL?.trim(),
+  };
+  if (!keys[reviewer] || !modelNames[reviewer])
     throw new Stop(`${reviewerName} 리뷰 환경이 구성되지 않았습니다.`);
+  const repairBudget = createRepairBudget(
+    developmentDeadline,
+    Date.now,
+    state.developer,
+  );
   const models = createModels({
-    keys: { [reviewer]: key },
-    modelNames: { [reviewer]: model },
-    beforeRequest: async () => {
-      if (Date.now() >= developmentDeadline)
-        throw new Stop('전체 개발 시간 한도를 초과했습니다.');
+    keys,
+    modelNames,
+    beforeRequest: async ({ agent }) => {
+      repairBudget.beforeRequest(agent);
       await guard({ allowBaseChange: true });
     },
   });
@@ -842,20 +884,75 @@ async function resumeReview({ atMergeTurn = false } = {}) {
   });
   const browser = validateCandidate(state.head);
   assertUiReproductionFixed(browser, reproduced);
-  const review = await reviewCandidate({
-    models,
-    signalReady: !atMergeTurn,
+  const instructions = reviewInstructions(
+    snapshot(base, base).read('AGENTS.md'),
+  );
+  const review =
+    pendingReview ||
+    (await reviewCandidate({
+      models,
+      signalReady: !atMergeTurn,
+      issue,
+      targets,
+      browser,
+      reproduced,
+      changes,
+      instructions,
+    }));
+  if (review.status === 'pass') return true;
+  if (
+    !keys[state.developer] ||
+    !modelNames[state.developer] ||
+    !env.AI_AUTOMATION_TOKEN
+  )
+    throw new RepairLimit(
+      'review_changes_requested',
+      '개발 환경이 구성되지 않아 리뷰 변경 요청을 자동 반영할 수 없습니다.',
+    );
+  if (atMergeTurn) {
+    state.pendingReview = { status: review.status, findings: review.findings };
+    await gh.record(
+      state,
+      'needs_human',
+      '병합 차례를 반납하고 리뷰 보완을 개발 작업에 넘깁니다.',
+      'review_repair_queued',
+    );
+    try {
+      await gh.repo('/actions/workflows/ai-development.yml/dispatches', {
+        method: 'POST',
+        data: {
+          ref: baseBranch,
+          inputs: {
+            issue: String(issueNumber),
+            phase: 'review',
+            expected_run: String(state.run),
+          },
+        },
+      });
+    } catch {
+      throw new RepairLimit(
+        'review_changes_requested',
+        '리뷰 보완 실행을 예약하지 못했습니다.',
+      );
+    }
+    return false;
+  }
+  await gh.record(
+    state,
+    'developing',
+    '리뷰 재개에서 확인한 차단 지적을 보완합니다.',
+  );
+  await developCandidates({
+    base,
     issue,
     targets,
-    browser,
-    reproduced,
-    changes,
-    instructions: reviewInstructions(snapshot(base, base).read('AGENTS.md')),
+    initialUi: initialResults,
+    instructions,
+    models,
+    repairBudget,
+    initialReview: review,
   });
-  if (review.status !== 'pass')
-    throw new Stop(
-      `${reviewerName}가 변경을 요청했습니다. 기존 PR 리뷰를 확인하세요.`,
-    );
+  return true;
 }
 
 async function completeMergeTurn() {
@@ -903,7 +1000,7 @@ async function completeMergeTurn() {
         'reviewing',
         '병합 차례에 최신 dev를 반영하고 재검증합니다.',
       );
-      await resumeReview({ atMergeTurn: true });
+      if (!(await resumeReview({ atMergeTurn: true }))) return false;
       ciDeadline = Math.min(developmentDeadline, Date.now() + 10 * 60_000);
     },
     wait: async () => {
@@ -976,8 +1073,9 @@ async function main() {
   }
   const schedulerDispatch =
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-    ['dependency', 'refresh'].includes(event.inputs?.phase) &&
-    event.sender.login === 'github-actions[bot]';
+    event.sender.login === 'github-actions[bot]' &&
+    (['dependency', 'refresh'].includes(event.inputs?.phase) ||
+      (event.inputs?.phase === 'review' && Boolean(event.inputs.expected_run)));
   if (!schedulerDispatch && !ciEvent)
     await gh.assertMaintainer(event.sender.login);
   if (

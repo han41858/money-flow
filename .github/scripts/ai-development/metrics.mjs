@@ -61,6 +61,7 @@ const codeCategories = {
   model_needs_human: 'human',
   review_verification_needed: 'human',
   review_needs_human: 'human',
+  review_changes_requested: 'human',
   review_result_invalid: 'human',
   candidate_incomplete: 'human',
   protected_paths_required: 'human',

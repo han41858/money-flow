@@ -1,4 +1,5 @@
 import { config } from './config.mjs';
+import { safeText } from './github.mjs';
 
 // Only messages composed here from fixed labels may be published to the issue.
 export class ModelError extends Error {
@@ -38,6 +39,7 @@ export const reviewSchema = object({
   findings: {
     type: 'array',
     items: object({
+      severity: { type: 'string', enum: ['blocking', 'minor'] },
       path: string,
       line: integer,
       defect: string,
@@ -120,13 +122,16 @@ export function validateReview(value) {
     throw new ModelError(`리뷰 요약 길이 초과 (${value.summary.length}/900).`);
   if (value.findings.length > 6)
     throw new ModelError(`리뷰 지적 개수 초과 (${value.findings.length}/6).`);
-  if (value.status === 'pass' && value.findings.length)
+  const hasBlocking = value.findings.some(
+    ({ severity }) => severity === 'blocking',
+  );
+  if (value.status === 'pass' && hasBlocking)
     throw new ModelError(
-      'pass에 지적 사항이 있습니다. 지적을 보존하고 판정을 확인하세요.',
+      'pass에 차단 지적이 있습니다. 지적을 보존하고 판정을 확인하세요.',
     );
-  if (value.status === 'changes_requested' && !value.findings.length)
+  if (value.status === 'changes_requested' && !hasBlocking)
     throw new ModelError(
-      'changes_requested에는 근거가 있는 지적 사항이 필요합니다.',
+      'changes_requested에는 근거가 있는 차단 지적이 필요합니다.',
     );
   for (const [index, { line, ...fields }] of value.findings.entries()) {
     if (line < 1)
@@ -145,6 +150,17 @@ export function validateReview(value) {
     }
   }
   return value;
+}
+
+export function reviewFindingSections(findings) {
+  const lines = ({ path, line, defect, impact, evidence, fix }) =>
+    `- ${safeText(path, 250)}:${line} ${safeText(defect, 350)} ${safeText(impact, 350)} ${safeText(evidence, 350)} ${safeText(fix, 350)}`;
+  const blocking = findings.filter(({ severity }) => severity === 'blocking');
+  const minor = findings.filter(({ severity }) => severity === 'minor');
+  return [
+    ...(blocking.length ? ['**차단 지적**', ...blocking.map(lines)] : []),
+    ...(minor.length ? ['**후속 검토**', ...minor.map(lines)] : []),
+  ];
 }
 
 export const developmentSummaryLimit = 1200;

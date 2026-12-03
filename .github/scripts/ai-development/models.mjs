@@ -25,6 +25,7 @@ import {
   providerField,
   claudeAssistantContent,
   claudeReviewMessages,
+  withTurnNote,
   serverEvents,
   readCodexStream,
   readClaudeStream,
@@ -225,6 +226,25 @@ export function createModels({
           turn,
         );
       }
+      // Claude keeps a fixed system prompt so earlier thinking blocks stay
+      // valid. The turn note goes on the newest user message instead, which
+      // has not been sent yet; a message already sent is never edited.
+      const sentMessages = new WeakSet();
+      function claudeTurnMessages(note) {
+        if (mode === 'review') {
+          const messages = claudeReviewMessages(input);
+          return [
+            ...messages.slice(0, -1),
+            withTurnNote(messages.at(-1), note),
+          ];
+        }
+        const last = input.at(-1);
+        if (last?.role === 'user' && !sentMessages.has(last))
+          input[input.length - 1] = withTurnNote(last, note);
+        else input.push({ role: 'user', content: note });
+        sentMessages.add(input.at(-1));
+        return input;
+      }
       for (
         let turn = 1;
         turn <= (uiSpecReadTurn ? uiSpecReadTurn + 1 : turnLimit);
@@ -249,14 +269,12 @@ export function createModels({
         const availableTools = readUiSpec
           ? { read_file: tools.read_file }
           : tools;
-        const turnInstructions = readUiSpec
-          ? taskInstructions +
-            '\n이번 요청에서 관련 UI 테스트 본문을 read_file로 한 번 읽으세요. 최종 결과는 다음 요청에서 반환하세요.'
+        const turnNote = readUiSpec
+          ? '이번 요청에서 관련 UI 테스트 본문을 read_file로 한 번 읽으세요. 최종 결과는 다음 요청에서 반환하세요.'
           : requireResult
-            ? `${taskInstructions}
-지금 최종 구조화 결과를 반환하세요. 근거가 부족하면 구체적인 사유와 함께 needs_human을 반환하세요.`
-            : `${taskInstructions}
-이번 요청을 포함해 남은 API 요청은 ${turnLimit - turn + 1}회입니다. 이번 요청에서 읽기 도구를 최대 ${remainingReads}회 호출할 수 있습니다. 근거가 충분해지면 최종 구조화 결과를 반환하세요.`;
+            ? `지금 최종 구조화 결과를 반환하세요.${mode === 'development' ? ' in_progress는 사용할 수 없습니다. 지금까지의 근거로 완전한 편집 후보를 completed로 반환하세요.' : ''} 근거가 부족하면 구체적인 사유와 함께 needs_human을 반환하세요.`
+            : `이번 요청을 포함해 남은 API 요청은 ${turnLimit - turn + 1}회입니다. 이번 요청에서 읽기 도구를 최대 ${remainingReads}회 호출할 수 있습니다. 필요한 읽기는 이번 요청에서 한꺼번에 호출하세요. 하나씩 나눠 호출하면 남은 요청이 부족해집니다. 근거가 충분해지면 최종 구조화 결과를 반환하세요.`;
+        const turnInstructions = `${taskInstructions}\n${turnNote}`;
         function readTool(index, name, args) {
           if (requireResult)
             throw new ModelError(
@@ -325,8 +343,7 @@ export function createModels({
             : {
                 model,
                 system: taskInstructions,
-                messages:
-                  mode === 'review' ? claudeReviewMessages(input) : input,
+                messages: claudeTurnMessages(turnNote),
                 max_tokens: outputTokens,
                 output_config: { format: { type: 'json_schema', schema } },
                 ...(requireResult ? { tool_choice: { type: 'none' } } : {}),
@@ -447,7 +464,10 @@ export function createModels({
           if (correction === 'blocker' && result?.status !== 'needs_human')
             return unexplainedStop;
           if (mode === 'development' && result?.status === 'in_progress') {
-            validateDevelopment(result, limits.edits, issueTitle);
+            // An unfinished plan is not published, so its summary may be empty.
+            validateDevelopment(result, limits.edits, issueTitle, {
+              requireSummary: false,
+            });
             if (finalTurn || correction)
               return {
                 status: 'needs_human',

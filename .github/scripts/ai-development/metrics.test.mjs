@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   failureCategory,
   failureCause,
+  manualResume,
   renderSummary,
   runTrigger,
   summarizeHistory,
@@ -302,4 +303,37 @@ test('원래 이벤트를 유지한 재실행도 사람이 요청했으면 수�
   );
   assert.deepEqual(lookups, [[1, 2]]);
   assert.equal(legacy.unattended, null);
+});
+
+test('사용자의 개발 라벨 재승인과 설치 실패를 실행 시도당 한 번 집계한다', async () => {
+  const history = { runs: [] };
+  const trigger = { event: 'issues', actor: 'human', phase: 'develop' };
+  const first = { id: 41, attempt: 1, trigger };
+  const restart = { id: 42, attempt: 1, trigger };
+  const failed = {
+    status: 'failed',
+    code: 'initialization_failed',
+    updatedAt: '2026-12-03T00:00:00.000Z',
+  };
+  appendProgress(history, first, failed, '의존성 설치 실패', true);
+  appendProgress(history, first, failed, '의존성 설치 실패', true);
+  const completed = {
+    status: 'completed',
+    code: 'completed',
+    updatedAt: '2026-12-03T00:01:00.000Z',
+  };
+  appendProgress(history, restart, completed, '완료', true);
+  const result = await summarizeHistory(history, async () =>
+    assert.fail('기록된 트리거를 다시 조회하지 않습니다.'),
+  );
+  assert.equal(result.runs, 2);
+  assert.equal(result.manualResumes, 1);
+  assert.equal(result.stops.initialization, 1);
+  assert.equal(result.unattended, false);
+  assert.equal(manualResume(first, trigger, 0), false);
+  assert.equal(manualResume(restart, { ...trigger, actor: 'bot' }, 1), false);
+  assert.equal(
+    manualResume(restart, { event: 'issues', actor: 'human' }, 1),
+    null,
+  );
 });

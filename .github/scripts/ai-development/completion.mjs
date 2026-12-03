@@ -1,3 +1,4 @@
+import { developerCredit } from './config.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
 import {
@@ -251,7 +252,7 @@ export function createCompletion({
           sha: state.reviewedHead,
           merge_method: 'squash',
           commit_title: pull.title,
-          commit_message: `Closes #${issueNumber}\n\n${pull.body.split('\n\n')[2] ?? ''}\n\nCo-authored-by: Codex <noreply@openai.com>`,
+          commit_message: `Closes #${issueNumber}\n\n${pull.body.split('\n\n')[2] ?? ''}\n\n${developerCredit(state)}`,
         },
       });
     } catch (error) {

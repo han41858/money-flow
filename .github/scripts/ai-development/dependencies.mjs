@@ -1,5 +1,5 @@
+import { approvalLabels } from './config.mjs';
 import {
-  approvalLabel,
   authorized,
   baseBranch,
   fingerprint,
@@ -166,10 +166,16 @@ export async function dispatchReadyDependencies(
 ) {
   const issues = waiting
     ? [await gh.repo(`/issues/${waiting}`)]
-    : await gh.pages(
-        `/issues?state=open&labels=${encodeURIComponent(approvalLabel)}`,
-      );
-  for (const issue of issues) {
+    : (
+        await Promise.all(
+          approvalLabels.map((label) =>
+            gh.pages(`/issues?state=open&labels=${encodeURIComponent(label)}`),
+          ),
+        )
+      ).flat();
+  for (const issue of new Map(
+    issues.map((item) => [item.number, item]),
+  ).values()) {
     if (issue.pull_request || !authorized(issue)) continue;
     try {
       const dependencies = dependencyReferences(issue);

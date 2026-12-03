@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { config, uiSpecUnreadMessage } from './config.mjs';
+import {
+  config,
+  developerCredit,
+  developerForLabel,
+  reviewAgent,
+  uiSpecUnreadMessage,
+} from './config.mjs';
 import { test } from 'node:test';
 import {
   assertPull,
@@ -23,6 +29,20 @@ import {
 } from './progress.mjs';
 import { createFeedback, ValidationFailure } from './validation.mjs';
 import { CorrectableEditError, resolveEdits } from './workspace.mjs';
+
+test('승인 라벨에 따라 개발자와 리뷰어를 교차 배정한다', () => {
+  const developer = developerForLabel('ai:develop:claude');
+  assert.equal(developer, 'claude');
+  assert.equal(reviewAgent({ developer }), 'codex');
+  assert.match(developerCredit({ developer }), /Claude/);
+  assert.equal(developerForLabel('ai:develop'), 'codex');
+  assert.equal(reviewAgent({}), 'claude');
+  assert.match(developerCredit({}), /Codex/);
+  const label = { name: 'ai:develop:claude' };
+  assert(authorized({ ...issue, labels: [label] }));
+  assert(!authorized({ ...issue, labels: [...issue.labels, label] }));
+  assert(!authorized({ ...issue, labels: [label, { name: 'ai:stop' }] }));
+});
 
 const issue = {
   title: 'Example',

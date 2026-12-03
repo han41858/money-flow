@@ -105,6 +105,7 @@ const legacyMessages = [
 export function failureCategory({ status, code, cause, message }) {
   if (code === 'review_repair_queued' || !stopStatuses.has(status)) return null;
   if (status === 'ci_failed') return 'validation';
+  if (cause === 'github_transport') return 'transient';
   if (codeCategories[code]) return codeCategories[code];
   if (causeCategories[cause]) return causeCategories[cause];
   const legacy = legacyMessages.find(([pattern]) =>

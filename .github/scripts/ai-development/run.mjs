@@ -356,6 +356,8 @@ async function develop() {
     }
     throw error;
   }
+  const restartingInitialization =
+    restarting && state.code === 'initialization_failed';
   const restartingValidation = restarting && state.code === 'validation_failed';
   const restartingUiSpec = restarting && state.code === 'ui_spec_unread';
   const correctingTargets = restarting && state.code === 'ui_targets_invalid';
@@ -366,11 +368,15 @@ async function develop() {
       Number(
         Boolean(
           restarting &&
+          !restartingInitialization &&
           !restartingValidation &&
           !restartingUiSpec &&
           !correctingTargets,
         ),
       ),
+    initializationRestarts:
+      (state?.initializationRestarts ?? 0) +
+      Number(Boolean(restartingInitialization)),
     validationRestarts:
       (state?.validationRestarts ?? 0) + Number(Boolean(restartingValidation)),
     uiSpecRestarts:
@@ -378,13 +384,13 @@ async function develop() {
   };
   dependencyPreflight = false;
   developmentStarted = true;
-  initializationStage = '의존성 설치';
   await gh.record(
     state,
     'developing',
     '개발 도구를 설치합니다.',
     'initialization',
   );
+  initializationStage = '의존성 설치';
   installTrustedFormattingTools();
   initializationStage = '개발 환경 확인';
   const { createModels } = await import('./models.mjs');
@@ -410,6 +416,7 @@ async function develop() {
     },
   });
   models.verify();
+  initializationStage = undefined;
 
   await gh.record(
     state,
@@ -927,7 +934,7 @@ async function resumeReview({ atMergeTurn = false } = {}) {
     state.pendingReview = { status: review.status, findings: review.findings };
     await gh.record(
       state,
-      'needs_human',
+      'reviewing',
       '병합 차례를 반납하고 리뷰 보완을 개발 작업에 넘깁니다.',
       'review_repair_queued',
     );

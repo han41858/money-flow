@@ -39,6 +39,20 @@ const nodeTypes = { money: MoneyNodeCard, region: GroupRegion };
 const edgeTypes = { transfer: TransferEdge };
 const fitOptions = { padding: 0.13, maxZoom: 1.25 };
 const maxZoom = 2;
+const minInputZoom = 0.15;
+
+function parseZoomInput(value: string): number | undefined {
+  const text = value.trim();
+  if (!/^\d+(?:\.\d+)?%?$/.test(text)) return;
+  const zoom = Number(text.replace(/%$/, '')) / 100;
+  if (zoom >= minInputZoom && zoom <= maxZoom) return zoom;
+}
+
+function selectZoomInput(input: HTMLInputElement | null) {
+  input?.focus();
+  input?.select();
+}
+
 type Props = {
   diagram: Diagram;
   selected: Selection;
@@ -60,6 +74,15 @@ export function Canvas({
 }: Props) {
   const areaRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
+  const zoomButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreZoomFocus = useRef(false);
+  const [editingZoom, setEditingZoom] = useState(false);
+  useEffect(() => {
+    if (!editingZoom && restoreZoomFocus.current) {
+      restoreZoomFocus.current = false;
+      zoomButtonRef.current?.focus();
+    }
+  }, [editingZoom]);
   const interacted = useRef(false);
   const trackView = () => {
     interacted.current = true;
@@ -115,7 +138,7 @@ export function Canvas({
         }
       : fitOptions,
   );
-  const { zoomIn, zoomOut, getInternalNode, getViewport, setViewport } =
+  const { zoomIn, zoomOut, zoomTo, getInternalNode, getViewport, setViewport } =
     useReactFlow();
   // React Flow reports a dragged group, not the children carried with it.
   const movingGroups = new Set<string>();
@@ -172,6 +195,15 @@ export function Canvas({
     })),
   );
   const zoom = useStore((s) => s.transform[2]);
+  const zoomPercent = Math.round(zoom * 100);
+
+  function finishZoomEdit(value?: string) {
+    setEditingZoom(false);
+    const nextZoom = value === undefined ? undefined : parseZoomInput(value);
+    if (nextZoom === undefined) return;
+    trackView();
+    void zoomTo(nextZoom);
+  }
 
   function fitVisibleArea() {
     const sizes = measuredSizes(diagram.nodes, getInternalNode);
@@ -328,7 +360,7 @@ export function Canvas({
             }
             fitView={shouldFit}
             fitViewOptions={initialFit}
-            minZoom={Math.min(0.15, zoom, diagram.viewport.zoom)}
+            minZoom={Math.min(minInputZoom, zoom, diagram.viewport.zoom)}
             maxZoom={maxZoom}
             aria-label="월간 자금 흐름도"
           >
@@ -379,7 +411,44 @@ export function Canvas({
               <button aria-label="축소" onClick={() => void zoomOut()}>
                 <Minus size={16} />
               </button>
-              <output aria-label="확대 비율">{Math.round(zoom * 100)}%</output>
+              <div className="canvas-zoom">
+                {editingZoom ? (
+                  <input
+                    ref={selectZoomInput}
+                    type="text"
+                    aria-label="확대 비율"
+                    inputMode="numeric"
+                    defaultValue={zoomPercent}
+                    onBlur={(event) => {
+                      if (!restoreZoomFocus.current)
+                        finishZoomEdit(event.currentTarget.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key !== 'Enter' && event.key !== 'Escape')
+                        return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      restoreZoomFocus.current = true;
+                      finishZoomEdit(
+                        event.key === 'Enter'
+                          ? event.currentTarget.value
+                          : undefined,
+                      );
+                    }}
+                  />
+                ) : (
+                  <button
+                    ref={zoomButtonRef}
+                    type="button"
+                    aria-label="확대 비율"
+                    data-tooltip="배율 입력"
+                    onClick={() => setEditingZoom(true)}
+                  >
+                    {zoomPercent}%
+                  </button>
+                )}
+              </div>
               <button aria-label="확대" onClick={() => void zoomIn()}>
                 <Plus size={16} />
               </button>

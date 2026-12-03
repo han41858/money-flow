@@ -284,6 +284,7 @@ test('캔버스 컨트롤의 기능 이름을 마우스와 키보드로 볼 수 
   await openExample(page);
   const controls = page.locator('.canvas-controls');
   const zoomOut = controls.getByRole('button', { name: '축소' });
+  const zoomValue = controls.getByRole('button', { name: '확대 비율' });
   const zoomIn = controls.getByRole('button', { name: '확대', exact: true });
   const tooltip = (button: typeof zoomOut) =>
     button.evaluate((el) => {
@@ -296,6 +297,9 @@ test('캔버스 컨트롤의 기능 이름을 마우스와 키보드로 볼 수 
   expect(await tooltip(zoomOut)).toEqual(['visible', '"축소"']);
   await page.mouse.move(0, 0);
   await zoomOut.focus();
+  await page.keyboard.press('Tab');
+  await expect(zoomValue).toBeFocused();
+  expect(await tooltip(zoomValue)).toEqual(['visible', '"배율 입력"']);
   await page.keyboard.press('Tab');
   await expect(zoomIn).toBeFocused();
   expect(await tooltip(zoomIn)).toEqual(['visible', '"확대"']);

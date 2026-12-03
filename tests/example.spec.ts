@@ -81,11 +81,47 @@ for (const [width, height] of [
         controls.getByRole('button', { name, exact: true }),
       ).toBeVisible();
     }
-    await expect(controls.getByLabel('확대 비율')).toBeVisible();
-    await expect(controls.locator('button')).toHaveCount(names.length);
+    const zoom = controls.getByLabel('확대 비율');
+    await expect(zoom).toBeVisible();
     await expect(controls).toBeInViewport({ ratio: 1 });
+    const before = await controls.boundingBox();
+    await zoom.click();
+    const input = controls.getByRole('textbox', { name: '확대 비율' });
+    await expect(input).toBeVisible();
+    await expect(controls).toBeInViewport({ ratio: 1 });
+    const bar = (await controls.boundingBox())!;
+    const field = (await input.boundingBox())!;
+    expect(bar).toEqual(before);
+    expect(field.x).toBeGreaterThanOrEqual(bar.x);
+    expect(field.x + field.width).toBeLessThanOrEqual(bar.x + bar.width);
+    expect(field.y).toBeGreaterThanOrEqual(bar.y);
+    expect(field.y + field.height).toBeLessThanOrEqual(bar.y + bar.height);
+    await input.press('Escape');
+    await expect(controls.locator('button')).toHaveCount(names.length + 1);
   });
 }
+
+test('배율 입력 중 편집기 단축키로 선택한 노드를 삭제하지 않는다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openExample(page);
+  const nodes = page.locator('.react-flow__node-money');
+  const account = nodes.filter({ hasText: '공동 생활비 통장' });
+  await selectNode(account);
+  await expect(account).toHaveClass(/\bselected\b/);
+  await page.getByLabel('확대 비율').click();
+  const input = page.getByRole('textbox', { name: '확대 비율' });
+  await expect(input).toBeFocused();
+  await input.press('Backspace');
+  await expect(input).toHaveValue('');
+  await input.press('Delete');
+  await input.press('Control+z');
+  await expect(account).toHaveClass(/\bselected\b/);
+  await expect(nodes).toHaveCount(7);
+  await input.press('Escape');
+  await expect(account).toHaveClass(/\bselected\b/);
+});
 
 test('좁은 화면에서도 예제와 노드 속성을 조회한다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

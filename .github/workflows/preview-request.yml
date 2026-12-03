@@ -21,7 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      - run: echo "Preview check requested for PR #$PR_NUMBER at $PR_SHA."
+      - run: |
+          echo "Preview check requested for PR #$PR_NUMBER at $PR_SHA."
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_SHA: ${{ github.event.pull_request.head.sha }}

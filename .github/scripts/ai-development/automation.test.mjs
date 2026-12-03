@@ -703,6 +703,41 @@ test('게시 전 일반 중단은 정확한 실행 번호와 유지된 승인으
   }
 });
 
+test('요약 누락으로 중단된 이전 개발 기록을 게시 전에만 재시작한다', () => {
+  const approval = { id: 41, event: 'labeled', actor: { login: 'owner' } };
+  const state = {
+    version: 1,
+    issue: 10,
+    status: 'failed',
+    code: 'run_error',
+    run: 47061164852,
+    head,
+    base: head,
+    issueHash: fingerprint(issue),
+    approval: approval.id,
+  };
+  const marker = Buffer.from(JSON.stringify(state)).toString('base64');
+  const restored = readState(
+    [
+      {
+        user: { login: 'github-actions[bot]', type: 'Bot' },
+        body: `**AI 개발 · 실패**\n\n개발 결과의 요약이 비어 있습니다.\n\n<!-- money-flow-ai-state:${marker} -->`,
+      },
+    ],
+    state.issue,
+  );
+  assert.equal(restored.code, 'development_summary_missing');
+  assert(canRestartAfterHuman(restored, issue, approval, String(state.run)));
+  assert(
+    !canRestartAfterHuman(
+      { ...restored, published: true },
+      issue,
+      approval,
+      String(state.run),
+    ),
+  );
+});
+
 test('게시 전 Codex 시간 초과 기록만 수동 재시작할 수 있다', () => {
   const approval = { id: 41, event: 'labeled', actor: { login: 'owner' } };
   const state = {

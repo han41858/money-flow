@@ -1418,3 +1418,29 @@ for (const minorOnly of [false, true]) {
     assert.equal(requests.length, minorOnly ? 2 : 3);
   });
 }
+
+test('예약된 리뷰 보완은 진행 기록에서 보완 대기로 표시한다', () => {
+  const history = { runs: [] };
+  const state = {
+    issue: 10,
+    status: 'reviewing',
+    code: 'review_repair_queued',
+    updatedAt: '2026-12-03T10:00:00Z',
+  };
+  appendProgress(
+    history,
+    { id: 1, attempt: 1 },
+    state,
+    '보완을 예약했습니다.',
+    true,
+  );
+  const body = renderProgress(
+    history,
+    state,
+    'han41858/money-flow',
+    '<!-- money-flow-ai-state:',
+  );
+  assert.match(body, /^\*\*AI 개발 · 1차 실행 · 리뷰 보완 대기\*\*/);
+  assert.doesNotMatch(body, /사람 확인 필요/);
+  assert.equal(progressHistory(body).runs[0].entries[0].status, 'reviewing');
+});

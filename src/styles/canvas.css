@@ -362,7 +362,8 @@
 .canvas-controls button[aria-pressed='true'] {
   background: #e8ebf1;
 }
-.canvas-controls button::after {
+.canvas-controls button::after,
+.history-tools .history-button::after {
   content: attr(aria-label);
   position: absolute;
   bottom: calc(100% + 8px);
@@ -394,6 +395,24 @@
   .canvas-controls button:hover::after {
     visibility: visible;
   }
+}
+/* Topbar decides which history button was used last; see Topbar.tsx. */
+.history-tools .history-button[data-tooltip-visible]:not(:disabled)::after {
+  visibility: visible;
+}
+/* The top toolbar shows tooltips below the button, aligned to its right edge. */
+.history-tools .history-button {
+  position: relative;
+}
+.history-tools .history-button::after {
+  content: attr(data-tooltip);
+  top: calc(100% + 8px);
+  bottom: auto;
+  right: 0;
+  left: auto;
+  transform: none;
+  font-weight: 400;
+  z-index: 30;
 }
 .canvas-zoom {
   flex: 0 0 52px;

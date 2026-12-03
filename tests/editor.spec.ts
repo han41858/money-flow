@@ -498,6 +498,205 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`${width}px 상단 실행 취소·다시 실행 버튼에 앱 툴팁을 표시한다`, async ({
+    page,
+  }) => {
+    const mobile = width === 390;
+    const height = 800;
+    await page.setViewportSize({ width, height });
+    if (mobile) {
+      // A touchscreen can be the primary input even when a mouse is attached.
+      await page.addInitScript(() => {
+        const matchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) =>
+          matchMedia(
+            query === '(hover: hover)'
+              ? '(hover: none) and (hover: hover)'
+              : query,
+          );
+      });
+    }
+    await openExample(page, {
+      ...example,
+      edges: example.edges.filter((edge) => edge.target !== 'living'),
+    });
+    const sidebar = page.getByRole('complementary', {
+      name: '다이어그램 탐색',
+    });
+    const inspector = page.getByRole('complementary', { name: '속성 패널' });
+    const kind = inspector.getByRole('combobox', { name: /^유형/ });
+    if (mobile) {
+      await page.getByRole('button', { name: '편집 도구 열기' }).click();
+    }
+    await sidebar.getByRole('button', { name: '생활비', exact: true }).click();
+    await expect(kind).toBeVisible();
+    await kind.selectOption({ label: '저축/투자' });
+    await kind.selectOption({ label: '지출' });
+    await kind.selectOption({ label: '저축/투자' });
+    await expect(kind).toHaveValue('saving');
+    if (mobile && (await inspector.isVisible())) {
+      await page.keyboard.press('Escape');
+      await expect(inspector).toBeHidden();
+    }
+
+    const undo = page.getByRole('button', { name: '실행 취소', exact: true });
+    const redo = page.getByRole('button', { name: '다시 실행', exact: true });
+    const library = page.getByRole('button', {
+      name: '내 자금 흐름',
+      exact: true,
+    });
+    await expect(undo).toBeEnabled();
+    await expect(redo).toBeDisabled();
+    await expect(undo).not.toHaveAttribute('title');
+    await expect(redo).not.toHaveAttribute('title');
+    await expect(undo).toHaveAttribute('data-tooltip', '실행 취소 (Ctrl/⌘ Z)');
+    await expect(redo).toHaveAttribute(
+      'data-tooltip',
+      '다시 실행 (Ctrl/⌘ Shift Z)',
+    );
+    // Screen readers announce the shortcut that the removed title provided.
+    await expect(undo).toHaveAccessibleDescription('단축키 Ctrl/⌘ Z');
+    await expect(redo).toHaveAccessibleDescription('단축키 Ctrl/⌘ Shift Z');
+
+    const tooltip = (button: Locator) =>
+      button.evaluate((element) => {
+        const style = getComputedStyle(element, '::after');
+        const box = element.getBoundingClientRect();
+        const borderBox = style.boxSizing === 'border-box';
+        const tipWidth =
+          parseFloat(style.width) +
+          (borderBox
+            ? 0
+            : parseFloat(style.paddingLeft) + parseFloat(style.paddingRight));
+        const tipHeight =
+          parseFloat(style.height) +
+          (borderBox
+            ? 0
+            : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom));
+        const left = box.left + element.clientLeft + parseFloat(style.left);
+        const top = box.top + element.clientTop + parseFloat(style.top);
+        return {
+          content: style.content,
+          visible: style.visibility === 'visible',
+          left,
+          right: left + tipWidth,
+          top,
+          bottom: top + tipHeight,
+          buttonBottom: box.bottom,
+        };
+      });
+    const undoText = '실행 취소 (Ctrl/⌘ Z)';
+    const redoText = '다시 실행 (Ctrl/⌘ Shift Z)';
+    const expectTooltipInView = async (button: Locator, text: string) => {
+      await expect.poll(async () => (await tooltip(button)).visible).toBe(true);
+      const info = await tooltip(button);
+      expect(info.content).toContain(text);
+      expect(info.top).toBeGreaterThanOrEqual(info.buttonBottom);
+      expect(info.left).toBeGreaterThanOrEqual(0);
+      expect(info.right).toBeLessThanOrEqual(width);
+      expect(info.bottom).toBeLessThanOrEqual(height);
+    };
+    const focusBackTo = async (target: Locator) => {
+      await library.focus();
+      for (let step = 0; step < 4; step++) {
+        if (await target.evaluate((el) => el === document.activeElement)) {
+          break;
+        }
+        await page.keyboard.press('Shift+Tab');
+      }
+      await expect(target).toBeFocused();
+    };
+    const expectKind = async (value: string) => {
+      if (mobile) {
+        await page.getByRole('button', { name: '편집 도구 열기' }).click();
+        await sidebar
+          .getByRole('button', { name: '생활비', exact: true })
+          .click();
+      }
+      await expect(kind).toHaveValue(value);
+      if (mobile && (await inspector.isVisible())) {
+        await page.keyboard.press('Escape');
+        await expect(inspector).toBeHidden();
+      }
+    };
+
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    await page.mouse.move(0, height - 1);
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+
+    await focusBackTo(undo);
+    await expectTooltipInView(undo, undoText);
+    await page.keyboard.press('Enter');
+    await expect(redo).toBeEnabled();
+    await expectKind('expense');
+
+    await focusBackTo(redo);
+    await expectTooltipInView(redo, redoText);
+    await page.keyboard.press('Enter');
+    await expect(undo).toBeEnabled();
+    await expectKind('saving');
+
+    await page.mouse.move(0, height - 1);
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    await undo.click();
+    await expect(redo).toBeEnabled();
+    await expectKind('expense');
+    await redo.hover();
+    await expectTooltipInView(redo, redoText);
+
+    await expect(undo).toBeEnabled();
+    await page.mouse.move(0, height - 1);
+    await focusBackTo(redo);
+    await expectTooltipInView(redo, redoText);
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    await expect(redo).toBeFocused();
+    await expect.poll(async () => (await tooltip(redo)).visible).toBe(false);
+    await page.mouse.move(0, height - 1);
+    await expectTooltipInView(redo, redoText);
+
+    // The button used last wins: a keyboard move shows the newly focused
+    // tooltip even while the pointer still rests on the other button.
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    await focusBackTo(redo);
+    await expectTooltipInView(redo, redoText);
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+    await page.mouse.move(0, height - 1);
+    await expectTooltipInView(redo, redoText);
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+
+    // When keyboard focus leaves the history buttons, the tooltip of the
+    // button still under the pointer stays without moving the pointer again.
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    await focusBackTo(redo);
+    await expectTooltipInView(redo, redoText);
+    await page.keyboard.press('Tab');
+    await expect(redo).not.toBeFocused();
+    await expectTooltipInView(undo, undoText);
+    await expect.poll(async () => (await tooltip(redo)).visible).toBe(false);
+
+    // Shortcuts can disable and enable the hovered button without any pointer
+    // movement; the tooltip follows the button's state under the pointer.
+    await page.mouse.move(0, height - 1);
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    for (let step = 0; step < 4 && (await undo.isEnabled()); step++) {
+      await page.keyboard.press('ControlOrMeta+z');
+    }
+    await expect(undo).toBeDisabled();
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(undo).toBeEnabled();
+    await expectTooltipInView(undo, undoText);
+  });
+}
+
 test('긴 카드 이름은 240px 안에서 줄이고 전체 이름은 편집에 유지한다', async ({
   page,
 }) => {

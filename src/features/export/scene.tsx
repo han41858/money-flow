@@ -6,7 +6,6 @@ import type { Box } from '../edges/geometry';
 import type { NodeSizes, Group } from '../groups/geometry';
 import { groupAppearance } from '../groups/presentation';
 import {
-  cardLabel,
   layoutTotals,
   totalLineHeight,
   cardFont,
@@ -90,8 +89,6 @@ function nodeShape(
   bounds: Bounds,
   measure: MeasureText,
 ) {
-  const { name } = node.data.node;
-  const label = cardLabel(name);
   bounds.include(x - 1, y - 1, width + 2, height + 2);
   for (const total of layoutTotals(node.data.totals, width, measure)) {
     const left = total.side === 'left' ? total.x : total.x - total.labelWidth;
@@ -108,7 +105,6 @@ function nodeShape(
       x={x}
       y={y}
       data={node.data}
-      label={label}
       measure={measure}
       size={{ width, height }}
     />

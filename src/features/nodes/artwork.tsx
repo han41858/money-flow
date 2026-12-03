@@ -3,6 +3,7 @@ import { type Size } from '../groups/geometry';
 
 import {
   cardFont,
+  fittedCardLabel,
   layoutTotals,
   type MeasureText,
   nameX,
@@ -13,7 +14,6 @@ import {
 
 type Props = {
   data: FlowNode['data'];
-  label: string;
   measure: MeasureText;
   size: Size;
   hideName?: boolean;
@@ -25,7 +25,6 @@ type Props = {
 
 export function NodeArtwork({
   data,
-  label,
   measure,
   size,
   hideName = false,
@@ -75,7 +74,7 @@ export function NodeArtwork({
         fontWeight={700}
         fill="#1c2029"
       >
-        {label}
+        {fittedCardLabel(data.node.name, width, measure)}
       </text>
       {showTotals ? (
         <g className="node-totals" pointerEvents="none">

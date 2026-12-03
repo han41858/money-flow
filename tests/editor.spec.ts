@@ -354,6 +354,59 @@ test('카드에서 이름과 유형을 편집하고 연결 제한과 실행 취�
   await expect(node).toHaveAttribute('aria-label', '포커스를 벗어나 저장');
 });
 
+test('긴 카드 이름은 240px 안에서 줄이고 전체 이름은 편집에 유지한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openExample(page);
+  const card = (id: string) =>
+    page.locator(`.react-flow__node-money[data-id="${id}"]`);
+  const artwork = (node: Locator) => node.locator('.money-node > svg');
+  const width = (node: Locator) =>
+    artwork(node).evaluate(
+      (element) => (element as SVGSVGElement).width.baseVal.value,
+    );
+  const short = card('income-b');
+  const shortWidth = await width(short);
+  const sidebar = page.getByRole('complementary', { name: '다이어그램 탐색' });
+  const inspector = page.getByRole('complementary', { name: '속성 패널' });
+
+  for (const [id, fullName] of [
+    [
+      'income-a',
+      '매달 정기적으로 들어오는 기본 급여와 각종 수당을 모두 합친 금액',
+    ],
+    ['joint', 'KoreaInternationalSavingsBankJointAccount'],
+  ]) {
+    const node = card(id);
+    await selectNode(node);
+    await node.getByRole('button', { name: /이름 수정$/ }).click();
+    const input = node.getByRole('textbox', { name: '카드 이름' });
+    await input.fill(fullName);
+    await input.press('Enter');
+
+    const edit = node.getByRole('button', {
+      name: fullName + ' 이름 수정',
+      exact: true,
+    });
+    await expect(edit).toHaveAttribute('title', fullName);
+    await expect.poll(() => width(node)).toBeLessThanOrEqual(240);
+    await expect(artwork(node).locator(':scope > text')).toHaveText(/…$/);
+    await expect(
+      sidebar.getByRole('button', { name: fullName, exact: true }),
+    ).toBeVisible();
+    await expect(inspector.getByLabel('이름', { exact: true })).toHaveValue(
+      fullName,
+    );
+    await edit.click();
+    await expect(input).toHaveValue(fullName);
+    await input.press('Escape');
+  }
+
+  expect(await width(short)).toBe(shortWidth);
+  await expect(artwork(short).locator(':scope > text')).toHaveText('급여 B');
+});
+
 test('자동 정렬은 흐름 방향과 그룹 소속을 유지하고 한 번에 되돌릴 수 있다', async ({
   page,
 }) => {

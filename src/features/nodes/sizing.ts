@@ -26,9 +26,34 @@ export const totalFontSize = 11;
 export const totalLineHeight = 12;
 export const nameX = 32;
 export const nameFontSize = 15;
+export const maxCardWidth = 240;
+const namePadding = nameX + 9;
+const nameSegments = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export function cardLabel(name: string) {
   return name.replace(/\s+/g, ' ').trim();
+}
+
+export function fittedCardLabel(
+  name: string,
+  width: number,
+  measure: MeasureText,
+) {
+  const label = cardLabel(name);
+  const available = width - namePadding;
+  const fits = (value: string) =>
+    measure(value, nameFontSize, true) <= available;
+  if (fits(label)) return label;
+
+  const ellipsis = '…';
+  if (!fits(ellipsis)) return '';
+  let prefix = '';
+  for (const { segment } of nameSegments.segment(label)) {
+    const next = prefix + segment;
+    if (!fits(next + ellipsis)) break;
+    prefix = next;
+  }
+  return prefix.trimEnd() + ellipsis;
 }
 
 export function cardSize(
@@ -36,9 +61,12 @@ export function cardSize(
   measure: MeasureText = estimatedTextWidth,
 ) {
   return {
-    width: Math.max(
-      72,
-      Math.ceil(measure(cardLabel(name), nameFontSize, true)) + nameX + 9,
+    width: Math.min(
+      maxCardWidth,
+      Math.max(
+        72,
+        Math.ceil(measure(cardLabel(name), nameFontSize, true)) + namePadding,
+      ),
     ),
     height: nodeHeight,
   };

@@ -1,10 +1,13 @@
 import type { Page } from '@playwright/test';
 import { example } from '../src/app/example';
 
+type Viewport = typeof example.viewport;
+
 export async function seedExample(
   page: Page,
   diagram = example,
   additional: (typeof example)[] = [],
+  viewports: Partial<Record<string, Viewport>> = {},
 ) {
   const fixture = '**/__example-fixture';
   await page.route(fixture, (route) =>
@@ -12,7 +15,7 @@ export async function seedExample(
   );
   await page.goto('/__example-fixture');
   await page.evaluate(
-    ({ diagram, additional }) =>
+    ({ diagram, additional, viewports }) =>
       new Promise<void>((resolve, reject) => {
         const request = indexedDB.open('money-flow', 2);
         request.onerror = () => reject(request.error);
@@ -20,7 +23,15 @@ export async function seedExample(
           const db = request.result;
           const store = db.createObjectStore('diagrams', { keyPath: 'id' });
           for (const flow of [diagram, ...additional]) {
-            store.add({ id: flow.id, diagram: flow, revision: 1, fit: true });
+            const viewport = Object.hasOwn(viewports, flow.id)
+              ? viewports[flow.id]
+              : undefined;
+            store.add({
+              id: flow.id,
+              diagram: viewport ? { ...flow, viewport } : flow,
+              revision: 1,
+              fit: !viewport,
+            });
           }
           db.createObjectStore('settings').put(diagram.id, 'last');
         };
@@ -29,13 +40,22 @@ export async function seedExample(
           resolve();
         };
       }),
-    { diagram, additional },
+    { diagram, additional, viewports },
   );
   await page.unroute(fixture);
 }
 
-export async function openExample(page: Page, diagram = example) {
-  await seedExample(page, diagram);
+export async function openExample(
+  page: Page,
+  diagram = example,
+  viewport?: Viewport,
+) {
+  await seedExample(
+    page,
+    diagram,
+    [],
+    viewport ? { [diagram.id]: viewport } : {},
+  );
   await page.goto('/');
   await chooseSavedFlow(page, example.name);
 }

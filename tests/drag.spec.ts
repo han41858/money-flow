@@ -13,9 +13,11 @@ async function openDragExample(page: Page) {
       position: { x: [0, 200, 100, 300][i], y: [0, 0, 180, 180][i] },
     }),
   );
-  await openExample(page, { ...example, nodes, edges: [], groups: [] });
-  await page.getByRole('button', { name: '전체 보기' }).click();
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await openExample(
+    page,
+    { ...example, nodes, edges: [], groups: [] },
+    { x: 150, y: 170, zoom: 1 },
+  );
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   return nodes.map(({ id }) => page.locator(`[data-id="${id}"] .money-node`));
 }
@@ -247,42 +249,44 @@ async function openGroupDragExample(page: Page) {
     groupId: 'child',
     position: { x: 160, y: 140 },
   };
-  await openExample(page, {
-    ...example,
-    nodes: [account],
-    edges: [],
-    groups: [
-      {
-        ...base,
-        id: 'parent',
-        parentId: undefined,
-        name: '부모 그룹',
-        position: { x: 0, y: 0 },
-        width: 420,
-        height: 295,
-      },
-      {
-        ...base,
-        id: 'child',
-        parentId: 'parent',
-        name: '하위 그룹',
-        position: { x: 120, y: 76 },
-        width: 240,
-        height: 178,
-      },
-      {
-        ...base,
-        id: 'separate',
-        parentId: undefined,
-        name: '별도 그룹',
-        position: { x: 480, y: 32 },
-        width: 140,
-        height: 100,
-      },
-    ],
-  });
-  await page.getByRole('button', { name: '전체 보기' }).click();
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await openExample(
+    page,
+    {
+      ...example,
+      nodes: [account],
+      edges: [],
+      groups: [
+        {
+          ...base,
+          id: 'parent',
+          parentId: undefined,
+          name: '부모 그룹',
+          position: { x: 0, y: 0 },
+          width: 420,
+          height: 295,
+        },
+        {
+          ...base,
+          id: 'child',
+          parentId: 'parent',
+          name: '하위 그룹',
+          position: { x: 120, y: 76 },
+          width: 240,
+          height: 178,
+        },
+        {
+          ...base,
+          id: 'separate',
+          parentId: undefined,
+          name: '별도 그룹',
+          position: { x: 480, y: 32 },
+          width: 140,
+          height: 100,
+        },
+      ],
+    },
+    { x: 120, y: 150, zoom: 1 },
+  );
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   const region = (id: string) =>
     page.locator(`[data-id="group:${id}"] .group-region`);
@@ -319,14 +323,11 @@ test('노드와 그룹의 선택·키보드 포커스 외곽선은 호버에서 
     width: 240,
     height: 180,
   };
-  await openExample(page, {
-    ...example,
-    nodes,
-    groups: [group],
-    edges: [],
-  });
-  await page.getByRole('button', { name: '전체 보기' }).click();
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await openExample(
+    page,
+    { ...example, nodes, groups: [group], edges: [] },
+    { x: 150, y: 170, zoom: 1 },
+  );
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
 
   const cards = nodes.map(({ id }) =>

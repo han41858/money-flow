@@ -1,7 +1,10 @@
 name: Vercel PR Preview
 
+# pull_request_target runs no longer start for this repository, so same-repository
+# pull requests use pull_request. Fork pull requests are not eligible and receive
+# no secrets; the scripts are still checked out from the default branch.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited, labeled]
   issues:
     types: [labeled]

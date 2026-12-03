@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useStore } from 'zustand';
 import { FilePlus2, FolderOpen, Redo2, Share2, Undo2 } from 'lucide-react';
 import type { Diagram } from '../types/diagram';
@@ -19,6 +20,8 @@ export function Topbar({
   const redoable = useStore(editor.history, (s) => s.futureStates.length > 0);
   const role = useLibrary((s) => s.cloudRole);
   const readOnly = role === 'viewer';
+  const undoShortcut = useId();
+  const redoShortcut = useId();
   return (
     <header className="topbar">
       <div className="brand">
@@ -37,21 +40,30 @@ export function Topbar({
             <button
               className="history-button"
               aria-label="실행 취소"
+              aria-describedby={undoShortcut}
               data-tooltip="실행 취소 (Ctrl/⌘ Z)"
               disabled={!undoable}
               onClick={() => editor.history.getState().undo()}
             >
               <Undo2 size={17} />
             </button>
+            {/* The tooltip is visual only, so the shortcut is also described. */}
+            <span id={undoShortcut} hidden>
+              단축키 Ctrl/⌘ Z
+            </span>
             <button
               className="history-button"
               aria-label="다시 실행"
+              aria-describedby={redoShortcut}
               data-tooltip="다시 실행 (Ctrl/⌘ Shift Z)"
               disabled={!redoable}
               onClick={() => editor.history.getState().redo()}
             >
               <Redo2 size={17} />
             </button>
+            <span id={redoShortcut} hidden>
+              단축키 Ctrl/⌘ Shift Z
+            </span>
           </>
         )}
         {role !== 'editor' && !readOnly && (

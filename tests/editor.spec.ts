@@ -541,6 +541,9 @@ for (const width of [1280, 390]) {
       'data-tooltip',
       '다시 실행 (Ctrl/⌘ Shift Z)',
     );
+    // Screen readers announce the shortcut that the removed title provided.
+    await expect(undo).toHaveAccessibleDescription('단축키 Ctrl/⌘ Z');
+    await expect(redo).toHaveAccessibleDescription('단축키 Ctrl/⌘ Shift Z');
 
     const tooltip = (button: Locator) =>
       button.evaluate((element) => {

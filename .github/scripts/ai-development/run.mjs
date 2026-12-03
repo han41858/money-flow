@@ -1,3 +1,4 @@
+import { workflowSummary } from './progress.mjs';
 import { reviewFindingSections } from './model-results.mjs';
 import { cleanMergeTree, gitText, updatePullBranch } from './base-refresh.mjs';
 import {
@@ -90,6 +91,7 @@ const issuePath = `/issues/${issueNumber}`;
 const developmentDeadline = Date.now() + 55 * 60_000;
 const sha = /^[a-f0-9]{40}$/;
 let state;
+let workflowOutcome;
 let reviewResumeStarted = false;
 let dependencyPreflight = false;
 let developmentStarted = false;
@@ -263,6 +265,7 @@ async function develop() {
     !manualRestart &&
     !reapprovedDependency
   ) {
+    workflowOutcome = '기존 작업 기록이 있어 중복 실행 건너뜀';
     console.log(
       `이슈 #${issueNumber}의 작업 기록이 있어 중복 실행을 건너뜁니다. 현재 상태: ${safeText(state.status)}. 이슈의 마지막 AI 개발 기록을 확인하세요.`,
     );
@@ -935,6 +938,7 @@ async function resumeReview({ atMergeTurn = false } = {}) {
         '리뷰 보완 실행을 예약하지 못했습니다.',
       );
     }
+    workflowOutcome = '리뷰 보완 예약 · 머지 차례 반납';
     return false;
   }
   await gh.record(
@@ -956,7 +960,10 @@ async function resumeReview({ atMergeTurn = false } = {}) {
 }
 
 async function completeMergeTurn() {
-  if (state?.status === 'completed') return;
+  if (state?.status === 'completed') {
+    workflowOutcome = '이미 완료된 이슈여서 후속 실행 건너뜀';
+    return;
+  }
   const legacyRefresh = event.inputs?.phase === 'refresh';
   if (legacyRefresh) {
     if (
@@ -971,7 +978,13 @@ async function completeMergeTurn() {
   } else if (
     !readyToComplete(state, ciEvent ? event.workflow_run : undefined)
   ) {
-    if (ciEvent || env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return;
+    if (ciEvent || env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
+      workflowOutcome =
+        state?.reviewedHead === state?.head && state?.head
+          ? '현재 PR 또는 승인된 HEAD에 해당하지 않는 후속 실행 건너뜀'
+          : '현재 HEAD의 리뷰 승인 대기 · 머지 건너뜀';
+      return;
+    }
     throw new Stop('현재 HEAD에 자동 머지에 사용할 리뷰 승인이 없습니다.');
   }
 
@@ -1115,6 +1128,7 @@ async function main() {
 try {
   await main();
 } catch (error) {
+  workflowOutcome = '실행 중단 · 이슈 진행 기록과 Actions 로그를 확인하세요.';
   const invalidUiTargets =
     error instanceof InvalidUiReproduction && mode === 'develop';
   const message = invalidUiTargets
@@ -1185,4 +1199,19 @@ try {
   }
   console.error(message);
   process.exitCode = 1;
+} finally {
+  if (
+    env.GITHUB_STEP_SUMMARY &&
+    Number.isSafeInteger(issueNumber) &&
+    issueNumber > 0
+  ) {
+    try {
+      appendFileSync(
+        env.GITHUB_STEP_SUMMARY,
+        workflowSummary(repository, issueNumber, state, workflowOutcome),
+      );
+    } catch {
+      console.warn('Actions 실행 요약을 작성하지 못했습니다.');
+    }
+  }
 }

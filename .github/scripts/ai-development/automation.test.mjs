@@ -26,6 +26,7 @@ import {
   appendProgress,
   progressHistory,
   renderProgress,
+  workflowSummary,
 } from './progress.mjs';
 import { createFeedback, ValidationFailure } from './validation.mjs';
 import { CorrectableEditError, resolveEdits } from './workspace.mjs';
@@ -1318,3 +1319,23 @@ for (const recovers of [true, false]) {
     assert.equal(result.invalidReviewResult, recovers ? undefined : true);
   });
 }
+
+test('Actions 요약은 완료, 중복 건너뜀, 리뷰 승인 대기를 구분한다', () => {
+  const repo = 'han41858/money-flow';
+  const state = { pr: 250, status: 'completed' };
+  assert.match(workflowSummary(repo, 245, state), /머지 및 이슈 종료 완료/);
+  assert.match(
+    workflowSummary(repo, 245, state, '중복 실행 건너뜀'),
+    /중복 실행 건너뜀/,
+  );
+  const pending = workflowSummary(
+    repo,
+    245,
+    state,
+    '현재 HEAD의 리뷰 승인 대기',
+  );
+  assert.match(pending, /리뷰 승인 대기/);
+  assert.doesNotMatch(pending, /머지 및 이슈 종료 완료/);
+  assert.match(pending, /issues\/245/);
+  assert.match(pending, /pull\/250/);
+});

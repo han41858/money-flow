@@ -24,6 +24,33 @@ const labels = {
   completed: '완료',
 };
 
+export function workflowSummary(repository, issue, state, outcome) {
+  const result =
+    outcome ??
+    {
+      completed: '머지 및 이슈 종료 완료',
+      waiting_ci: '필수 CI 대기',
+      waiting_dependency: '선행 작업 대기',
+      merged: '머지 완료 · 이슈 종료 확인 대기',
+    }[state?.status] ??
+    '상태 변경 없이 종료';
+  return [
+    '## AI 개발 실행 결과',
+    '',
+    result,
+    '',
+    ...(Number.isSafeInteger(issue) && issue > 0
+      ? [`- [이슈 #${issue}](https://github.com/${repository}/issues/${issue})`]
+      : []),
+    ...(Number.isSafeInteger(state?.pr) && state.pr > 0
+      ? [
+          `- [PR #${state.pr}](https://github.com/${repository}/pull/${state.pr})`,
+        ]
+      : []),
+    '',
+  ].join('\n');
+}
+
 export function progressHistory(body) {
   const line = body?.split('\n').at(-2);
   if (!line?.startsWith(historyMarker) || !line.endsWith(' -->')) return null;

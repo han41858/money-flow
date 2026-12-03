@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState, type PointerEvent, type FocusEvent } from 'react';
 import { useStore } from 'zustand';
 import { FilePlus2, FolderOpen, Redo2, Share2, Undo2 } from 'lucide-react';
 import type { Diagram } from '../types/diagram';
@@ -6,6 +6,8 @@ import { FlowName } from '../features/diagrams/FlowName';
 import { createBlank, useLibrary } from '../features/diagrams/library';
 import { editor } from '../features/editor/store';
 import { Logo } from './Logo';
+
+type HistoryAction = 'undo' | 'redo';
 
 export function Topbar({
   diagram,
@@ -22,6 +24,33 @@ export function Topbar({
   const readOnly = role === 'viewer';
   const undoShortcut = useId();
   const redoShortcut = useId();
+  const [tooltip, setTooltip] = useState<HistoryAction | null>(null);
+  // Shows the tooltip of the button used last, by mouse or keyboard, so a hover
+  // and a keyboard focus on different buttons never show two tooltips.
+  function tooltipProps(action: HistoryAction) {
+    return {
+      'data-history': action,
+      'data-tooltip-visible': tooltip === action || undefined,
+      onPointerEnter: (event: PointerEvent) => {
+        if (event.pointerType === 'mouse') setTooltip(action);
+      },
+      onPointerLeave: (event: PointerEvent) => {
+        if (event.pointerType !== 'mouse') return;
+        const focused = document.activeElement;
+        const fallback =
+          focused instanceof HTMLElement &&
+          focused.matches('.history-button:focus-visible')
+            ? (focused.dataset.history as HistoryAction)
+            : null;
+        setTooltip((current) => (current === action ? fallback : current));
+      },
+      onFocus: (event: FocusEvent<HTMLButtonElement>) => {
+        if (event.currentTarget.matches(':focus-visible')) setTooltip(action);
+      },
+      onBlur: () =>
+        setTooltip((current) => (current === action ? null : current)),
+    };
+  }
   return (
     <header className="topbar">
       <div className="brand">
@@ -42,6 +71,7 @@ export function Topbar({
               aria-label="실행 취소"
               aria-describedby={undoShortcut}
               data-tooltip="실행 취소 (Ctrl/⌘ Z)"
+              {...tooltipProps('undo')}
               disabled={!undoable}
               onClick={() => editor.history.getState().undo()}
             >
@@ -56,6 +86,7 @@ export function Topbar({
               aria-label="다시 실행"
               aria-describedby={redoShortcut}
               data-tooltip="다시 실행 (Ctrl/⌘ Shift Z)"
+              {...tooltipProps('redo')}
               disabled={!redoable}
               onClick={() => editor.history.getState().redo()}
             >

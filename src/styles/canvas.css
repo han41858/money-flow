@@ -388,19 +388,17 @@
   left: auto;
   transform: none;
 }
-.canvas-controls button:focus-visible::after,
-.history-tools .history-button:focus-visible::after {
+.canvas-controls button:focus-visible::after {
   visibility: visible;
 }
 @media (hover: hover) {
-  .canvas-controls button:hover::after,
-  .history-tools .history-button:hover:not(:disabled)::after {
+  .canvas-controls button:hover::after {
     visibility: visible;
   }
-  .history-tools:has(.history-button:hover:not(:disabled))
-    .history-button:focus-visible:not(:hover)::after {
-    visibility: hidden;
-  }
+}
+/* Topbar decides which history button was used last; see Topbar.tsx. */
+.history-tools .history-button[data-tooltip-visible]:not(:disabled)::after {
+  visibility: visible;
 }
 /* The top toolbar shows tooltips below the button, aligned to its right edge. */
 .history-tools .history-button {

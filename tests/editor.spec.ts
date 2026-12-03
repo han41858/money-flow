@@ -646,6 +646,17 @@ for (const width of [1280, 390]) {
     await expect.poll(async () => (await tooltip(redo)).visible).toBe(false);
     await page.mouse.move(0, height - 1);
     await expectTooltipInView(redo, redoText);
+
+    // The button used last wins: a keyboard move shows the newly focused
+    // tooltip even while the pointer still rests on the other button.
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    await focusBackTo(redo);
+    await expectTooltipInView(redo, redoText);
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+    await page.mouse.move(0, height - 1);
+    await expectTooltipInView(redo, redoText);
+    await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
   });
 }
 

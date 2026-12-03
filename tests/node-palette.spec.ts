@@ -69,6 +69,27 @@ const nodes: MoneyNode[] = palette.map((entry, index) => {
     : { ...core, type: entry.type, institutionId: entry.institutionId };
 });
 
+test('모바일 빈 캔버스 안내에서 편집 도구를 열어 수입을 추가한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const emptyCanvas = page.locator('.empty-canvas');
+  await expect(emptyCanvas).toBeVisible();
+  const openTools = emptyCanvas.getByRole('button', {
+    name: '편집 도구에서 노드 추가',
+    exact: true,
+  });
+  await expect(openTools).toBeVisible();
+  await openTools.click();
+
+  const tools = page.getByRole('dialog', { name: '편집 도구', exact: true });
+  await expect(tools).toBeVisible();
+  await tools.getByRole('button', { name: '수입 추가', exact: true }).click();
+  await expect(page.locator('.react-flow__node-money')).toHaveCount(1);
+  await expect(emptyCanvas).toHaveCount(0);
+});
+
 test('파스텔 노드 배경이 편집·공유 화면과 SVG·PNG에서 일치한다', async ({
   page,
 }) => {

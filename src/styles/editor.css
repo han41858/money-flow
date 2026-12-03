@@ -263,6 +263,9 @@
   color: #5d6370;
   font-size: 14px;
 }
+.empty-canvas-tools {
+  display: none;
+}
 .invalid-target .money-node {
   opacity: 0.48;
 }
@@ -272,6 +275,22 @@
   }
 }
 @media (max-width: 720px) {
+  .empty-canvas:has(> .empty-canvas-tools) {
+    /* The React Flow renderer is at z-index: 4. */
+    z-index: 5;
+  }
+  .empty-canvas-tools {
+    display: block;
+    pointer-events: auto;
+    min-height: 44px;
+    margin: 10px auto 0;
+    padding: 8px 12px;
+    border: 1px solid #0c2459;
+    border-radius: 6px;
+    background: #0c2459;
+    color: #fff;
+    font-weight: 600;
+  }
   .detail-wrap {
     display: none;
   }

@@ -595,6 +595,9 @@ export function createModels({
           if (
             mode === 'review' &&
             (['needs_human', 'verification_needed'].includes(result?.status) ||
+              (result?.status === 'changes_requested' &&
+                (!Array.isArray(result.findings) ||
+                  result.findings.length === 0)) ||
               (Array.isArray(result?.findings) &&
                 result.findings.some(
                   (finding) => finding?.severity !== 'minor',

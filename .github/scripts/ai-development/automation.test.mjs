@@ -1339,3 +1339,108 @@ test('Actions 요약은 완료, 중복 건너뜀, 리뷰 승인 대기를 구분
   assert.match(pending, /issues\/245/);
   assert.match(pending, /pull\/250/);
 });
+
+test('초기화 실패는 일반 준비 단계와 별도로 두 번 재승인할 수 있다', () => {
+  const state = {
+    status: 'failed',
+    code: 'initialization_failed',
+    attempts: 0,
+    base: head,
+    head,
+    approval: 40,
+    issueHash: fingerprint(issue),
+    preflightRestarts: 1,
+  };
+  const event = { action: 'labeled', issue, sender: { login: 'owner' } };
+  const approval = { id: 41, event: 'labeled', actor: event.sender };
+  assert(canRestartUnpublished(state, event, approval));
+  assert(
+    canRestartUnpublished(
+      { ...state, initializationRestarts: 1 },
+      event,
+      approval,
+    ),
+  );
+  assert(
+    !canRestartUnpublished(
+      { ...state, initializationRestarts: 2 },
+      event,
+      approval,
+    ),
+  );
+  assert(
+    !canRestartUnpublished({ ...state, code: 'run_error' }, event, approval),
+  );
+});
+
+for (const minorOnly of [false, true]) {
+  test(`리뷰 교정의 승인 허용 여부는 비차단 지적의 존재로 구분한다 (${minorOnly})`, async () => {
+    const requests = [];
+    const minor = {
+      severity: 'minor',
+      path: 'src/example.ts',
+      line: 1,
+      defect: '제안',
+      impact: '영향',
+      evidence: '근거',
+      fix: '보완',
+    };
+    const findings = minorOnly ? [minor] : [];
+    const models = createModels({
+      keys: { claude: 'mock' },
+      modelNames: { claude: 'mock' },
+      limits: { ...config.limits, reviewTurns: 2 },
+      log: () => {},
+      request: async (_url, init) => {
+        requests.push(JSON.parse(init.body));
+        return Response.json({
+          stop_reason: 'end_turn',
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                status: requests.length === 1 ? 'changes_requested' : 'pass',
+                summary: '검토했습니다.',
+                findings,
+              }),
+            },
+          ],
+        });
+      },
+    });
+    const review = await models.run({
+      agent: 'claude',
+      mode: 'review',
+      instructions: 'test',
+      context: '{}',
+    });
+    assert.equal(review.status, minorOnly ? 'pass' : 'needs_human');
+    assert.equal(requests.length, minorOnly ? 2 : 3);
+  });
+}
+
+test('예약된 리뷰 보완은 진행 기록에서 보완 대기로 표시한다', () => {
+  const history = { runs: [] };
+  const state = {
+    issue: 10,
+    status: 'reviewing',
+    code: 'review_repair_queued',
+    updatedAt: '2026-12-03T10:00:00Z',
+  };
+  appendProgress(
+    history,
+    { id: 1, attempt: 1 },
+    state,
+    '보완을 예약했습니다.',
+    true,
+  );
+  const body = renderProgress(
+    history,
+    state,
+    'han41858/money-flow',
+    '<!-- money-flow-ai-state:',
+  );
+  assert.match(body, /^\*\*AI 개발 · 1차 실행 · 리뷰 보완 대기\*\*/);
+  assert.doesNotMatch(body, /사람 확인 필요/);
+  assert.equal(progressHistory(body).runs[0].entries[0].status, 'reviewing');
+});

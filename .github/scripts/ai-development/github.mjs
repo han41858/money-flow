@@ -155,11 +155,15 @@ export function issueMarker(issue) {
   return `<!-- money-flow-ai-issue:${issue} -->`;
 }
 
+export const initializationRestartLimit = 2;
+
 export function canRestartUnpublished(state, event, approval) {
   return (
     ((state.status === 'failed' &&
       state.attempts === 0 &&
-      !state.preflightRestarts) ||
+      (state.code === 'initialization_failed'
+        ? (state.initializationRestarts ?? 0) < initializationRestartLimit
+        : !state.preflightRestarts)) ||
       (state.status === 'needs_human' &&
         state.code === 'validation_failed' &&
         state.attempts >= 1 &&

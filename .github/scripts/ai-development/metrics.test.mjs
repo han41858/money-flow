@@ -337,3 +337,14 @@ test('사용자의 개발 라벨 재승인과 설치 실패를 실행 시도당 
     null,
   );
 });
+
+test('초기화 도중의 GitHub 전송 오류는 일시 오류로 셈한다', () => {
+  assert.equal(
+    failureCategory({
+      status: 'failed',
+      code: 'initialization_failed',
+      cause: 'github_transport',
+    }),
+    'transient',
+  );
+});

@@ -569,10 +569,12 @@ for (const width of [1280, 390]) {
           buttonBottom: box.bottom,
         };
       });
-    const expectTooltipInView = async (button: Locator) => {
+    const undoText = '실행 취소 (Ctrl/⌘ Z)';
+    const redoText = '다시 실행 (Ctrl/⌘ Shift Z)';
+    const expectTooltipInView = async (button: Locator, text: string) => {
       await expect.poll(async () => (await tooltip(button)).visible).toBe(true);
       const info = await tooltip(button);
-      expect(info.content).not.toBe('none');
+      expect(info.content).toContain(text);
       expect(info.top).toBeGreaterThanOrEqual(info.buttonBottom);
       expect(info.left).toBeGreaterThanOrEqual(0);
       expect(info.right).toBeLessThanOrEqual(width);
@@ -588,32 +590,46 @@ for (const width of [1280, 390]) {
       }
       await expect(target).toBeFocused();
     };
+    const expectKind = async (value: string) => {
+      if (mobile) {
+        await page.getByRole('button', { name: '편집 도구 열기' }).click();
+        await sidebar
+          .getByRole('button', { name: '생활비', exact: true })
+          .click();
+      }
+      await expect(kind).toHaveValue(value);
+      if (mobile && (await inspector.isVisible())) {
+        await page.keyboard.press('Escape');
+        await expect(inspector).toBeHidden();
+      }
+    };
 
     await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
     await undo.hover();
-    await expectTooltipInView(undo);
+    await expectTooltipInView(undo, undoText);
     await page.mouse.move(0, height - 1);
     await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
 
     await focusBackTo(undo);
-    await expectTooltipInView(undo);
+    await expectTooltipInView(undo, undoText);
     await page.keyboard.press('Enter');
     await expect(redo).toBeEnabled();
-    if (!mobile) await expect(kind).toHaveValue('expense');
+    await expectKind('expense');
 
     await focusBackTo(redo);
-    await expectTooltipInView(redo);
+    await expectTooltipInView(redo, redoText);
     await page.keyboard.press('Enter');
     await expect(undo).toBeEnabled();
-    if (!mobile) await expect(kind).toHaveValue('saving');
+    await expectKind('saving');
 
     await page.mouse.move(0, height - 1);
     await undo.hover();
-    await expectTooltipInView(undo);
+    await expectTooltipInView(undo, undoText);
     await undo.click();
     await expect(redo).toBeEnabled();
+    await expectKind('expense');
     await redo.hover();
-    await expectTooltipInView(redo);
+    await expectTooltipInView(redo, redoText);
   });
 }
 

@@ -1,3 +1,4 @@
+import { addNode } from './addNode';
 import { chooseSavedFlow, openExample } from './exampleFixture';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -75,7 +76,7 @@ test('브라우저를 닫고 다시 열면 편집 내용과 뷰포트가 복원�
     await page
       .getByRole('button', { name: '새로 만들기', exact: true })
       .click();
-    await page.getByRole('button', { name: '계좌 추가' }).click();
+    await addNode(page, '계좌');
     await page.getByLabel('이름', { exact: true }).fill('저장된 통장');
     await page.getByLabel('이름', { exact: true }).press('Enter');
     await page.getByRole('button', { name: '속성 닫기' }).click();
@@ -188,15 +189,15 @@ test('두 탭에서 같은 흐름을 편집하면 최신 내용 또는 현재 �
   await other.goto('/');
   await chooseSavedFlow(other, example.name);
   await saved(other);
-  await page.getByRole('button', { name: '카드 추가' }).click();
+  await addNode(page, '카드');
   await saved(page);
   await expect(other.getByRole('alert')).toContainText('다른 탭');
   await other.getByRole('button', { name: '최신 내용 불러오기' }).click();
   await expect(other.locator('.react-flow__node-money')).toHaveCount(8);
-  await page.getByRole('button', { name: '지출 추가' }).click();
+  await addNode(page, '지출');
   await saved(page);
   await expect(other.getByRole('alert')).toBeVisible();
-  await other.getByRole('button', { name: '수입 추가' }).click();
+  await addNode(other, '수입');
   await other.getByRole('button', { name: '현재 탭 내용으로 계속' }).click();
   await saved(other);
   await expect(page.getByRole('alert')).toBeVisible();
@@ -236,7 +237,7 @@ test('저장 공간 부족 시 편집을 유지하고 재시도하면 복원된�
       return original.apply(this, args);
     };
   });
-  await page.getByRole('button', { name: '지출 추가' }).click();
+  await addNode(page, '지출');
   await expect(page.getByRole('alert')).toContainText('저장 공간이 부족');
   await expect(page.locator('.react-flow__node-money')).toHaveCount(8);
   await page.getByRole('button', { name: '저장 다시 시도' }).click();
@@ -307,7 +308,7 @@ test('알림을 받기 전의 쓰기도 저장 트랜잭션에서 충돌을 감�
       }),
     example.id,
   );
-  await page.getByRole('button', { name: '계좌 추가' }).click();
+  await addNode(page, '계좌');
   await expect(page.getByRole('alert')).toContainText('다른 탭');
   await page.getByRole('button', { name: '최신 내용 불러오기' }).click();
   await expect(

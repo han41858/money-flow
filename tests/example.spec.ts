@@ -1,3 +1,4 @@
+import { addNode } from './addNode';
 import { openExample } from './exampleFixture';
 import { test, expect } from '@playwright/test';
 import { selectNode } from './gestures';
@@ -274,7 +275,6 @@ test('속성 패널을 열고 노드를 추가하거나 전체 보기를 해도 
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openExample(page);
-  const add = page.getByRole('button', { name: '지출 추가' });
   const panel = page.locator('.detail-wrap');
   const metrics = page.locator('.metrics');
   const selected = page.locator('.react-flow__node-money.selected');
@@ -300,9 +300,9 @@ test('속성 패널을 열고 노드를 추가하거나 전체 보기를 해도 
       .toBe(true);
   }
 
-  await add.click();
+  await addNode(page, '지출');
   await expectVisibleCards(selected);
-  await add.click();
+  await addNode(page, '지출');
   await expectVisibleCards(selected);
   await page.getByRole('button', { name: '전체 보기' }).click();
   await expectVisibleCards(page.locator('.react-flow__node-money'));

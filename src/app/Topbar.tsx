@@ -1,4 +1,10 @@
-import { useId, useState, type PointerEvent, type FocusEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useState,
+  type FocusEvent,
+  type PointerEvent,
+} from 'react';
 import { useStore } from 'zustand';
 import { FilePlus2, FolderOpen, Redo2, Share2, Undo2 } from 'lucide-react';
 import type { Diagram } from '../types/diagram';
@@ -24,31 +30,52 @@ export function Topbar({
   const readOnly = role === 'viewer';
   const undoShortcut = useId();
   const redoShortcut = useId();
-  const [tooltip, setTooltip] = useState<HistoryAction | null>(null);
-  // Shows the tooltip of the button used last, by mouse or keyboard, so a hover
-  // and a keyboard focus on different buttons never show two tooltips.
+  // Hover and keyboard focus are tracked separately. The button used last
+  // shows its tooltip while it is still hovered or focused; otherwise the
+  // remaining hovered or focused button does, so only one tooltip is visible.
+  const [hovered, setHovered] = useState<HistoryAction | null>(null);
+  const [focused, setFocused] = useState<HistoryAction | null>(null);
+  const [recent, setRecent] = useState<HistoryAction | null>(null);
+  const enabled = { undo: undoable, redo: redoable };
+  const usable = (action: HistoryAction | null) =>
+    action && enabled[action] ? action : null;
+  const tooltip =
+    usable(recent) && (recent === hovered || recent === focused)
+      ? recent
+      : (usable(hovered) ?? usable(focused));
+  // A disabled button receives no pointer or focus events, so its hover or
+  // focus could otherwise remain recorded after the pointer has moved away.
+  useEffect(() => {
+    for (const [action, on] of [
+      ['undo', undoable],
+      ['redo', redoable],
+    ] as const) {
+      if (on) continue;
+      const clear = (current: HistoryAction | null) =>
+        current === action ? null : current;
+      setHovered(clear);
+      setFocused(clear);
+    }
+  }, [undoable, redoable]);
   function tooltipProps(action: HistoryAction) {
+    const clear = (current: HistoryAction | null) =>
+      current === action ? null : current;
     return {
-      'data-history': action,
       'data-tooltip-visible': tooltip === action || undefined,
       onPointerEnter: (event: PointerEvent) => {
-        if (event.pointerType === 'mouse') setTooltip(action);
+        if (event.pointerType !== 'mouse') return;
+        setHovered(action);
+        setRecent(action);
       },
       onPointerLeave: (event: PointerEvent) => {
-        if (event.pointerType !== 'mouse') return;
-        const focused = document.activeElement;
-        const fallback =
-          focused instanceof HTMLElement &&
-          focused.matches('.history-button:focus-visible')
-            ? (focused.dataset.history as HistoryAction)
-            : null;
-        setTooltip((current) => (current === action ? fallback : current));
+        if (event.pointerType === 'mouse') setHovered(clear);
       },
       onFocus: (event: FocusEvent<HTMLButtonElement>) => {
-        if (event.currentTarget.matches(':focus-visible')) setTooltip(action);
+        if (!event.currentTarget.matches(':focus-visible')) return;
+        setFocused(action);
+        setRecent(action);
       },
-      onBlur: () =>
-        setTooltip((current) => (current === action ? null : current)),
+      onBlur: () => setFocused(clear),
     };
   }
   return (

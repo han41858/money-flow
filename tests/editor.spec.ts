@@ -657,6 +657,17 @@ for (const width of [1280, 390]) {
     await page.mouse.move(0, height - 1);
     await expectTooltipInView(redo, redoText);
     await expect.poll(async () => (await tooltip(undo)).visible).toBe(false);
+
+    // When keyboard focus leaves the history buttons, the tooltip of the
+    // button still under the pointer stays without moving the pointer again.
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    await focusBackTo(redo);
+    await expectTooltipInView(redo, redoText);
+    await page.keyboard.press('Tab');
+    await expect(redo).not.toBeFocused();
+    await expectTooltipInView(undo, undoText);
+    await expect.poll(async () => (await tooltip(redo)).visible).toBe(false);
   });
 }
 

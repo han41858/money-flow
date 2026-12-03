@@ -4,14 +4,16 @@ run-name: >-
   ${{ github.event_name == 'schedule' && 'Check dependencies' ||
       (github.event_name == 'issues' && github.event.action == 'closed' && format('Check dependencies · Issue #{0}', github.event.issue.number)) ||
       github.event_name == 'workflow_run' && format('Finish after CI · {0}', github.event.workflow_run.head_branch) ||
-      github.event_name == 'pull_request_target' && format('Sync merge · PR #{0}', github.event.pull_request.number) ||
+      github.event_name == 'pull_request' && format('Sync merge · PR #{0}', github.event.pull_request.number) ||
       format('{0} · Issue #{1}', inputs.phase || 'Develop and review', github.event.issue.number || inputs.issue) }}
 
 on:
   issues:
     types: [labeled, closed, reopened]
-  pull_request_target:
+  # A merged pull request into dev; pull_request_target runs no longer start.
+  pull_request:
     types: [closed]
+    branches: [dev]
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -135,13 +137,14 @@ jobs:
     needs: [develop, complete]
     if: >-
       always() && !cancelled() &&
-      github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' &&
+      github.repository == 'han41858/money-flow' && (github.ref == 'refs/heads/dev' || github.event_name == 'pull_request') &&
       (github.event_name == 'schedule' || needs.develop.outputs.waiting_issue != '' ||
        needs.complete.outputs.completed_issue != '' ||
        (github.event_name == 'issues' && github.event.action == 'closed' &&
         github.event.issue.state_reason == 'completed') ||
-       (github.event_name == 'pull_request_target' && github.event.pull_request.merged &&
-        github.event.pull_request.base.ref == 'dev'))
+       (github.event_name == 'pull_request' && github.event.pull_request.merged &&
+        github.event.pull_request.base.ref == 'dev' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
@@ -165,11 +168,11 @@ jobs:
 
   sync:
     if: >-
-      github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' &&
+      github.repository == 'han41858/money-flow' && (github.ref == 'refs/heads/dev' || github.event_name == 'pull_request') &&
       ((github.event_name == 'workflow_dispatch' && inputs.phase == 'sync') ||
        (github.event_name == 'issues' && (github.event.action == 'reopened' ||
         (github.event.action == 'closed' && github.event.issue.state_reason == 'completed'))) ||
-       (github.event_name == 'pull_request_target' && github.event.pull_request.merged &&
+       (github.event_name == 'pull_request' && github.event.pull_request.merged &&
         github.event.pull_request.base.ref == 'dev' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         startsWith(github.event.pull_request.head.ref, 'ai/issue-')))

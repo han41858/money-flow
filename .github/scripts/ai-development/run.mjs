@@ -914,9 +914,17 @@ async function completeMergeTurn() {
 }
 
 async function main() {
+  // A merged pull request runs on its merge ref, but the job checks out dev and
+  // only synchronizes state or rescans dependents.
+  const mergedPull =
+    env.GITHUB_EVENT_NAME === 'pull_request' &&
+    event.action === 'closed' &&
+    event.pull_request?.merged === true &&
+    event.pull_request.base.ref === baseBranch &&
+    ['sync', 'scan-dependencies'].includes(mode);
   if (
     env.GITHUB_REPOSITORY !== repository ||
-    env.GITHUB_REF !== 'refs/heads/dev'
+    (env.GITHUB_REF !== 'refs/heads/dev' && !mergedPull)
   )
     throw new Stop('실행 저장소 또는 브랜치가 잘못됐습니다.');
   if (mode === 'scan-dependencies') {
@@ -976,7 +984,7 @@ async function main() {
   if (mode === 'sync') {
     if (
       env.GITHUB_EVENT_NAME !== 'workflow_dispatch' &&
-      (env.GITHUB_EVENT_NAME !== 'pull_request_target' ||
+      (env.GITHUB_EVENT_NAME !== 'pull_request' ||
         state?.pr !== event.pull_request?.number ||
         !event.pull_request?.merged)
     )

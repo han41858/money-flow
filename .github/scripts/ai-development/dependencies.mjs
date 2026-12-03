@@ -151,7 +151,7 @@ export function dependencyScan(eventName, event, { completed, waiting }) {
   )
     return { completed: event.issue.number };
   if (
-    eventName === 'pull_request_target' &&
+    eventName === 'pull_request' &&
     event.action === 'closed' &&
     event.pull_request?.merged &&
     event.pull_request.base.ref === baseBranch

@@ -135,7 +135,7 @@ test('외부 종료·dev 병합과 자동 완료에서 후속 검사를 시작�
   );
   assert.deepEqual(
     dependencyScan(
-      'pull_request_target',
+      'pull_request',
       {
         ...event,
         action: 'closed',
@@ -168,7 +168,7 @@ test('외부 종료·dev 병합과 자동 완료에서 후속 검사를 시작�
   );
   assert.equal(
     dependencyScan(
-      'pull_request_target',
+      'pull_request',
       {
         ...event,
         action: 'closed',
@@ -463,7 +463,7 @@ test('수동 PR 병합 이벤트는 선행 조건을 모두 충족한 경우에�
     }),
   };
   const scan = dependencyScan(
-    'pull_request_target',
+    'pull_request',
     {
       repository: { full_name: repository },
       action: 'closed',

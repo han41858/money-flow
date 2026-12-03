@@ -28,6 +28,28 @@ test('모든 노드·금액·그룹을 순수 SVG로 만들고 XML 문자를 이
   expect(svg).toContain('A &amp; &lt;B&gt;');
   expect(svg).not.toMatch(/foreignObject|react-flow/);
 });
+test.each([
+  '매달 정기적으로 들어오는 기본 급여와 각종 수당을 모두 합친 금액',
+  'KoreaInternationalSavingsBankJointAccount',
+])('내보낸 카드의 긴 이름을 말줄임 처리한다: %s', (name) => {
+  const node = { ...example.nodes[0], name };
+  const diagram = { ...example, nodes: [node], groups: [], edges: [] };
+  for (const sizes of [
+    new Map(),
+    new Map([[node.id, { width: 300, height: 40 }]]),
+  ]) {
+    const svg = renderSvg(diagram, sizes);
+    const card = svg.match(/<rect width="(\d+)" height="40" rx="8"/);
+    expect(card).not.toBeNull();
+    expect(Number(card?.[1])).toBeLessThanOrEqual(240);
+    const label = svg.match(/<text\b[^>]*>([^<]+)<\/text>/)?.[1];
+    expect(label).toMatch(/^.+…$/);
+    expect(name.startsWith(label?.slice(0, -1) ?? '')).toBe(true);
+    expect(svg).toContain(`aria-label="${name}"`);
+    expect(svg).not.toContain('foreignObject');
+  }
+});
+
 test('내보낸 노드 합계만 축약하고 연결선 범위는 그대로 표시한다', () => {
   const svg = renderSvg(
     {
@@ -47,9 +69,9 @@ test('내보낸 노드 합계만 축약하고 연결선 범위는 그대로 표�
 test('음수 좌표에서 측정된 전체 노드와 40px 여백을 포함하고 뷰포트와 무관하다', () => {
   const node = { ...example.nodes[0], position: { x: -470, y: -600 } };
   const d = { ...example, nodes: [node], groups: [], edges: [] };
-  const size = new Map([[node.id, { width: 290, height: 170 }]]);
+  const size = new Map([[node.id, { width: 190, height: 170 }]]);
   const svg = renderSvg(d, size);
-  expect(svg).toContain('viewBox="-511 -641 372 252"');
+  expect(svg).toContain('viewBox="-511 -641 272 252"');
   expect(
     renderSvg({ ...d, viewport: { x: 8000, y: 0, zoom: 0.1 } }, size),
   ).toBe(svg);
@@ -57,8 +79,9 @@ test('음수 좌표에서 측정된 전체 노드와 40px 여백을 포함하고
 
 test('썸네일용 SVG는 긴 변을 480px로 줄이고 원래 viewBox와 비율을 유지한다', () => {
   const node = example.nodes[0];
-  const diagram = { ...example, nodes: [node], edges: [], groups: [] };
-  const sizes = new Map([[node.id, { width: 1800, height: 620 }]]);
+  const other = { ...example.nodes[1], position: { x: 1800, y: 620 } };
+  const diagram = { ...example, nodes: [node, other], edges: [], groups: [] };
+  const sizes = new Map();
   const dimensions = (svg: string) => {
     const [, width, height, viewBox] = svg.match(
       /width="(\d+)" height="(\d+)" viewBox="([^"]+)"/,

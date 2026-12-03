@@ -46,7 +46,7 @@ concurrency:
       (github.event.pull_request.merged && github.event.pull_request.base.ref == 'dev' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.pull_request.head.ref) ||
-      ((github.event.label.name == 'ai:develop' || (github.event_name == 'issues' && (github.event.action == 'closed' || github.event.action == 'reopened')) || inputs.issue) &&
+      ((contains(fromJSON('["ai:develop","ai:develop:claude"]'), github.event.label.name) || (github.event_name == 'issues' && (github.event.action == 'closed' || github.event.action == 'reopened')) || inputs.issue) &&
        format('ai/issue-{0}', github.event.issue.number || inputs.issue)) ||
       github.run_id }}
   queue: max
@@ -56,7 +56,7 @@ jobs:
     if: >-
       github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/dev' &&
-      ((github.event_name == 'issues' && github.event.label.name == 'ai:develop') ||
+      ((github.event_name == 'issues' && contains(fromJSON('["ai:develop","ai:develop:claude"]'), github.event.label.name)) ||
        (github.event_name == 'workflow_dispatch' && (inputs.phase == 'review' || inputs.phase == 'restart' || inputs.phase == 'dependency')))
     runs-on: ubuntu-24.04
     environment: ai-development
@@ -126,6 +126,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           AI_AUTOMATION_TOKEN: ${{ secrets.AI_AUTOMATION_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AI_CODEX_MODEL: ${{ vars.AI_CODEX_MODEL }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AI_CLAUDE_MODEL: ${{ vars.AI_CLAUDE_MODEL }}
 

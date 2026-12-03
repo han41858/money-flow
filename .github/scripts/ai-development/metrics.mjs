@@ -73,6 +73,7 @@ const codeCategories = {
   review_repair_limit: 'validation',
   ui_spec_unread: 'validation',
   codex_request_limit: 'budget',
+  claude_request_limit: 'budget',
   development_time_limit: 'budget',
 };
 const causeCategories = {
@@ -104,7 +105,7 @@ export function failureCategory({ status, code, cause, message }) {
   return status === 'needs_human' ? 'human' : 'other';
 }
 
-const repairPattern = /^격리 검사 (\S+) 실패를 Codex가 보완합니다/;
+const repairPattern = /^격리 검사 (\S+) 실패를 (?:Codex|Claude)가 보완합니다/;
 const passing = new Set(['waiting_ci', 'merged', 'completed']);
 
 export async function summarizeHistory(
@@ -223,18 +224,25 @@ async function main(args) {
       'GH_TOKEN과 --since YYYY-MM-DD 또는 --issues 번호,번호를 지정하세요.',
     );
   const { createGitHub } = await import('./github.mjs');
+  const { approvalLabels } = await import('./config.mjs');
   const gh = createGitHub({ token: process.env.GH_TOKEN });
   const numbers =
     issues ??
     (
-      await gh.pages(
-        `/issues?labels=ai:develop&state=all&since=${since}T00:00:00Z`,
+      await Promise.all(
+        approvalLabels.map((label) =>
+          gh.pages(
+            `/issues?labels=${encodeURIComponent(label)}&state=all&since=${since}T00:00:00Z`,
+          ),
+        ),
       )
     )
+      .flat()
       .filter(
         (item) => !item.pull_request && item.created_at >= `${since}T00:00:00Z`,
       )
       .map(({ number }) => number)
+      .filter((number, index, all) => all.indexOf(number) === index)
       .sort((a, b) => a - b);
   const triggers = new Map();
   // A failed lookup stays unknown, so the issue is reported as undetermined.

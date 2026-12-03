@@ -47,6 +47,7 @@ export function Topbar({
   // A disabled button receives no pointer or focus events, so its recorded
   // hover or focus can go stale. Whenever a button's state changes, read the
   // browser's actual :hover and :focus-visible state for it instead.
+  const mouseTarget = useRef<HistoryAction | null>(null);
   const buttons = useRef<Record<HistoryAction, HTMLButtonElement | null>>({
     undo: null,
     redo: null,
@@ -56,10 +57,11 @@ export function Topbar({
       const button = buttons.current[action];
       const sync = (now: boolean) => (current: HistoryAction | null) =>
         now ? action : current === action ? null : current;
-      // Touch screens can keep :hover after a tap; only a pointer that can
-      // hover shows hover tooltips, as in the pointer handlers.
-      const canHover = window.matchMedia('(hover: hover)').matches;
-      setHovered(sync(canHover && Boolean(button?.matches(':hover'))));
+      setHovered(
+        sync(
+          mouseTarget.current === action && Boolean(button?.matches(':hover')),
+        ),
+      );
       setFocused(sync(Boolean(button?.matches(':focus-visible'))));
     }
   }, [undoable, redoable]);
@@ -72,12 +74,19 @@ export function Topbar({
       },
       'data-tooltip-visible': tooltip === action || undefined,
       onPointerEnter: (event: PointerEvent) => {
-        if (event.pointerType !== 'mouse') return;
+        if (event.pointerType !== 'mouse') {
+          mouseTarget.current = null;
+          setHovered(null);
+          return;
+        }
+        mouseTarget.current = action;
         setHovered(action);
         setRecent(action);
       },
       onPointerLeave: (event: PointerEvent) => {
-        if (event.pointerType === 'mouse') setHovered(clear);
+        if (event.pointerType !== 'mouse') return;
+        if (mouseTarget.current === action) mouseTarget.current = null;
+        setHovered(clear);
       },
       onFocus: (event: FocusEvent<HTMLButtonElement>) => {
         if (!event.currentTarget.matches(':focus-visible')) return;

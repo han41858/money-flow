@@ -505,6 +505,18 @@ for (const width of [1280, 390]) {
     const mobile = width === 390;
     const height = 800;
     await page.setViewportSize({ width, height });
+    if (mobile) {
+      // A touchscreen can be the primary input even when a mouse is attached.
+      await page.addInitScript(() => {
+        const matchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) =>
+          matchMedia(
+            query === '(hover: hover)'
+              ? '(hover: none) and (hover: hover)'
+              : query,
+          );
+      });
+    }
     await openExample(page, {
       ...example,
       edges: example.edges.filter((edge) => edge.target !== 'living'),

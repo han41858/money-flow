@@ -92,7 +92,13 @@ export function reproducedTests(results, targets, { requireAll = true } = {}) {
   const failed = targetResults(results, targets).filter(
     ({ status, errors }) =>
       status === 'unexpected' &&
-      errors.some((message) => /^(?:Error: )?expect\b/.test(message)),
+      errors.some(
+        (message) =>
+          /^(?:Error: )?expect\b/.test(message) ||
+          /^Error: [^\r\n]+\r?\n\r?\nexpect(?:\.(?:soft|poll))?\([^\r\n]*\)\.(?:not\.)?to\w+\(/.test(
+            message,
+          ),
+      ),
   );
   const covered =
     failed.length &&

@@ -1,3 +1,4 @@
+import { addNode } from './addNode';
 import { chooseSavedFlow, openExample } from './exampleFixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { point, selectNode } from './gestures';
@@ -63,6 +64,9 @@ test('그룹 편집·드래그·리사이즈·삭제 뒤 노드와 그룹 간 �
   await name.fill('취소할 이름');
   await expect(name).toHaveCSS('cursor', 'text');
   const input = (await name.boundingBox())!;
+  await page.mouse.move(input.x + 4, input.y + input.height / 2);
+  await expect(name).toHaveCSS('cursor', 'text');
+  await expect(title.locator('..')).toHaveCSS('box-shadow', 'none');
   const titleBeforeSelection = (await title.boundingBox())!;
   await dragFrom(
     page,
@@ -102,12 +106,14 @@ test('그룹 편집·드래그·리사이즈·삭제 뒤 노드와 그룹 간 �
   expect((await income.boundingBox())!.x - before.x).toBeCloseTo(dx, 0);
   await expect(path).not.toHaveAttribute('d', oldPath!);
   const width = await page.getByLabel('너비 (px)').inputValue();
-  await drag(
-    page,
-    region.locator('.react-flow__resize-control.handle.bottom.right'),
-    35,
-    22,
+  const corner = region.locator(
+    '.react-flow__resize-control.handle.bottom.right',
   );
+  const cornerPoint = await point(corner);
+  await page.mouse.move(cornerPoint.x, cornerPoint.y);
+  expect(await cursorAt(page, cornerPoint)).toBe('nwse-resize');
+  await expect(region.locator('.group-region')).toHaveCSS('box-shadow', 'none');
+  await drag(page, corner, 35, 22);
   await expect(page.getByLabel('너비 (px)')).not.toHaveValue(width);
   await page.getByRole('button', { name: '실행 취소' }).click();
   await expect(page.getByLabel('너비 (px)')).toHaveValue(width);
@@ -224,35 +230,49 @@ test('그룹 내부 빈 곳과 제목에서 이동하고 내부 요소의 조작
   expect((await root.boundingBox())!.x).toBeCloseTo(beforeChild.x, 0);
 
   const path = page.locator('.react-flow__edge-path');
+  const edge = page.locator('.react-flow__edge').filter({ has: path });
   async function exposedEdgePoint() {
-    return path.evaluate((edge: SVGPathElement, group) => {
-      const transform = edge.getScreenCTM()!;
-      const length = edge.getTotalLength();
+    const group = await root.boundingBox();
+    if (!group) return null;
+    return path.evaluate((line: SVGPathElement, group) => {
+      const wrapper = line.closest('.react-flow__edge');
+      const transform = line.getScreenCTM();
+      if (!wrapper || !transform) return null;
+      const bounds = wrapper.getBoundingClientRect();
+      const length = line.getTotalLength();
+      const offsets = [-2, 0, 2];
       for (let fraction = 0.1; fraction < 0.9; fraction += 0.025) {
-        const { x, y } = edge
+        const point = line
           .getPointAtLength(length * fraction)
           .matrixTransform(transform);
+        const x = Math.round(point.x);
+        const y = Math.round(point.y);
         if (
-          x <= group.x ||
-          x >= group.x + group.width ||
-          y <= group.y ||
-          y >= group.y + group.height
+          x <= group.x + 2 ||
+          x >= group.x + group.width - 2 ||
+          y <= group.y + 2 ||
+          y >= group.y + group.height - 2
         )
           continue;
-        const hit = document.elementFromPoint(x, y);
-        if (
-          hit?.closest('.react-flow__edge') ===
-          edge.closest('.react-flow__edge')
-        )
-          return { x, y };
+        const hitsEdge = offsets.every((dx) =>
+          offsets.every(
+            (dy) =>
+              document
+                .elementFromPoint(x + dx, y + dy)
+                ?.closest('.react-flow__edge') === wrapper,
+          ),
+        );
+        if (hitsEdge) {
+          return { x, y, position: { x: x - bounds.x, y: y - bounds.y } };
+        }
       }
       return null;
-    }, beforeChild);
+    }, group);
   }
   const sampled: { point: Awaited<ReturnType<typeof exposedEdgePoint>> } = {
     point: null,
   };
-  // An editable amount label can cover the line at different positions as fonts vary.
+  // Leave room at the hit point so rounding cannot move the click onto a label.
   await expect
     .poll(
       async () => {
@@ -265,7 +285,7 @@ test('그룹 내부 빈 곳과 제목에서 이동하고 내부 요소의 조작
   const edgePoint = sampled.point;
   if (!edgePoint) throw new Error('그룹 안의 연결선에 포인터가 닿지 않습니다.');
   expect(await cursorAt(page, edgePoint)).not.toBe('grab');
-  await page.mouse.click(edgePoint.x, edgePoint.y);
+  await edge.click({ position: edgePoint.position });
   await expect(
     page.getByRole('heading', { name: '연결선 상세' }),
   ).toBeVisible();
@@ -445,6 +465,14 @@ test('Ctrl+C와 Ctrl+V로 그룹, 하위 그룹, 소속 노드를 같은 상대 
     expect(box!.x - after[0]!.x).toBeCloseTo(before[i]!.x - before[0]!.x, 0);
     expect(box!.y - after[0]!.y).toBeCloseTo(before[i]!.y - before[0]!.y, 0);
   }
+  await expect(copies[0].locator('.group-region')).toHaveClass(/\bactive\b/);
+  await expect(copies[1].locator('.group-region')).not.toHaveClass(
+    /\bactive\b/,
+  );
+  await page.keyboard.press('Control+z');
+  await expect(regions).toHaveCount(2);
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(1);
 });
 
 test('그룹 안에 만든 계좌가 즉시 함께 이동하고 금융사 선택은 유형 변경 후에도 보존된다', async ({
@@ -452,26 +480,28 @@ test('그룹 안에 만든 계좌가 즉시 함께 이동하고 금융사 선택
 }) => {
   await page.setViewportSize({ width: 1536, height: 960 });
   await page.goto('/');
-  await page.getByRole('button', { name: '새 흐름' }).click();
+  await page.getByRole('button', { name: '새로 만들기' }).click();
   await page.getByRole('button', { name: '그룹 추가' }).click();
   await page.getByRole('button', { name: '속성 닫기' }).click();
-  await page.getByRole('button', { name: '계좌 추가' }).click();
-  const bank = page.getByLabel('금융사', { exact: true });
-  await expect(bank).toHaveValue('');
+  await addNode(page, '계좌');
+  const bank = page.getByRole('button', { name: /^금융사 / });
+  const banks = page.getByRole('listbox', { name: '금융사 목록' });
+  await expect(bank).toHaveText('금융사 선택');
   await expect(
     page.locator('.property').filter({ hasText: '소속 그룹' }),
   ).toContainText('새 그룹');
-  await bank.fill('신한은행');
-  await bank.press('Enter');
+  await bank.click();
+  await banks.getByRole('option', { name: '신한은행', exact: true }).click();
+  await expect(bank).toHaveText('신한은행');
   const type = page.getByRole('combobox', { name: /^유형/ });
   for (const kind of ['card', 'income', 'account']) {
     await type.selectOption(kind);
-    await expect(bank).toHaveValue('신한은행');
+    await expect(bank).toHaveText('신한은행');
   }
-  await bank.fill('');
-  await bank.press('Enter');
+  await bank.click();
+  await banks.getByRole('option', { name: '미지정', exact: true }).click();
   const account = page.locator('.react-flow__node-money');
-  await expect(bank).toHaveValue('');
+  await expect(bank).toHaveText('금융사 선택');
   await expect(account).not.toContainText('금융사 미지정');
   const group = page.locator('.group-title');
   const before = (await account.boundingBox())!;

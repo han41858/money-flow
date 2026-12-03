@@ -1,3 +1,4 @@
+import { addNode } from './addNode';
 import { chooseSavedFlow, openExample } from './exampleFixture';
 import { test, expect } from '@playwright/test';
 import { connect, point, selectNode } from './gestures';
@@ -11,7 +12,7 @@ test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 �
     ['수입', '급여 A'],
     ['계좌', '공동 통장'],
   ]) {
-    await page.getByRole('button', { name: kind + ' 추가' }).click();
+    await addNode(page, kind);
     await page.getByLabel('이름', { exact: true }).fill(name);
     await page.getByLabel('이름', { exact: true }).press('Enter');
   }
@@ -102,7 +103,7 @@ test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 �
     );
   }
   await page.getByRole('button', { name: '공유 창 닫기' }).click();
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(page.locator('.library-list button')).toHaveCount(1);
 });
 test('키보드로 대상 노드 선택·연결·이동·실행 취소가 가능하다', async ({
@@ -134,6 +135,56 @@ test('키보드로 대상 노드 선택·연결·이동·실행 취소가 가능
     .poll(() => salary.evaluate((el) => el.style.transform))
     .toBe(before);
 });
+test('모바일과 태블릿 편집기 헤더의 버튼을 한 줄로 표시한다', async ({
+  page,
+}) => {
+  await openExample(page);
+  const header = page.locator('.topbar');
+  const actions = ['공유', '내 자금 흐름', '새로 만들기'].map((name) =>
+    header.getByRole('button', { name, exact: true }),
+  );
+  for (const width of [
+    320, 390, 560, 561, 640, 720, 721, 768, 800, 900, 960, 1024, 1280,
+  ]) {
+    await page.setViewportSize({ width, height: 800 });
+    const headerBox = (await header.boundingBox())!;
+    for (const action of actions) {
+      await expect(action.locator('svg')).toBeVisible();
+      const label = action.locator('span');
+      if (width <= 720) await expect(label).toBeHidden();
+      else {
+        await expect(label).toBeVisible();
+        const lines = await label.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getClientRects().length;
+        });
+        expect(lines, `button label at ${width}px`).toBe(1);
+      }
+      const box = (await action.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(headerBox.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(
+        headerBox.y + headerBox.height,
+      );
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+
+    const wordmarkRight = await header.locator('.brand').evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().right;
+    });
+    const undo = await header
+      .getByRole('button', { name: '실행 취소' })
+      .boundingBox();
+    const redo = await header
+      .getByRole('button', { name: '다시 실행' })
+      .boundingBox();
+    expect(undo!.x).toBeGreaterThanOrEqual(wordmarkRight);
+    expect(redo!.x).toBeGreaterThanOrEqual(undo!.x + undo!.width);
+  }
+});
+
 test('320px 화면의 도구 패널이 포커스를 유지하고 Esc로 닫히며 공유 화면을 탐색한다', async ({
   page,
 }) => {
@@ -169,17 +220,18 @@ test('320px 화면의 도구 패널이 포커스를 유지하고 Esc로 닫히�
   const panel = (await tools.boundingBox())!;
   expect(panel.y).toBe(header.y + header.height);
   expect(panel.width).toBeLessThan(250);
-  const buttons = await Promise.all(
-    ['수입', '계좌', '카드', '지출'].map((kind) =>
-      tools.getByRole('button', { name: kind + ' 추가' }).boundingBox(),
-    ),
+  const addTools = tools.locator('.add-tools');
+  await expect(addTools.getByRole('button')).toHaveCount(1);
+  const addNode = addTools.getByRole('button', {
+    name: '노드 추가',
+    exact: true,
+  });
+  await expect(addNode).toBeVisible();
+  const addButton = (await addNode.boundingBox())!;
+  expect(addButton.x).toBeGreaterThanOrEqual(panel.x);
+  expect(addButton.x + addButton.width).toBeLessThanOrEqual(
+    panel.x + panel.width,
   );
-  const first = buttons[0]!;
-  for (const [index, box] of buttons.entries()) {
-    expect(box!.y).toBe(first.y);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(panel.x + panel.width);
-    if (index > 0) expect(box!.x).toBeGreaterThan(buttons[index - 1]!.x);
-  }
   await expect(tools.getByRole('button', { name: '탐색 닫기' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
@@ -234,6 +286,7 @@ test('캔버스 컨트롤의 기능 이름을 마우스와 키보드로 볼 수 
   await openExample(page);
   const controls = page.locator('.canvas-controls');
   const zoomOut = controls.getByRole('button', { name: '축소' });
+  const zoomValue = controls.getByRole('button', { name: '확대 비율' });
   const zoomIn = controls.getByRole('button', { name: '확대', exact: true });
   const tooltip = (button: typeof zoomOut) =>
     button.evaluate((el) => {
@@ -246,6 +299,9 @@ test('캔버스 컨트롤의 기능 이름을 마우스와 키보드로 볼 수 
   expect(await tooltip(zoomOut)).toEqual(['visible', '"축소"']);
   await page.mouse.move(0, 0);
   await zoomOut.focus();
+  await page.keyboard.press('Tab');
+  await expect(zoomValue).toBeFocused();
+  expect(await tooltip(zoomValue)).toEqual(['visible', '"배율 입력"']);
   await page.keyboard.press('Tab');
   await expect(zoomIn).toBeFocused();
   expect(await tooltip(zoomIn)).toEqual(['visible', '"확대"']);

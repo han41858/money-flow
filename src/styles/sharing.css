@@ -55,6 +55,19 @@
   background: #122c69;
   color: white;
 }
+.snapshot-copy-access .google-sign-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: white;
+  color: #202124;
+  border: 1px solid #c7cbd2;
+}
+
+.snapshot-copy-access button:disabled {
+  opacity: 0.6;
+}
+
 .shared-page .canvas-shell {
   flex: 1;
   min-height: 240px;
@@ -75,12 +88,6 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-@media (max-width: 480px) {
-  .share-trigger span {
-    display: none;
-  }
-}
-
 .skip-link {
   position: fixed;
   z-index: 30;

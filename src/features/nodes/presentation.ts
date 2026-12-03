@@ -1,4 +1,9 @@
-import { ArrowDownLeft, Landmark, CreditCard, ReceiptText } from 'lucide-react';
+import {
+  createLucideIcon,
+  Landmark,
+  CreditCard,
+  ReceiptText,
+} from 'lucide-react';
 import { tint } from '../../lib/brands/palette';
 import { institutions } from '../../lib/brands/registry';
 import type { Diagram, MoneyNode } from '../../types/diagram';
@@ -13,8 +18,21 @@ export function newNodeName(type: MoneyNode['type']) {
   return '새 ' + kindNames[type];
 }
 
+const BanknoteCoins = createLucideIcon('banknote-coins', [
+  [
+    'path',
+    {
+      d: 'M11 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4',
+      key: 'bill',
+    },
+  ],
+  ['circle', { cx: '10', cy: '10', r: '2', key: 'bill-mark' }],
+  ['circle', { cx: '17.5', cy: '16.5', r: '4.5', key: 'coin' }],
+  ['path', { d: 'M17.5 15v3', key: 'coin-mark' }],
+]);
+
 export const kindIcons = {
-  income: ArrowDownLeft,
+  income: BanknoteCoins,
   account: Landmark,
   card: CreditCard,
   expense: ReceiptText,
@@ -24,6 +42,18 @@ const categoryNames = {
   saving: '저축·투자',
   loan: '대출 상환',
 };
+
+const expenseFills = {
+  consumption: '#f2f3f5',
+  saving: '#ecf5e6',
+  loan: '#f7ecfa',
+};
+
+function defaultCardFill(node: MoneyNode) {
+  if (node.type === 'expense') return expenseFills[node.category];
+  if (node.type === 'income') return '#e2f5ee';
+  return '#edf2fa';
+}
 
 export function describe(node: MoneyNode, diagram: Diagram) {
   const institutionId =
@@ -54,7 +84,9 @@ export function describe(node: MoneyNode, diagram: Diagram) {
     kind: kindNames[node.type],
     subtitle,
     color,
-    cardFill: builtInBrand?.cardFill ?? tint(color, 0.18),
+    cardFill:
+      builtInBrand?.cardFill ??
+      (brand ? tint(brand.color, 0.14) : defaultCardFill(node)),
     Icon: kindIcons[node.type],
   };
 }

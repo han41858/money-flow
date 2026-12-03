@@ -25,6 +25,8 @@ import * as operations from './operations';
 
 type Position = MoneyNode['position'];
 export type Kind = MoneyNode['type'];
+type ExpenseNode = Extract<MoneyNode, { type: 'expense' }>;
+export type ExpenseCategory = ExpenseNode['category'];
 export type Selection = { nodes: string[]; edges: string[]; groups: string[] };
 export type { NodeClipboard };
 export const emptySelection: Selection = { nodes: [], edges: [], groups: [] };
@@ -35,6 +37,7 @@ export function nodeOfType(
     MoneyNode,
     'id' | 'name' | 'position' | 'groupId' | 'institutionId'
   >,
+  category: ExpenseCategory = 'consumption',
 ): MoneyNode {
   const { id, name, position, groupId } = base;
   const core = {
@@ -49,7 +52,7 @@ export function nodeOfType(
     case 'card':
       return { ...core, type };
     case 'expense':
-      return { ...core, type, category: 'consumption' };
+      return { ...core, type, category };
     case 'income':
       return { ...core, type };
   }
@@ -71,12 +74,12 @@ export function createEditor(initial: Diagram) {
     if (change) commit(change);
   }
 
-  function addNode(type: Kind, position: Position) {
-    const node = nodeOfType(type, {
-      id: crypto.randomUUID(),
-      name: newNodeName(type),
-      position,
-    });
+  function addNode(type: Kind, position: Position, category?: ExpenseCategory) {
+    const node = nodeOfType(
+      type,
+      { id: crypto.randomUUID(), name: newNodeName(type), position },
+      category,
+    );
     const diagram = current();
     const member = assignGroup(node, diagram.groups, new Map());
     commit({ nodes: [...diagram.nodes, member] });
@@ -199,8 +202,15 @@ export function createEditor(initial: Diagram) {
     copied: NodeClipboard,
     center: Position,
     measure?: MeasureText,
+    offset?: Position,
   ) {
-    const result = clipboard.pasteNodes(current(), copied, center, measure);
+    const result = clipboard.pasteNodes(
+      current(),
+      copied,
+      center,
+      measure,
+      offset,
+    );
     commit(result.change);
     return result;
   }

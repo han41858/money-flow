@@ -1,12 +1,13 @@
 import type { MeasureText, NodeTotal } from '../nodes/sizing';
 import { type Node, type Edge } from '@xyflow/react';
-import { amountLabel, exactAmount, sum } from '../edges/money';
+import { exactAmount, sum } from '../edges/money';
 import { portFraction } from '../edges/geometry';
 import type { TransferRouteInput } from '../edges/route';
-import { cardSize } from '../nodes/sizing';
+import { cardSize, maxCardWidth } from '../nodes/sizing';
 import { strokeColor } from '../../lib/brands/palette';
 import type { Diagram, MoneyEdge, MoneyNode } from '../../types/diagram';
 import { describe } from '../nodes/presentation';
+import { nodeTotalLabel } from '../nodes/totalLabel';
 import { relativeTo, type NodeSizes } from '../groups/geometry';
 import { groupsInLayerOrder } from '../groups/hierarchy';
 import type { RegionNode } from '../groups/GroupRegion';
@@ -93,7 +94,7 @@ export function buildGraph(
       return [
         {
           side,
-          label: amountLabel(total.min, total.max),
+          label: nodeTotalLabel(total.min, total.max),
           description: direction + ' ' + exactAmount(total),
         },
       ];
@@ -122,13 +123,17 @@ export function buildGraph(
   });
   const byNodeId = new Map(nodes.map((n) => [n.id, n.data]));
   const cards = new Map(
-    diagram.nodes.map((node) => [
-      node.id,
-      {
-        ...node.position,
-        ...(sizes?.get(node.id) ?? cardSize(node.name, measure)),
-      },
-    ]),
+    diagram.nodes.map((node) => {
+      const size = sizes?.get(node.id) ?? cardSize(node.name, measure);
+      return [
+        node.id,
+        {
+          ...node.position,
+          ...size,
+          width: Math.min(size.width, maxCardWidth),
+        },
+      ];
+    }),
   );
   const obstacles = [...cards.values()];
   const edges: FlowEdge[] = diagram.edges.map((edge) => {

@@ -64,6 +64,70 @@ test('링크 복사에 성공하면 배치 변경 없이 버튼에 체크를 표
   await expect(button).toBeEnabled();
 });
 
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+]) {
+  test(`${width}×${height}에서 편집·공유 카드의 유형 아이콘을 표시한다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openExample(page);
+
+    const nodes = page.locator('.react-flow__node-money');
+    const salary = nodes.filter({ hasText: '급여 A' });
+    const account = nodes.filter({ hasText: '공동 생활비 통장' });
+    const icon = salary.locator(
+      '.money-node > svg > svg.lucide-banknote-coins',
+    );
+    const trigger = salary.getByRole('button', { name: '수입 유형 수정' });
+
+    async function expectCardIcons() {
+      await expect(icon).toBeVisible();
+      await expect(icon.locator('path').first()).toHaveAttribute(
+        'd',
+        'M11 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4',
+      );
+      await expect(
+        icon.locator('circle[cx="17.5"][cy="16.5"]'),
+      ).toHaveAttribute('r', '4.5');
+      await expect(icon).toHaveAttribute('width', '18');
+      await expect(icon).toHaveAttribute('height', '18');
+      await expect(icon).toHaveAttribute('x', '9');
+      await expect(icon).toHaveAttribute('stroke', '#313849');
+      await expect(account.locator('svg.lucide-landmark')).toBeVisible();
+    }
+
+    await expectCardIcons();
+    await trigger.click();
+    const choices = salary.getByRole('group', { name: '카드 유형' });
+    const income = choices.getByRole('button', { name: '수입', exact: true });
+    await expect(income).toHaveAttribute('aria-pressed', 'true');
+    await income.click();
+    await expect(choices).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(icon).toBeVisible();
+
+    await page.goto(v2Link(example, new URL('/', page.url()).href));
+    await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
+    await expectCardIcons();
+    await expect(trigger).toHaveCount(0);
+  });
+}
+
+test('읽기 전용 공유 화면에서 배율을 직접 입력한다', async ({ page }) => {
+  await openExample(page);
+  await page.goto(await share(page));
+  await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
+  const zoom = page.getByLabel('확대 비율');
+  await zoom.click();
+  const input = page.getByRole('textbox', { name: '확대 비율' });
+  await expect(input).toBeFocused();
+  await input.fill('175%');
+  await input.press('Enter');
+  await expect(zoom).toHaveText('175%');
+});
+
 test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시적 복사만 독립된 흐름을 저장한다', async ({
   page,
   browser,
@@ -95,6 +159,15 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
   await expect(
     viewer.getByRole('button', { name: /이름 수정$|유형 수정$/ }),
   ).toHaveCount(0);
+  const totals = viewer
+    .locator('.react-flow__node-money')
+    .filter({ has: viewer.getByText('공동 생활비 통장', { exact: true }) })
+    .locator('.node-totals');
+  await expect(totals.getByText('560만', { exact: true })).toBeVisible();
+  const incoming = '들어온 합계 5,600,000원';
+  const total = totals.getByRole('img', { name: incoming });
+  await total.focus();
+  await expect(total.getByText(incoming, { exact: true })).toBeVisible();
   await viewer
     .locator('.react-flow__node-money')
     .filter({ hasText: '급여 A' })
@@ -114,7 +187,9 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
   await expect(
     viewer.getByRole('main', { name: '우리 집 자금 흐름 복사본' }),
   ).toBeVisible();
-  await viewer.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await viewer
+    .getByRole('button', { name: '내 자금 흐름', exact: true })
+    .click();
   await expect(viewer.locator('.library-list button')).toHaveCount(1);
   await guest.close();
   await page.goto(url);
@@ -122,7 +197,7 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
   await page.goto('/');
   await page.reload();
   await chooseSavedFlow(page, '우리 집 자금 흐름');
-  await page.getByRole('button', { name: '내 흐름', exact: true }).click();
+  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   await expect(page.locator('.library-list button')).toHaveCount(1);
   await expect(page.locator('.library-list')).toContainText(
     '우리 집 자금 흐름',
@@ -256,14 +331,16 @@ test('이름에 맞춘 노드 너비·브랜드 배경·유형 아이콘과 화�
   expect(
     Math.abs(textBox.y + textBox.height / 2 - iconBox.y - iconBox.height / 2),
   ).toBeLessThan(4);
-  const label = await text.textContent();
-  expect(label).toBe(name);
+  const label = (await text.textContent())!;
+  expect(label).toMatch(/^.+…$/);
+  expect(name.startsWith(label.slice(0, -1))).toBe(true);
   const width = await card.getAttribute('width');
+  expect(Number(width)).toBeLessThanOrEqual(240);
   const background = card.locator(':scope > rect');
   await expect(background).toHaveCount(1);
   expect(await background.getAttribute('stroke')).toBeNull();
   const fill = await background.getAttribute('fill');
-  expect(fill).toBe('#ebc638');
+  expect(fill).toBe('#fff5b0');
   await expect(card.locator(':scope > text')).toHaveCount(1);
   const icon = await card.locator('svg').getAttribute('class');
   const liveEdge = page.locator('.transfer-visual[data-edge-id="salary-a"]');

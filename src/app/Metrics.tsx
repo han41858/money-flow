@@ -6,7 +6,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Diagram } from '../types/diagram';
-import { amountLabel, difference, sum } from '../features/edges/money';
+import { difference, sum } from '../features/edges/money';
+
+const wonNumber = new Intl.NumberFormat('ko-KR', {
+  maximumFractionDigits: 20,
+});
 
 function Summary({
   icon: Icon,
@@ -27,7 +31,13 @@ function Summary({
       <div>
         <span>{label}</span>
         <strong>
-          {amountLabel(value.min, value.max)}
+          {wonNumber.format(value.min || 0)}
+          {value.min !== value.max && (
+            <>
+              ~<wbr />
+              {wonNumber.format(value.max || 0)}
+            </>
+          )}
           <small>원</small>
         </strong>
       </div>
@@ -52,6 +62,11 @@ export function Metrics({ diagram }: { diagram: Diagram }) {
     edges.filter((e) => byId.get(e.source)?.type === 'income'),
   );
   const spending = expense('consumption');
+  const repayment = expense('loan');
+  const balance = difference(income, {
+    min: spending.min + repayment.min,
+    max: spending.max + repayment.max,
+  });
 
   return (
     <div className="metrics">
@@ -67,18 +82,13 @@ export function Metrics({ diagram }: { diagram: Diagram }) {
         label="월 소비 지출"
         value={spending}
       />
-      <Summary
-        icon={Wallet}
-        theme="balance"
-        label="월 잔액"
-        value={difference(income, spending)}
-      />
+      <Summary icon={Wallet} theme="balance" label="월 잔액" value={balance} />
       {nodes.some((n) => n.type === 'expense' && n.category === 'loan') && (
         <Summary
           icon={Coins}
           theme="loan"
           label="월 대출 상환"
-          value={expense('loan')}
+          value={repayment}
         />
       )}
     </div>

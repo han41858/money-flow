@@ -1,3 +1,4 @@
+import { developerCredit } from './config.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
 import {
@@ -131,6 +132,32 @@ export async function trustedCI(gh, state) {
   throw new Stop('현재 HEAD의 필수 CI를 통과하지 못했습니다.');
 }
 
+export async function runMergeTurn({
+  complete,
+  refresh,
+  wait,
+  staleBase,
+  legacyRefresh = false,
+}) {
+  let refreshes = 0;
+  if (legacyRefresh) {
+    if ((await refresh()) === false) return;
+    refreshes++;
+  }
+  for (;;) {
+    try {
+      const completed = await complete();
+      if (completed) return completed;
+    } catch (error) {
+      if (!staleBase(error) || refreshes >= 2) throw error;
+      if ((await refresh()) === false) return;
+      refreshes++;
+      continue;
+    }
+    if (!(await wait())) return;
+  }
+}
+
 export function createCompletion({
   gh,
   state,
@@ -182,6 +209,7 @@ export function createCompletion({
       'completed',
       `PR #${state.pr}를 dev에 squash merge했고 이슈 완료를 확인했습니다. ${cleanup}`,
     );
+    return issueNumber;
   }
 
   async function complete(ciRun) {
@@ -224,14 +252,17 @@ export function createCompletion({
           sha: state.reviewedHead,
           merge_method: 'squash',
           commit_title: pull.title,
-          commit_message: `Closes #${issueNumber}\n\n${pull.body.split('\n\n')[2] ?? ''}\n\nCo-authored-by: Codex <noreply@openai.com>`,
+          commit_message: `Closes #${issueNumber}\n\n${pull.body.split('\n\n')[2] ?? ''}\n\n${developerCredit(state)}`,
         },
       });
     } catch (error) {
       pull = await gh.repo(path);
-      if (!pull.merged) throw error;
+      if (!pull.merged) {
+        await guard();
+        throw error;
+      }
     }
-    await closeIssue(await gh.repo(path));
+    return closeIssue(await gh.repo(path));
   }
 
   async function syncManualMerge() {

@@ -8,9 +8,15 @@ import {
   X,
 } from 'lucide-react';
 import type { Diagram } from '../types/diagram';
-import { useLibrary } from '../features/diagrams/library';
-import type { Kind, NodeClipboard, Selection } from '../features/editor/store';
-import { describe, kindIcons, kindNames } from '../features/nodes/presentation';
+import { cloudSaveMessage, useLibrary } from '../features/diagrams/library';
+import type {
+  ExpenseCategory,
+  Kind,
+  NodeClipboard,
+  Selection,
+} from '../features/editor/store';
+import { describe, kindNames } from '../features/nodes/presentation';
+import { AddNodeMenu } from './AddNodeMenu';
 
 type Panel = 'tools' | 'details' | null;
 
@@ -28,13 +34,19 @@ export function Sidebar({
   mobile: Panel;
   setMobile: (panel: Panel) => void;
   clipboard: NodeClipboard | null;
-  add: (kind: Kind) => void;
+  add: (kind: Kind, category?: ExpenseCategory) => void;
   addGroup: () => void;
   pasteNodes: () => void;
   select: (s: Selection) => void;
 }) {
   const { nodes, edges } = diagram;
-  const { dirty, conflict, error } = useLibrary();
+  const saveMessage = useLibrary((state) => {
+    if (state.cloudUid) return cloudSaveMessage(state);
+    const { dirty, conflict, error } = state;
+    if (conflict) return '자동 저장 일시 중지';
+    if (!dirty) return '이 브라우저에 저장됨';
+    return error ? '저장되지 않은 변경 사항' : '저장 중…';
+  });
   return (
     <aside
       className={'sidebar' + (mobile === 'tools' ? ' open' : '')}
@@ -53,21 +65,7 @@ export function Sidebar({
           <X size={16} />
         </button>
       </div>
-      <div className="add-tools">
-        {(Object.keys(kindNames) as Kind[]).map((type) => {
-          const Icon = kindIcons[type];
-          return (
-            <button
-              key={type}
-              onClick={() => add(type)}
-              aria-label={kindNames[type] + ' 추가'}
-            >
-              <Icon size={16} />
-              {kindNames[type]}
-            </button>
-          );
-        })}
-      </div>
+      <AddNodeMenu add={add} />
       <button className="add-region" onClick={addGroup}>
         <Frame size={15} />
         그룹 추가
@@ -93,15 +91,7 @@ export function Sidebar({
           <p>
             노드 {nodes.length}개 · 연결 {edges.length}개
           </p>
-          <p role="status">
-            {conflict
-              ? '자동 저장 일시 중지'
-              : dirty
-                ? error
-                  ? '저장되지 않은 변경 사항'
-                  : '저장 중…'
-                : '이 브라우저에 저장됨'}
-          </p>
+          <p role="status">{saveMessage}</p>
         </div>
         {(Object.keys(kindNames) as Kind[])
           .filter((type) => nodes.some((n) => n.type === type))
@@ -121,6 +111,8 @@ export function Sidebar({
                       }
                     >
                       <span
+                        className="node-row__icon"
+                        aria-hidden="true"
                         style={{
                           background:
                             'color-mix(in srgb, ' + color + ' 12%, white)',
@@ -128,8 +120,8 @@ export function Sidebar({
                       >
                         <Icon size={14} />
                       </span>
-                      {n.name}
-                      <ChevronRight size={13} />
+                      <span className="node-row__name">{n.name}</span>
+                      <ChevronRight size={13} aria-hidden="true" />
                     </button>
                   );
                 })}
@@ -144,11 +136,15 @@ export function Sidebar({
                 key={g.id}
                 onClick={() => select({ groups: [g.id], nodes: [], edges: [] })}
               >
-                <span style={{ background: g.color + '33' }}>
+                <span
+                  className="node-row__icon"
+                  aria-hidden="true"
+                  style={{ background: g.color + '33' }}
+                >
                   <Frame size={14} />
                 </span>
-                {g.name}
-                <ChevronRight size={13} />
+                <span className="node-row__name">{g.name}</span>
+                <ChevronRight size={13} aria-hidden="true" />
               </button>
             ))}
           </section>

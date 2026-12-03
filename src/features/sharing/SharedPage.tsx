@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import type { Diagram } from '../../types/diagram';
 import { decodeShare } from './codec';
@@ -8,7 +8,13 @@ import { copyShared, useLibrary } from '../diagrams/library';
 import { describe } from '../nodes/presentation';
 import { exactAmount } from '../edges/money';
 
-function Viewer({ diagram }: { diagram: Diagram }) {
+type SharedDiagramProps = {
+  diagram: Diagram;
+  copyEnabled: boolean;
+  headerAction?: ReactNode;
+};
+
+function Viewer({ diagram, copyEnabled, headerAction }: SharedDiagramProps) {
   const [selected, setSelected] = useState<Selection>(emptySelection);
   const { busy, error, conflict } = useLibrary();
   const node = diagram.nodes.find((n) => selected.nodes.includes(n.id));
@@ -44,21 +50,24 @@ function Viewer({ diagram }: { diagram: Diagram }) {
           <p>Money Flow · 읽기 전용</p>
           <h1>{diagram.name}</h1>
         </div>
-        <button
-          className="fresh"
-          disabled={busy}
-          onClick={async () => {
-            if (await copyShared(diagram)) window.location.hash = '';
-          }}
-        >
-          내 다이어그램으로 복사
-        </button>
+        {headerAction ??
+          (copyEnabled ? (
+            <button
+              className="fresh"
+              disabled={busy}
+              onClick={async () => {
+                if (await copyShared(diagram)) window.location.hash = '';
+              }}
+            >
+              내 다이어그램으로 복사
+            </button>
+          ) : null)}
       </header>
-      {error && <p role="alert">{error}</p>}
-      {conflict && (
+      {copyEnabled && error && <p role="alert">{error}</p>}
+      {copyEnabled && conflict && (
         <p role="alert">
-          열려 있는 내 흐름의 저장 충돌을 먼저 해결하세요.{' '}
-          <a href="#">내 흐름 열기</a>
+          열려 있는 내 자금 흐름의 저장 충돌을 먼저 해결하세요.{' '}
+          <a href="#">내 자금 흐름 열기</a>
         </p>
       )}
       <label className="shared-picker">
@@ -142,7 +151,15 @@ function Viewer({ diagram }: { diagram: Diagram }) {
   );
 }
 
-export function SharedPage({ url }: { url: string }) {
+export function SharedPage({
+  url,
+  copyEnabled = true,
+  headerAction,
+}: {
+  url: string;
+  copyEnabled?: boolean;
+  headerAction?: ReactNode;
+}) {
   const [result, setResult] = useState<Diagram | string | null>(null);
   useEffect(() => {
     let active = true;
@@ -165,7 +182,7 @@ export function SharedPage({ url }: { url: string }) {
         {result ? (
           <>
             <p role="alert">{result}</p>
-            <a href="#">내 흐름 열기</a>
+            <a href="#">내 자금 흐름 열기</a>
           </>
         ) : (
           <p role="status">공유 링크를 여는 중…</p>
@@ -173,8 +190,18 @@ export function SharedPage({ url }: { url: string }) {
       </main>
     );
   return (
+    <SharedDiagram
+      diagram={result}
+      copyEnabled={copyEnabled}
+      headerAction={headerAction}
+    />
+  );
+}
+
+export function SharedDiagram(props: SharedDiagramProps) {
+  return (
     <ReactFlowProvider>
-      <Viewer diagram={result} />
+      <Viewer {...props} />
     </ReactFlowProvider>
   );
 }

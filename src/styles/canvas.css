@@ -21,6 +21,45 @@
 .money-node > svg {
   display: block;
 }
+.money-node > .node-totals {
+  position: absolute;
+  inset: 100% 0 auto;
+  pointer-events: none;
+}
+.node-total {
+  position: absolute;
+  top: 0;
+  color: #414755;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.node-total[data-side='right'] {
+  transform: translateX(-100%);
+}
+.node-total:focus-visible {
+  outline: 2px solid #213564;
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+.node-total-tooltip {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  visibility: hidden;
+  border-radius: 5px;
+  padding: 4px 7px;
+  background: #1c2029;
+  color: white;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.node-total:hover .node-total-tooltip,
+.node-total:focus .node-total-tooltip {
+  visibility: visible;
+}
 .card-name-trigger,
 .card-name-input,
 .card-kind-trigger,
@@ -108,9 +147,100 @@
   left: 0;
   transform: translate(-100%, -50%);
 }
-.money-node.active {
-  outline: 3px solid #213564;
-  outline-offset: 4px;
+@media (hover: hover) {
+  [data-port-mode='idle']:not(
+      [data-panning],
+      [data-node-dragging],
+      [data-group-dragging]
+    )
+    .react-flow__node-money.draggable
+    .money-node:hover:not(:has(.nodrag:hover)),
+  [data-port-mode='idle']:not(
+      [data-panning],
+      [data-node-dragging],
+      [data-group-dragging]
+    )
+    .react-flow__node-money.draggable
+    .card-name-trigger:hover {
+    cursor: grab;
+  }
+}
+[data-port-mode='idle'][data-node-dragging]:not([data-panning])
+  .react-flow__node-money.is-moving
+  .money-node {
+  cursor: grabbing;
+}
+[data-port-mode='idle'][data-node-dragging]:not([data-panning])
+  .react-flow__node-money.is-moving
+  .card-name-trigger {
+  cursor: grabbing;
+}
+/* Paint object feedback on the rounded surface, not on React Flow's wrapper. */
+.flow-area
+  :is(.react-flow__node-money, .react-flow__node-region):focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+:is(.money-node, .group-region) {
+  box-shadow: var(--object-feedback-shadow, none);
+}
+/* Hover adds a shadow on idle surfaces and thickens existing outlines inward. */
+@media (hover: hover) {
+  :where(
+      [data-port-mode='idle']:not(
+        [data-panning],
+        [data-node-dragging],
+        [data-group-dragging]
+      )
+    )
+    :where(.react-flow__node-money.draggable)
+    .money-node:where(:hover:not(:has(.nodrag:hover))),
+  :where(
+      [data-port-mode='idle']:not(
+        [data-panning],
+        [data-node-dragging],
+        [data-group-dragging],
+        [data-group-resizing]
+      )
+    )
+    :where(.react-flow__node-region.draggable)
+    .group-region:where(
+      :hover:not(:has(:is(.nodrag, .react-flow__resize-control):hover))
+    ) {
+    --object-feedback-shadow: 0 0 0 2px #21356440 var(--object-ring-inset,);
+    --object-hover-outline-growth: 2px;
+  }
+}
+:is(.money-node, .group-region):where(.active) {
+  --object-feedback-shadow: none;
+  outline: solid var(--object-selection-color, #213564);
+  outline-width: calc(
+    var(--object-selection-width, 3px) + var(--object-hover-outline-growth, 0px)
+  );
+  outline-offset: calc(
+    var(--object-selection-offset, 4px) -
+      var(--object-hover-outline-growth, 0px)
+  );
+}
+:where(.react-flow__node:focus-visible) :is(.money-node, .group-region) {
+  --object-feedback-shadow: none;
+  outline: solid #213564;
+  outline-width: calc(3px + var(--object-hover-outline-growth, 0px));
+  outline-offset: calc(4px - var(--object-hover-outline-growth, 0px));
+}
+:where([data-port-mode='idle'][data-node-dragging]:not([data-panning]))
+  :where(.react-flow__node-money.is-moving)
+  .money-node,
+:where([data-port-mode='idle'][data-group-dragging]:not([data-panning]))
+  :where(.react-flow__node-region.is-moving)
+  .group-region {
+  --object-feedback-shadow: 0 0 0 3px #213564b3 var(--object-ring-inset,);
+  outline: none;
+}
+/* The pane owns the cursor during a pan, even over descendants with cursors. */
+.flow-area[data-panning] .react-flow,
+.flow-area[data-panning] .react-flow * {
+  cursor: grabbing !important;
 }
 .flow-area .node-port-anchor {
   visibility: hidden;
@@ -123,12 +253,23 @@
   z-index: 4;
   pointer-events: none;
 }
+/* The type picker can extend past the card into the edge and port layers. */
+.flow-area .react-flow__node-money:has(.card-kinds) {
+  z-index: 5 !important;
+}
 .flow-area .node-port {
   right: auto;
   transform: none;
   background: white;
   border: 2px solid;
   opacity: 0;
+  pointer-events: none;
+}
+[data-port-mode='idle'] .node-port.target[data-preview] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+[data-port-mode='connecting'] .node-port.target:not([data-revealed]) {
   pointer-events: none;
 }
 [data-port-mode='idle'] .node-port.source.connectionindicator {
@@ -221,7 +362,8 @@
 .canvas-controls button[aria-pressed='true'] {
   background: #e8ebf1;
 }
-.canvas-controls button::after {
+.canvas-controls button::after,
+.history-tools .history-button::after {
   content: attr(aria-label);
   position: absolute;
   bottom: calc(100% + 8px);
@@ -238,7 +380,10 @@
   visibility: hidden;
   z-index: 1;
 }
-.canvas-controls button:last-child::after {
+.canvas-controls .canvas-zoom button::after {
+  content: attr(data-tooltip);
+}
+.canvas-controls > button:last-child::after {
   right: 0;
   left: auto;
   transform: none;
@@ -251,15 +396,44 @@
     visibility: visible;
   }
 }
-.canvas-controls .zoom-reset {
-  width: auto;
-  padding-inline: 5px;
+/* Topbar decides which history button was used last; see Topbar.tsx. */
+.history-tools .history-button[data-tooltip-visible]:not(:disabled)::after {
+  visibility: visible;
+}
+/* The top toolbar shows tooltips below the button, aligned to its right edge. */
+.history-tools .history-button {
+  position: relative;
+}
+.history-tools .history-button::after {
+  content: attr(data-tooltip);
+  top: calc(100% + 8px);
+  bottom: auto;
+  right: 0;
+  left: auto;
+  transform: none;
+  font-weight: 400;
+  z-index: 30;
+}
+.canvas-zoom {
+  flex: 0 0 52px;
+  min-width: 0;
+}
+.canvas-controls .canvas-zoom button,
+.canvas-zoom input {
+  width: 100%;
+  height: 29px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.canvas-controls .canvas-zoom button {
   font-size: 12px;
 }
-.canvas-controls output {
-  font-size: 12px;
-  min-width: 38px;
-  text-align: center;
+.canvas-zoom input {
+  display: block;
+  border: 1px solid #d5d8df;
+  border-radius: 4px;
+  padding: 0 2px;
+  font-size: 16px;
 }
 .canvas-controls i {
   height: 13px;

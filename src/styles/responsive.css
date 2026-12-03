@@ -56,13 +56,15 @@
 }
 .mobile-panel .sidebar.open,
 .mobile-panel .detail-wrap.open {
-  display: block;
   position: relative;
   inset: auto;
   width: 100%;
   height: 100%;
   margin: 0;
   border: 0;
+}
+.mobile-panel .detail-wrap.open {
+  display: block;
 }
 @media (max-width: 720px) {
   .mobile-panel button,
@@ -100,9 +102,6 @@
     width: 25px;
     height: 25px;
   }
-  .history-tools .fresh {
-    gap: 3px;
-  }
   .metric {
     padding: 6px;
   }
@@ -123,15 +122,6 @@
   background: white;
   padding: 7px;
 }
-@media (max-width: 380px) {
-  .history-tools .fresh {
-    white-space: nowrap;
-  }
-  .history-tools .fresh:not(.share-trigger) svg {
-    display: none;
-  }
-}
-
 .copy-nodes,
 .paste-nodes {
   display: flex;

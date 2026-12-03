@@ -18,22 +18,36 @@
   background: #e7eaf2;
 }
 .group-region {
+  --object-ring-inset: inset;
+  --object-selection-width: 2px;
+  --object-selection-color: color-mix(
+    in srgb,
+    var(--group-outline) 68%,
+    #25304a
+  );
+  --object-selection-offset: 2px;
   width: 100%;
   height: 100%;
-  border: 1.5px dashed color-mix(in srgb, var(--group-color) 70%, #424855);
-  background: color-mix(in srgb, var(--group-color) 12%, transparent);
+  border: 1.5px dashed var(--group-outline);
+  background: var(--group-fill);
   border-radius: 14px;
 }
 .react-flow__node-region.draggable .group-region {
   cursor: grab;
 }
-.react-flow__node-region.draggable.dragging .group-region {
+/* Keep the drag cursor across canvas surfaces without overriding controls. */
+[data-port-mode='idle'][data-group-dragging]
+  :is(
+    .react-flow__pane,
+    .react-flow__node,
+    .group-region,
+    .money-node,
+    .card-name-trigger
+  ) {
   cursor: grabbing;
 }
 .group-region.active {
   border-style: solid;
-  outline: 2px solid color-mix(in srgb, var(--group-color) 68%, #25304a);
-  outline-offset: 2px;
 }
 .group-title {
   display: flex;
@@ -43,7 +57,7 @@
   width: max-content;
   max-width: calc(100% - 20px);
   padding: 3px 8px;
-  background: color-mix(in srgb, var(--group-color) 32%, #fff);
+  background: color-mix(in srgb, var(--group-fill) 65%, #fff);
   color: #262d3c;
   border-radius: 6px;
   font-size: 13px;

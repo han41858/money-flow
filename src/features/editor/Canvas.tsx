@@ -2,6 +2,7 @@ import { visibleArea } from './visibleArea';
 import { centeredViewport } from './viewport';
 import { useCanvasNodeInteractions } from './useCanvasNodeInteractions';
 import {
+  useEffect,
   useRef,
   useMemo,
   useState,
@@ -37,11 +38,28 @@ type CanvasNode = FlowNode | RegionNode;
 const nodeTypes = { money: MoneyNodeCard, region: GroupRegion };
 const edgeTypes = { transfer: TransferEdge };
 const fitOptions = { padding: 0.13, maxZoom: 1.25 };
+const maxZoom = 2;
+const minInputZoom = 0.15;
+
+function parseZoomInput(value: string): number | undefined {
+  const text = value.trim();
+  if (!/^\d+(?:\.\d+)?%?$/.test(text)) return;
+  const zoom = Number(text.replace(/%$/, '')) / 100;
+  if (zoom >= minInputZoom && zoom <= maxZoom) return zoom;
+}
+
+function selectZoomInput(input: HTMLInputElement | null) {
+  input?.focus();
+  input?.select();
+}
+
 type Props = {
   diagram: Diagram;
   selected: Selection;
   setSelected: Dispatch<SetStateAction<Selection>>;
   openInspector: () => void;
+  openTools?: () => void;
+  toolsOpen?: boolean;
   readOnly?: boolean;
 };
 
@@ -50,10 +68,21 @@ export function Canvas({
   selected,
   setSelected,
   openInspector,
+  openTools,
+  toolsOpen = false,
   readOnly = false,
 }: Props) {
   const areaRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
+  const zoomButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreZoomFocus = useRef(false);
+  const [editingZoom, setEditingZoom] = useState(false);
+  useEffect(() => {
+    if (!editingZoom && restoreZoomFocus.current) {
+      restoreZoomFocus.current = false;
+      zoomButtonRef.current?.focus();
+    }
+  }, [editingZoom]);
   const interacted = useRef(false);
   const trackView = () => {
     interacted.current = true;
@@ -62,8 +91,29 @@ export function Canvas({
   const [grid, setGrid] = useState(true);
   const [source, setSource] = useState<string | null>(null);
   const [focusedNode, setFocusedNode] = useState<string | null>(null);
-  const { positions, measurements, resizing, changeNodes } =
-    useCanvasNodeInteractions(diagram, readOnly, selectionChanges);
+  const [panning, setPanning] = useState(false);
+  const {
+    positions,
+    measurements,
+    resizing,
+    dragged,
+    changeNodes,
+    cancelDragFeedback,
+    enableDragFeedback,
+  } = useCanvasNodeInteractions(diagram, readOnly, selectionChanges);
+  useEffect(() => {
+    if (readOnly) return;
+    const clearFeedback = () => {
+      cancelDragFeedback();
+      setPanning(false);
+    };
+    window.addEventListener('blur', clearFeedback);
+    window.addEventListener('pointercancel', clearFeedback, true);
+    return () => {
+      window.removeEventListener('blur', clearFeedback);
+      window.removeEventListener('pointercancel', clearFeedback, true);
+    };
+  }, [cancelDragFeedback, readOnly]);
   const labels = useMemo(() => canvasLabels(readOnly), [readOnly]);
   const graph = useMemo(
     () => buildGraph(diagram, browserTextWidth, measurements),
@@ -88,15 +138,15 @@ export function Canvas({
         }
       : fitOptions,
   );
-  const {
-    fitView,
-    zoomIn,
-    zoomOut,
-    zoomTo,
-    getInternalNode,
-    getViewport,
-    setViewport,
-  } = useReactFlow();
+  const { zoomIn, zoomOut, zoomTo, getInternalNode, getViewport, setViewport } =
+    useReactFlow();
+  // React Flow reports a dragged group, not the children carried with it.
+  const movingGroups = new Set<string>();
+  for (const { id, parentId } of graph.groupNodes) {
+    if (dragged.has(id) || (parentId && movingGroups.has(parentId))) {
+      movingGroups.add(id);
+    }
+  }
   const flowNodes = useStableItems<CanvasNode>([
     ...graph.groupNodes.map((n) => ({
       ...n,
@@ -104,6 +154,7 @@ export function Canvas({
       measured: measurements.get(n.id),
       data: { ...n.data, readOnly },
       selected: selected.groups.includes(n.data.group.id),
+      className: movingGroups.has(n.id) ? 'is-moving' : undefined,
       ...(resizing?.id === n.id ? resizing.size : {}),
     })),
     ...graph.nodes.map((n) => {
@@ -122,12 +173,17 @@ export function Canvas({
           portFocused: focusedNode === n.id,
         },
         selected: selected.nodes.includes(n.id),
-        className:
+        className: [
           connectionTarget === undefined
             ? ''
             : connectionTarget
               ? 'valid-target'
               : 'invalid-target',
+          (dragged.has(n.id) || (n.parentId && movingGroups.has(n.parentId))) &&
+            'is-moving',
+        ]
+          .filter(Boolean)
+          .join(' '),
       };
     }),
   ]);
@@ -139,10 +195,19 @@ export function Canvas({
     })),
   );
   const zoom = useStore((s) => s.transform[2]);
+  const zoomPercent = Math.round(zoom * 100);
+
+  function finishZoomEdit(value?: string) {
+    setEditingZoom(false);
+    const nextZoom = value === undefined ? undefined : parseZoomInput(value);
+    if (nextZoom === undefined) return;
+    trackView();
+    void zoomTo(nextZoom);
+  }
 
   function fitVisibleArea() {
     const sizes = measuredSizes(diagram.nodes, getInternalNode);
-    centerDiagram(diagram, sizes);
+    centerDiagram(diagram, sizes, maxZoom);
   }
 
   function arrange() {
@@ -151,7 +216,11 @@ export function Canvas({
     centerDiagram(editor.current(), sizes);
   }
 
-  function centerDiagram({ nodes, groups }: Diagram, sizes: NodeSizes) {
+  function centerDiagram(
+    { nodes, groups }: Diagram,
+    sizes: NodeSizes,
+    fitMaxZoom?: number,
+  ) {
     if (!nodes.length && !groups.length) return;
     trackView();
     const area = areaRef.current!;
@@ -170,6 +239,7 @@ export function Canvas({
       canvas,
       { ...visible, top: screenTop, bottom: screenBottom },
       getViewport().zoom,
+      fitMaxZoom,
     );
     if (viewport) void setViewport(viewport);
   }
@@ -202,7 +272,14 @@ export function Canvas({
         ref={areaRef}
         className="flow-area"
         data-port-mode={readOnly ? undefined : source ? 'connecting' : 'idle'}
-        onPointerDownCapture={trackView}
+        data-panning={(!readOnly && panning) || undefined}
+        data-node-dragging={(!readOnly && dragged.size > 0) || undefined}
+        data-group-dragging={(!readOnly && movingGroups.size > 0) || undefined}
+        data-group-resizing={(!readOnly && resizing !== null) || undefined}
+        onPointerDownCapture={() => {
+          trackView();
+          enableDragFeedback();
+        }}
         onWheelCapture={trackView}
         onFocusCapture={(event) => {
           const target = event.target;
@@ -274,13 +351,17 @@ export function Canvas({
               readOnly ? null : ['Meta', 'Control', 'Shift']
             }
             defaultViewport={diagram.viewport}
+            onMoveStart={(event) => {
+              if (!readOnly && event?.type === 'mousedown') setPanning(true);
+            }}
+            onMoveEnd={() => setPanning(false)}
             onViewportChange={(vp) =>
               !readOnly && recordViewport(diagram.id, vp, interacted.current)
             }
             fitView={shouldFit}
             fitViewOptions={initialFit}
-            minZoom={Math.min(0.15, zoom, diagram.viewport.zoom)}
-            maxZoom={2}
+            minZoom={Math.min(minInputZoom, zoom, diagram.viewport.zoom)}
+            maxZoom={maxZoom}
             aria-label="월간 자금 흐름도"
           >
             {grid && (
@@ -293,9 +374,24 @@ export function Canvas({
             )}
             {!graph.nodes.length && !graph.groupNodes.length && (
               <div className="empty-canvas">
-                {readOnly
-                  ? '비어 있는 흐름입니다.'
-                  : '수입 노드를 추가해 자금 흐름을 시작하세요.'}
+                {readOnly ? (
+                  '비어 있는 흐름입니다.'
+                ) : (
+                  <>
+                    <span>수입 노드를 추가해 자금 흐름을 시작하세요.</span>
+                    {openTools && (
+                      <button
+                        type="button"
+                        className="empty-canvas-tools nopan nowheel"
+                        aria-haspopup="dialog"
+                        aria-expanded={toolsOpen}
+                        onClick={openTools}
+                      >
+                        편집 도구에서 노드 추가
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             )}
             {source && (
@@ -315,26 +411,49 @@ export function Canvas({
               <button aria-label="축소" onClick={() => void zoomOut()}>
                 <Minus size={16} />
               </button>
-              <output aria-label="확대 비율">{Math.round(zoom * 100)}%</output>
+              <div className="canvas-zoom">
+                {editingZoom ? (
+                  <input
+                    ref={selectZoomInput}
+                    type="text"
+                    aria-label="확대 비율"
+                    inputMode="numeric"
+                    defaultValue={zoomPercent}
+                    onBlur={(event) => {
+                      if (!restoreZoomFocus.current)
+                        finishZoomEdit(event.currentTarget.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key !== 'Enter' && event.key !== 'Escape')
+                        return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      restoreZoomFocus.current = true;
+                      finishZoomEdit(
+                        event.key === 'Enter'
+                          ? event.currentTarget.value
+                          : undefined,
+                      );
+                    }}
+                  />
+                ) : (
+                  <button
+                    ref={zoomButtonRef}
+                    type="button"
+                    aria-label="확대 비율"
+                    data-tooltip="배율 입력"
+                    onClick={() => setEditingZoom(true)}
+                  >
+                    {zoomPercent}%
+                  </button>
+                )}
+              </div>
               <button aria-label="확대" onClick={() => void zoomIn()}>
                 <Plus size={16} />
               </button>
-              <button
-                className="zoom-reset"
-                aria-label="100% 배율로 설정"
-                onClick={() => void zoomTo(1)}
-              >
-                100%
-              </button>
               <i />
-              <button
-                aria-label="전체 보기"
-                onClick={
-                  readOnly
-                    ? () => void fitView({ ...fitOptions, duration: 180 })
-                    : fitVisibleArea
-                }
-              >
+              <button aria-label="전체 보기" onClick={fitVisibleArea}>
                 <Maximize size={15} />
               </button>
               {!readOnly && (

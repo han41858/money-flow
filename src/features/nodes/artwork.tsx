@@ -3,6 +3,7 @@ import { type Size } from '../groups/geometry';
 
 import {
   cardFont,
+  fittedCardLabel,
   layoutTotals,
   type MeasureText,
   nameX,
@@ -13,7 +14,6 @@ import {
 
 type Props = {
   data: FlowNode['data'];
-  label: string;
   measure: MeasureText;
   size: Size;
   hideName?: boolean;
@@ -25,7 +25,6 @@ type Props = {
 
 export function NodeArtwork({
   data,
-  label,
   measure,
   size,
   hideName = false,
@@ -36,13 +35,14 @@ export function NodeArtwork({
 }: Props) {
   const { cardFill, Icon } = data.appearance;
   const { width, height } = size;
+  const showTotals = !decorative && data.totals.length > 0;
   return (
     <svg
       x={x}
       y={y}
       width={width}
       height={height}
-      overflow={data.totals.length ? 'visible' : undefined}
+      overflow={showTotals ? 'visible' : undefined}
       fontFamily={cardFont}
       role={decorative ? undefined : 'img'}
       aria-hidden={decorative || undefined}
@@ -74,9 +74,9 @@ export function NodeArtwork({
         fontWeight={700}
         fill="#1c2029"
       >
-        {label}
+        {fittedCardLabel(data.node.name, width, measure)}
       </text>
-      {data.totals.length ? (
+      {showTotals ? (
         <g className="node-totals" pointerEvents="none">
           {layoutTotals(data.totals, width, measure).map(
             ({ label, side, x }) => (

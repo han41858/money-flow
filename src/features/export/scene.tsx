@@ -4,8 +4,8 @@ import { buildGraph, type FlowNode, type FlowEdge } from '../editor/graph';
 import { transferRoute } from '../edges/route';
 import type { Box } from '../edges/geometry';
 import type { NodeSizes, Group } from '../groups/geometry';
+import { groupAppearance } from '../groups/presentation';
 import {
-  cardLabel,
   layoutTotals,
   totalLineHeight,
   cardFont,
@@ -54,6 +54,7 @@ class Bounds {
 
 function groupShape(group: Group, bounds: Bounds, measure: MeasureText) {
   const { x, y } = group.position;
+  const { fill, outline } = groupAppearance(group.color);
   bounds.include(x - 1, y - 1, group.width + 2, group.height + 2);
   const width = Math.max(1, group.width - 24);
   const textLength = measure(group.name, 13, true) > width ? width : undefined;
@@ -65,9 +66,8 @@ function groupShape(group: Group, bounds: Bounds, measure: MeasureText) {
         width={group.width}
         height={group.height}
         rx={12}
-        fill={group.color}
-        fillOpacity={0.12}
-        stroke={group.color}
+        fill={fill}
+        stroke={outline}
       />
       <text
         x={x + 12}
@@ -89,8 +89,6 @@ function nodeShape(
   bounds: Bounds,
   measure: MeasureText,
 ) {
-  const { name } = node.data.node;
-  const label = cardLabel(name);
   bounds.include(x - 1, y - 1, width + 2, height + 2);
   for (const total of layoutTotals(node.data.totals, width, measure)) {
     const left = total.side === 'left' ? total.x : total.x - total.labelWidth;
@@ -107,7 +105,6 @@ function nodeShape(
       x={x}
       y={y}
       data={node.data}
-      label={label}
       measure={measure}
       size={{ width, height }}
     />
@@ -163,8 +160,9 @@ function edgeShape(flow: FlowEdge, bounds: Bounds, measure: MeasureText) {
 
 export function renderSvg(
   diagram: Diagram,
-  sizes: NodeSizes,
+  sizes: NodeSizes | undefined,
   measure: MeasureText = estimatedTextWidth,
+  maxSide?: number,
 ) {
   const graph = buildGraph(diagram, measure, sizes);
   const bounds = new Bounds();
@@ -176,11 +174,20 @@ export function renderSvg(
     nodeShape(n, graph.cards.get(n.id)!, bounds, measure),
   );
   const frame = bounds.frame();
+  const scale = maxSide
+    ? Math.min(1, maxSide / Math.max(frame.width, frame.height))
+    : 1;
+  const width = maxSide
+    ? Math.max(1, Math.round(frame.width * scale))
+    : frame.width;
+  const height = maxSide
+    ? Math.max(1, Math.round(frame.height * scale))
+    : frame.height;
   const svg = renderToStaticMarkup(
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      width={frame.width}
-      height={frame.height}
+      width={width}
+      height={height}
       viewBox={[frame.x, frame.y, frame.width, frame.height].join(' ')}
       fontFamily={cardFont}
       fill="#1e263a"

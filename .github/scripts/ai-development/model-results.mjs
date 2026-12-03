@@ -1,4 +1,5 @@
 import { config } from './config.mjs';
+import { safeText } from './github.mjs';
 
 // Only messages composed here from fixed labels may be published to the issue.
 export class ModelError extends Error {
@@ -22,6 +23,7 @@ export const developmentSchema = object({
   status: { type: 'string', enum: ['completed', 'in_progress', 'needs_human'] },
   title: string,
   summary: string,
+  protectedPaths: { type: 'array', items: string },
   edits: {
     type: 'array',
     items: object({ path: string, before: nullableText, after: nullableText }),
@@ -37,6 +39,7 @@ export const reviewSchema = object({
   findings: {
     type: 'array',
     items: object({
+      severity: { type: 'string', enum: ['blocking', 'minor'] },
       path: string,
       line: integer,
       defect: string,
@@ -60,12 +63,12 @@ export const tools = {
   },
   read_file: {
     description:
-      '추적 중인 UTF-8 텍스트를 줄 번호와 함께 읽습니다. 처음부터 읽으려면 line에 1을 사용하세요.',
+      '추적 중인 UTF-8 텍스트를 줄 번호와 함께 읽습니다. 처음부터 읽으려면 line에 1을, 파일 끝부분을 읽으려면 -1을 사용하세요.',
     input: object({ path: string, line: integer }),
   },
   read_diff: {
     description:
-      '최초 기준 커밋부터 현재 HEAD까지의 전체 PR 변경 내역을 줄 단위로 페이지를 나눠 읽습니다.',
+      '최초 기준 커밋부터 현재 HEAD까지의 전체 PR 변경 내역을 줄 단위로 페이지를 나눠 읽습니다. 끝부분은 line에 -1을 사용하세요.',
     input: object({ line: integer }),
   },
 };
@@ -119,13 +122,16 @@ export function validateReview(value) {
     throw new ModelError(`리뷰 요약 길이 초과 (${value.summary.length}/900).`);
   if (value.findings.length > 6)
     throw new ModelError(`리뷰 지적 개수 초과 (${value.findings.length}/6).`);
-  if (value.status === 'pass' && value.findings.length)
+  const hasBlocking = value.findings.some(
+    ({ severity }) => severity === 'blocking',
+  );
+  if (value.status === 'pass' && hasBlocking)
     throw new ModelError(
-      'pass에 지적 사항이 있습니다. 지적을 보존하고 판정을 확인하세요.',
+      'pass에 차단 지적이 있습니다. 지적을 보존하고 판정을 확인하세요.',
     );
-  if (value.status === 'changes_requested' && !value.findings.length)
+  if (value.status === 'changes_requested' && !hasBlocking)
     throw new ModelError(
-      'changes_requested에는 근거가 있는 지적 사항이 필요합니다.',
+      'changes_requested에는 근거가 있는 차단 지적이 필요합니다.',
     );
   for (const [index, { line, ...fields }] of value.findings.entries()) {
     if (line < 1)
@@ -146,6 +152,17 @@ export function validateReview(value) {
   return value;
 }
 
+export function reviewFindingSections(findings) {
+  const lines = ({ path, line, defect, impact, evidence, fix }) =>
+    `- ${safeText(path, 250)}:${line} ${safeText(defect, 350)} ${safeText(impact, 350)} ${safeText(evidence, 350)} ${safeText(fix, 350)}`;
+  const blocking = findings.filter(({ severity }) => severity === 'blocking');
+  const minor = findings.filter(({ severity }) => severity === 'minor');
+  return [
+    ...(blocking.length ? ['**차단 지적**', ...blocking.map(lines)] : []),
+    ...(minor.length ? ['**후속 검토**', ...minor.map(lines)] : []),
+  ];
+}
+
 export const developmentSummaryLimit = 1200;
 
 function titleProblem(title) {
@@ -162,14 +179,17 @@ export function validateDevelopment(
   value,
   maxEdits = config.limits.edits,
   issueTitle,
+  { requireSummary = true } = {},
 ) {
   validate(value, developmentSchema, 'development');
-  if (!value.summary.trim())
+  if (requireSummary && !value.summary.trim())
     throw new ModelError('개발 결과의 요약이 비어 있습니다.');
   if (value.summary.length > developmentSummaryLimit)
     throw new ModelError(
       `개발 요약 길이 초과 (${value.summary.length}/${developmentSummaryLimit}).`,
     );
+  if (value.protectedPaths.length > 6)
+    throw new ModelError('보호 파일 경로는 최대 6개입니다.');
   if (value.edits.length > maxEdits)
     throw new ModelError(
       `개발 편집 개수 초과 (${value.edits.length}/${maxEdits}).`,

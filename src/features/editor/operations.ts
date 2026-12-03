@@ -15,6 +15,7 @@ import {
   type Size,
 } from '../groups/geometry';
 import { groupDepths, groupsInLayerOrder } from '../groups/hierarchy';
+import { groupColors } from '../groups/presentation';
 import { cardSize } from '../nodes/sizing';
 import { arrangeDiagram } from './arrange';
 import type { Selection } from './store';
@@ -23,8 +24,6 @@ import type { Selection } from './store';
 // the operation would change nothing.
 type Change = Partial<Diagram> | null;
 type Position = MoneyNode['position'];
-
-const groupColors = ['#92ab86', '#86aabe', '#c2a0ae', '#b6a478'];
 
 export function addGroup(
   d: Diagram,

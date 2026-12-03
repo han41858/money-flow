@@ -114,6 +114,22 @@
   align-items: flex-start;
   gap: 12px;
 }
+.cloud-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cloud-page {
+  display: grid;
+  justify-items: start;
+  padding-inline: 16px;
+}
+.cloud-page h1 {
+  font-size: 22px;
+  font-weight: 700;
+}
+.cloud-page button:disabled {
+  opacity: 0.6;
+}
 .startup-flow-list {
   align-self: stretch;
   display: grid;
@@ -163,4 +179,225 @@
   .history-tools button {
     padding: 5px;
   }
+}
+
+.library-start .google-sign-in {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  width: min(100%, 300px);
+  padding: 12px 24px;
+  border: 1px solid #c7cbd2;
+  border-radius: 8px;
+  background: white;
+  color: #202124;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.google-sign-in svg {
+  width: 24px;
+  height: 24px;
+}
+
+.google-sign-in:not(:disabled):hover {
+  background: #f4f7fd;
+}
+
+@media (max-width: 720px) {
+  .cloud-page.home-sign-in {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding-block: 16px;
+    gap: 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .home-sign-in .start-brand,
+  .home-sign-in p {
+    margin: 0;
+  }
+
+  .home-sign-in .google-sign-in {
+    box-sizing: border-box;
+  }
+}
+
+.cloud-account-actions {
+  margin-block: 12px;
+}
+
+.invitation-list {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.invitation-list li {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.invitation-list input {
+  width: 100%;
+  min-width: 0;
+}
+
+.cloud-home {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  gap: 16px;
+  max-width: 48rem;
+  margin: clamp(32px, 9vh, 100px) auto;
+  padding-inline: 20px;
+}
+
+.startup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cloud-home .start-brand {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.cloud-home .cloud-account-actions {
+  margin-block: 0;
+}
+
+.cloud-home .cloud-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cloud-home .cloud-account-actions p {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.cloud-home .cloud-account-actions button {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.startup-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.startup-list-heading h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.startup-list-heading .startup-new-flow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.startup-flow-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+@media (max-width: 600px) {
+  .startup-flow-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cloud-home .startup-flow-grid button {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 0 0 14px;
+  border-radius: 10px;
+  overflow: hidden;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.cloud-home .startup-flow-grid button:not(:disabled):hover {
+  background: #f4f7fd;
+  border-color: #8498bd;
+}
+
+.cloud-home .startup-flow-grid button:focus-visible {
+  outline: 2px solid #1a3d84;
+  outline-offset: 2px;
+}
+
+.startup-card-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  min-width: 0;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #e1e6ef;
+  background: #f1f4fa;
+  color: #526486;
+}
+
+.startup-card-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.startup-flow-grid button > :not(.startup-card-preview) {
+  margin-inline: 14px;
+}
+
+.startup-card-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.startup-flow-grid time {
+  color: #525865;
+}
+
+.startup-empty {
+  padding: 14px 16px;
+  border: 1px dashed #caced8;
+  border-radius: 10px;
+  color: #525865;
+}
+
+.startup-list-heading .startup-new-flow:not(:disabled):hover {
+  background: #1a3d84;
 }

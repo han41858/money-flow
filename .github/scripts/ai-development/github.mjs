@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { uiSpecUnreadMessage } from './config.mjs';
+import { approvalLabels, uiSpecUnreadMessage } from './config.mjs';
 import {
   appendProgress,
   importLegacyProgress,
@@ -11,7 +11,6 @@ import {
 
 export const repository = 'han41858/money-flow';
 export const baseBranch = 'dev';
-export const approvalLabel = 'ai:develop';
 const stateMarker = '<!-- money-flow-ai-state:';
 const bot = 'github-actions[bot]';
 const api = 'https://api.github.com';
@@ -36,7 +35,7 @@ export function authorized(issue) {
   const labels = issue.labels.map(({ name }) => name);
   return (
     issue.state === 'open' &&
-    labels.includes(approvalLabel) &&
+    approvalLabels.filter((label) => labels.includes(label)).length === 1 &&
     !labels.includes('ai:stop')
   );
 }
@@ -55,6 +54,12 @@ export function safeText(text, limit = 800) {
     .replaceAll('`', '｀');
 }
 
+export function isCodexDevelopmentTimeout(message) {
+  return /^Codex API 응답을 확인할 수 없습니다\. \(개발 요청 \d+회차, (?:요청 시간 초과|응답 대기 시간 초과)\)$/.test(
+    message,
+  );
+}
+
 function stateRecords(comments, issue) {
   return comments.flatMap(({ id, user, body }) => {
     if (user?.login !== bot || user.type !== 'Bot') return [];
@@ -63,6 +68,18 @@ function stateRecords(comments, issue) {
     const encoded = line.slice(stateMarker.length, -4);
     const state = JSON.parse(Buffer.from(encoded, 'base64').toString());
     if (state.version !== 1 || state.issue !== issue) return [];
+    if (
+      state.status === 'failed' &&
+      state.code === 'run_error' &&
+      body.split('\n\n')[1] === '개발 결과의 요약이 비어 있습니다.'
+    )
+      state.code = 'development_summary_missing';
+    if (
+      state.status === 'failed' &&
+      state.code === 'run_error' &&
+      isCodexDevelopmentTimeout(body.split('\n\n')[1])
+    )
+      state.code = 'codex_development_timeout';
     if (
       state.status === 'failed' &&
       state.code === 'run_error' &&
@@ -138,11 +155,15 @@ export function issueMarker(issue) {
   return `<!-- money-flow-ai-issue:${issue} -->`;
 }
 
+export const initializationRestartLimit = 2;
+
 export function canRestartUnpublished(state, event, approval) {
   return (
     ((state.status === 'failed' &&
       state.attempts === 0 &&
-      !state.preflightRestarts) ||
+      (state.code === 'initialization_failed'
+        ? (state.initializationRestarts ?? 0) < initializationRestartLimit
+        : !state.preflightRestarts)) ||
       (state.status === 'needs_human' &&
         state.code === 'validation_failed' &&
         state.attempts >= 1 &&
@@ -157,10 +178,43 @@ export function canRestartUnpublished(state, event, approval) {
     !state.pr &&
     !state.observedHead &&
     event.action === 'labeled' &&
-    state.issueHash === fingerprint(event.issue) &&
+    (state.code === 'ui_targets_invalid'
+      ? state.issueHash !== fingerprint(event.issue)
+      : state.issueHash === fingerprint(event.issue)) &&
     approval?.event === 'labeled' &&
     approval.actor?.login === event.sender.login &&
     approval.id !== state.approval
+  );
+}
+
+export function canRestartAfterHuman(state, issue, approval, expectedRun) {
+  return Boolean(
+    ((state?.status === 'failed' &&
+      ['codex_development_timeout', 'development_summary_missing'].includes(
+        state.code,
+      )) ||
+      (state?.status === 'needs_human' &&
+        [
+          'run_error',
+          'model_needs_human',
+          'candidate_incomplete',
+          'protected_paths_required',
+          'codex_request_limit',
+          'claude_request_limit',
+          'development_time_limit',
+        ].includes(state.code))) &&
+    /^[1-9]\d*$/.test(expectedRun ?? '') &&
+    String(state.run) === expectedRun &&
+    /^[a-f0-9]{40}$/.test(state.base ?? '') &&
+    state.head === state.base &&
+    !state.published &&
+    !state.pr &&
+    !state.observedHead &&
+    authorized(issue) &&
+    state.issueHash === fingerprint(issue) &&
+    approval?.event === 'labeled' &&
+    approval.actor?.login &&
+    approval.id === state.approval,
   );
 }
 
@@ -193,6 +247,7 @@ export function createGitHub({
   publishToken,
   runId,
   runAttempt = 1,
+  trigger,
   request = fetch,
   sleep = delay,
 }) {
@@ -225,6 +280,8 @@ export function createGitHub({
         failure = new Error(
           `GitHub ${method} ${endpoint} 전송 실패 (${detail})`,
         );
+        // No response arrived, so the request may or may not have taken effect.
+        failure.transport = true;
       }
       if (
         attempt === maxAttempts ||
@@ -251,7 +308,13 @@ export function createGitHub({
   // Actions serializes workflows for the same issue. Queue calls within a
   // process as well so each write reads the latest saved comment first.
   const writes = new Map();
-  async function writeProgress(state, message, visible) {
+  async function writeProgress(
+    state,
+    message,
+    visible,
+    modelExplanation,
+    cause,
+  ) {
     const records = stateRecords(
       await pages(`/issues/${state.issue}/comments`),
       state.issue,
@@ -261,10 +324,16 @@ export function createGitHub({
     const history = current?.history ?? importLegacyProgress(records);
     const event = appendProgress(
       history,
-      { id: runId ?? state.run ?? 0, attempt: runAttempt },
+      {
+        id: runId ?? state.run ?? 0,
+        attempt: runAttempt,
+        ...(trigger && { trigger }),
+      },
       state,
       message,
       visible,
+      modelExplanation,
+      cause,
     );
     if (!event) return;
     if (
@@ -276,12 +345,16 @@ export function createGitHub({
         ))
     )
       return;
-    const text = renderProgress(
+    if (event.latest) delete history.manualMergeUnverified;
+    await saveProgress(
+      existing,
       history,
       event.latest ? state : existing.state,
-      repository,
-      stateMarker,
     );
+  }
+
+  async function saveProgress(existing, history, state) {
+    const text = renderProgress(history, state, repository, stateMarker);
     if (existing?.id) {
       try {
         await repo(`/issues/comments/${existing.id}`, {
@@ -303,12 +376,26 @@ export function createGitHub({
     async state(issue) {
       return readState(await pages(`/issues/${issue}/comments`), issue);
     },
+    async recordClosureNotice(issue, unverified) {
+      const records = stateRecords(
+        await pages(`/issues/${issue}/comments`),
+        issue,
+      );
+      const current = currentProgress(records);
+      const existing = current ?? records.at(-1);
+      if (!existing || existing.state.status === 'completed') return;
+      const history = current?.history ?? importLegacyProgress(records);
+      if (Boolean(history.manualMergeUnverified) === unverified) return;
+      if (unverified) history.manualMergeUnverified = true;
+      else delete history.manualMergeUnverified;
+      await saveProgress(existing, history, existing.state);
+    },
     async record(
       state,
       status,
       message,
       code = status,
-      { visible = true } = {},
+      { visible = true, modelExplanation, cause } = {},
     ) {
       state.status = status;
       state.code = code;
@@ -316,7 +403,7 @@ export function createGitHub({
       const checkpoint = { ...state };
       const previous = writes.get(state.issue);
       const next = (previous?.catch(() => {}) ?? Promise.resolve()).then(() =>
-        writeProgress(checkpoint, message, visible),
+        writeProgress(checkpoint, message, visible, modelExplanation, cause),
       );
       writes.set(state.issue, next);
       try {
@@ -346,7 +433,7 @@ export function createGitHub({
       return (await pages(`/issues/${issue}/events`)).findLast(
         (item) =>
           ['labeled', 'unlabeled'].includes(item.event) &&
-          item.label?.name === approvalLabel,
+          approvalLabels.includes(item.label?.name),
       );
     },
     async assertMaintainer(login) {

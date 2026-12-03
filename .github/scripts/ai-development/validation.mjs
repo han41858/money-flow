@@ -1,4 +1,11 @@
-import { browserStage, packageScript, stages } from '../verification.mjs';
+import {
+  browserStage,
+  firebaseCli,
+  firestoreArgs,
+  firestoreStage,
+  packageScript,
+  stages,
+} from '../verification.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -10,7 +17,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { safeText, Stop } from './github.mjs';
+import { diagnosticLocations } from './diagnostics.mjs';
 import {
   browserResults,
   browserTargetsArgs,
@@ -64,6 +73,11 @@ export class ValidationFailure extends Stop {
     super(description + '. Actions 로그에서 상세 내용을 확인하세요.');
     this.stage = stage;
     this.browser = browser;
+    this.command =
+      stage === firestoreStage
+        ? ['firebase', ...firestoreArgs].join(' ')
+        : stage && `pnpm ${packageScript(stage)}`;
+    this.locations = diagnosticLocations(output, browser);
     this.diagnostics = output
       .slice(-4500)
       .split('\n')
@@ -76,6 +90,7 @@ export class ValidationFailure extends Stop {
 // until the next review, even while a failed check is being repaired.
 export function createFeedback() {
   let review;
+  let reviewSuggestions;
   let validation;
   return {
     context: (issue, uiBaseline) =>
@@ -83,6 +98,7 @@ export function createFeedback() {
         title: issue.title,
         body: issue.body,
         feedback: review,
+        reviewSuggestions,
         validation,
         uiBaseline,
       }),
@@ -98,7 +114,8 @@ export function createFeedback() {
       validation = undefined;
     },
     // Returns false when the same findings repeat.
-    reviewed(findings) {
+    reviewed(findings, suggestions = []) {
+      reviewSuggestions = suggestions.length ? suggestions : undefined;
       const next = JSON.stringify(findings);
       if (review === next) return false;
       review = next;
@@ -119,22 +136,44 @@ const run = (file, args, options = {}) =>
     ...options,
   });
 
-export function prepareValidation() {
+function logValidationTiming(event, started, details) {
+  const durationMs = Math.round(performance.now() - started);
+  console.log(JSON.stringify({ event, durationMs, ...details }));
+}
+
+export function prepareValidation(base) {
+  const started = performance.now();
   const context = mkdtempSync(join(tmpdir(), 'money-flow-ai-image-'));
+  let outcome = 'failure';
   try {
     for (const file of [
       'package.json',
       'pnpm-lock.yaml',
       'pnpm-workspace.yaml',
-    ])
-      copyFileSync(file, join(context, file));
+    ]) {
+      const destination = join(context, file);
+      if (base) {
+        writeFileSync(
+          destination,
+          execFileSync('git', ['show', base + ':' + file], {
+            timeout: 30_000,
+            maxBuffer: 8 * 1024 * 1024,
+          }),
+        );
+      } else copyFileSync(file, destination);
+    }
     writeFileSync(
       join(context, 'Dockerfile'),
-      `FROM node:24-bookworm
+      `FROM eclipse-temurin:21-jre-jammy@sha256:a8bff88f760e87e0c8844f8461f807c203fd5e8f78c951c843024647e965eaf5 AS java
+FROM node:24-bookworm
 WORKDIR /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright CI=true LANG=C.UTF-8 LC_ALL=C.UTF-8
+ENV JAVA_HOME=/opt/java/openjdk FIREBASE_EMULATORS_PATH=/opt/firebase-emulators
+ENV PATH="/opt/java/openjdk/bin:$PATH"
+COPY --from=java /opt/java/openjdk /opt/java/openjdk
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
+RUN npm install --global --ignore-scripts ${firebaseCli} && mkdir -p /opt/firebase-emulators && firebase setup:emulators:firestore --non-interactive && chmod -R a+rX /opt/firebase-emulators
 RUN pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
 RUN chown -R node:node /app && chmod -R a+rX /opt/playwright
 USER node
@@ -142,8 +181,10 @@ RUN test -w /app/node_modules && test "$(locale charmap)" = UTF-8
 `,
     );
     run('docker', ['build', '--tag', image, context]);
+    outcome = 'success';
   } finally {
     rmSync(context, { recursive: true, force: true });
+    logValidationTiming('validation_image_prepare', started, { outcome });
   }
 }
 
@@ -167,8 +208,11 @@ export function validateCandidate(
   head,
   { stages: selected = stages, targets = [] } = {},
 ) {
+  const started = performance.now();
   const path = mkdtempSync(join(tmpdir(), 'money-flow-ai-candidate-'));
   const archive = join(path, 'candidate.tar');
+  let outcome = 'failure';
+  let failureDetails;
   try {
     run('git', ['archive', '--output', archive, head]);
     chmodSync(archive, 0o644);
@@ -184,7 +228,9 @@ export function validateCandidate(
           cat /tmp/money-flow-browser.json
         fi
         exit "$status"`
-          : `pnpm "${packageScript(stage)}" || exit ${status}`;
+          : stage === firestoreStage
+            ? `/usr/local/bin/firebase ${firestoreArgs.map((arg) => JSON.stringify(arg)).join(' ')} || exit ${status}`
+            : `pnpm "${packageScript(stage)}" || exit ${status}`;
       return `printf 'Running isolated check %s\n' "${stage}"\n${command}`;
     });
     // Candidate processes have no tokens, host network, writable binds or Docker socket.
@@ -218,22 +264,41 @@ export function validateCandidate(
       );
       const { log, browser } = parseBrowserOutput(output);
       process.stdout.write(log);
+      outcome = 'success';
       return browser;
     } catch (error) {
       const { log, browser } = parseBrowserOutput(error.stdout ?? '');
       if (log) process.stdout.write(log);
       if (error.stderr) process.stderr.write(error.stderr);
-      throw new ValidationFailure(
+      const failure = new ValidationFailure(
         error.status,
         log + (error.stderr ?? ''),
         error.code,
         browser,
       );
+      failureDetails = {
+        failedStage: failure.stage,
+        exitCode: error.status ?? undefined,
+        failureKind:
+          error.code === 'ETIMEDOUT'
+            ? 'timeout'
+            : error.code === 'ENOBUFS'
+              ? 'output_limit'
+              : 'execution',
+      };
+      throw failure;
     } finally {
       console.log(`::${marker}::`);
     }
   } finally {
     rmSync(path, { recursive: true, force: true });
+    logValidationTiming('validation_candidate_check', started, {
+      head,
+      stages: selected,
+      targetCount: targets.length,
+      outcome,
+      ...failureDetails,
+    });
   }
 }
 
@@ -252,13 +317,29 @@ export function probeBrowser(head, targets, validate = validateCandidate) {
 
 export class ReproductionFailure extends ValidationFailure {
   constructor(message, failure) {
-    super(25);
+    super(stages.indexOf(browserStage) + 20);
     this.stage = 'UI 재현';
+    this.command = failure?.command ?? `pnpm ${packageScript(browserStage)}`;
+    this.locations = failure?.locations ?? [];
     this.message = message;
     this.diagnostics = [safeText(message), failure?.diagnostics]
       .filter(Boolean)
       .join('\n');
   }
+}
+
+export function validationProgress(error) {
+  if (!(error instanceof ValidationFailure) || !error.command)
+    return error.message;
+  const phase =
+    error instanceof ReproductionFailure ? '기준 버전 재현' : '후보 격리 검사';
+  return [
+    error.message,
+    `**${phase} · \`${error.command}\`**`,
+    error.locations.map((location) => `- ${location}`).join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 export function retryValidationStage(
@@ -278,6 +359,29 @@ export function retryValidationStage(
     )
     .map(({ file, title }) => ({ file, title }));
   validate(head, { stages: selected, targets });
+}
+
+// A candidate that edits browser specs fails most often in those specs. Run
+// them alone first so a failing candidate skips the full isolated check.
+export function changedSpecTargets(changes) {
+  return [
+    ...new Set(
+      changes
+        .filter(({ path, text }) => isBrowserSpec(path) && text !== null)
+        .map(({ path }) => path),
+    ),
+  ].map((file) => ({ file }));
+}
+
+export function precheckChangedSpecs(
+  head,
+  changes,
+  validate = validateCandidate,
+) {
+  const targets = changedSpecTargets(changes);
+  if (!targets.length) return false;
+  validate(head, { stages: ['typecheck', 'build', browserStage], targets });
+  return true;
 }
 
 export class BaselineFailure extends Stop {

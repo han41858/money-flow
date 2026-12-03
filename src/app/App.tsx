@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { PanelLeft } from 'lucide-react';
+import { PanelLeft, Plus } from 'lucide-react';
+import { useHomeStartup } from './HomeStartup';
+import {
+  CloudFlowPreview,
+  createCloudPreviewQueue,
+} from '../features/diagrams/CloudFlowPreview';
 import { Logo } from './Logo';
 import { Metrics } from './Metrics';
 import { ResponsivePanel } from './ResponsivePanel';
@@ -8,13 +13,15 @@ import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { useShortcuts } from './useShortcuts';
 import { ShareDialog } from '../features/sharing/ShareDialog';
-import { revealOffset } from '../features/editor/viewport';
+import { centeredViewport, revealOffset } from '../features/editor/viewport';
+import { planNodePaste } from '../features/editor/pastePlacement';
 import { visibleArea } from '../features/editor/visibleArea';
 import { Canvas } from '../features/editor/Canvas';
 import { Inspector } from '../features/editor/Inspector';
 import {
   editor,
   emptySelection,
+  type ExpenseCategory,
   type Kind,
   type NodeClipboard,
   type Selection,
@@ -24,6 +31,7 @@ import { insertionPoint } from '../features/editor/placement';
 import { newNodeName } from '../features/nodes/presentation';
 
 import {
+  CloudEntry,
   LibraryDialog,
   StorageNotice,
 } from '../features/diagrams/LibraryDialog';
@@ -39,15 +47,19 @@ import { measuredSizes, newGroupBounds } from '../features/groups/geometry';
 function Workspace({
   clipboard,
   setClipboard,
+  accountAction,
 }: {
   clipboard: NodeClipboard | null;
   setClipboard: (value: NodeClipboard) => void;
+  accountAction?: ReactNode;
 }) {
   const diagram = editor.useDiagram((s) => s.diagram);
   const { nodes, edges } = diagram;
   const [shareOpen, setShareOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const { busy } = useLibrary();
+  const { busy, cloudRole } = useLibrary();
+  const readOnly = cloudRole === 'viewer';
+  const canShare = cloudRole !== 'viewer' && cloudRole !== 'editor';
   const [selection, setSelected] = useState<Selection>(emptySelection);
   const selected = {
     groups: selection.groups.filter((id) =>
@@ -82,25 +94,78 @@ function Workspace({
     return true;
   }, [selection.nodes, selection.groups, setClipboard]);
   const pasteNodes = useCallback(() => {
-    if (!clipboard) return false;
-    const canvas = document
-      .querySelector('.flow-area')!
-      .getBoundingClientRect();
-    const center = screenToFlowPosition({
-      x: canvas.left + canvas.width / 2,
-      y: canvas.top + canvas.height / 2,
-    });
-    setSelected(editor.pasteSelection(clipboard, center, browserTextWidth));
+    const area = document.querySelector('#editor-main .flow-area');
+    if (!clipboard || !area) return false;
+    const canvas = area.getBoundingClientRect();
+    const available = visibleArea(area);
+    const controlsTop = area
+      .querySelector('.canvas-controls')
+      ?.getBoundingClientRect().top;
+    const visible = {
+      left: Math.max(0, available.left),
+      top: Math.max(0, available.top),
+      right: Math.min(window.innerWidth, available.right),
+      bottom: Math.min(
+        window.innerHeight,
+        available.bottom,
+        controlsTop ?? Infinity,
+      ),
+    };
+    if (visible.right <= visible.left || visible.bottom <= visible.top)
+      return false;
+    const view = getViewport();
+    const start = screenToFlowPosition(
+      { x: visible.left, y: visible.top },
+      { snapToGrid: false },
+    );
+    const end = screenToFlowPosition(
+      { x: visible.right, y: visible.bottom },
+      { snapToGrid: false },
+    );
+    // A quick second paste must also see the first copy in the store.
+    const current = editor.current();
+    const plan = planNodePaste(
+      current,
+      clipboard,
+      { left: start.x, top: start.y, right: end.x, bottom: end.y },
+      measuredSizes(current.nodes, getInternalNode),
+      browserTextWidth,
+    );
+    if (!plan) return false;
+    setSelected(
+      editor.pasteSelection(
+        clipboard,
+        plan.center,
+        browserTextWidth,
+        plan.offset,
+      ),
+    );
+    if (plan.reveal) {
+      const viewport = centeredViewport(
+        plan,
+        plan.sizes,
+        canvas,
+        visible,
+        view.zoom,
+      );
+      if (viewport) void setViewport(viewport);
+    }
     setMobile(null);
     return true;
-  }, [clipboard, screenToFlowPosition]);
+  }, [
+    clipboard,
+    getInternalNode,
+    getViewport,
+    screenToFlowPosition,
+    setViewport,
+  ]);
 
   const clear = useCallback(() => {
     setSelected(emptySelection);
     setMobile(null);
   }, []);
   useShortcuts({
-    blocked: libraryOpen || shareOpen,
+    blocked: readOnly || libraryOpen || shareOpen,
     copyNodes,
     pasteNodes,
     remove,
@@ -161,7 +226,7 @@ function Workspace({
     revealAdded(canvas, group.position, group, true);
   }
 
-  function add(kind: Kind) {
+  function add(kind: Kind, category?: ExpenseCategory) {
     const canvas = document.querySelector('.flow-area')!;
     const box = visibleArea(canvas, true);
     const size = cardSize(newNodeName(kind), browserTextWidth);
@@ -174,10 +239,12 @@ function Workspace({
       size,
       measuredSizes(nodes, getInternalNode),
     );
-    const id = editor.addNode(kind, point);
+    const id = editor.addNode(kind, point, category);
     select({ groups: [], nodes: [id], edges: [] });
     revealAdded(canvas, point, size);
   }
+
+  const openTools = () => setMobile('tools');
 
   return (
     <div className="workspace" inert={busy}>
@@ -189,41 +256,50 @@ function Workspace({
         setShareOpen={setShareOpen}
         setLibraryOpen={setLibraryOpen}
       />
-      {shareOpen && <ShareDialog close={() => setShareOpen(false)} />}
+      {shareOpen && canShare && (
+        <ShareDialog close={() => setShareOpen(false)} />
+      )}
       {libraryOpen ? (
-        <LibraryDialog close={() => setLibraryOpen(false)} />
+        <LibraryDialog
+          close={() => setLibraryOpen(false)}
+          accountAction={accountAction}
+        />
       ) : (
-        <StorageNotice />
+        <StorageNotice showStatus={false} />
       )}
       <div className="workspace-body">
-        <ResponsivePanel
-          open={mobile === 'tools'}
-          side="left"
-          label="편집 도구"
-          close={() => setMobile(null)}
-        >
-          <Sidebar
-            diagram={diagram}
-            mobile={mobile}
-            setMobile={setMobile}
-            clipboard={clipboard}
-            add={add}
-            addGroup={addGroup}
-            pasteNodes={pasteNodes}
-            select={select}
-          />
-        </ResponsivePanel>
-        <main id="editor-main" tabIndex={-1} aria-label={diagram.name}>
-          <button
-            className="mobile-only node-list-toggle"
-            aria-label="편집 도구 열기"
-            aria-haspopup="dialog"
-            aria-expanded={mobile === 'tools'}
-            onClick={() => setMobile('tools')}
+        {!readOnly && (
+          <ResponsivePanel
+            open={mobile === 'tools'}
+            side="left"
+            label="편집 도구"
+            close={() => setMobile(null)}
           >
-            <PanelLeft size={16} />
-            편집
-          </button>
+            <Sidebar
+              diagram={diagram}
+              mobile={mobile}
+              setMobile={setMobile}
+              clipboard={clipboard}
+              add={add}
+              addGroup={addGroup}
+              pasteNodes={pasteNodes}
+              select={select}
+            />
+          </ResponsivePanel>
+        )}
+        <main id="editor-main" tabIndex={-1} aria-label={diagram.name}>
+          {!readOnly && (
+            <button
+              className="mobile-only node-list-toggle"
+              aria-label="편집 도구 열기"
+              aria-haspopup="dialog"
+              aria-expanded={mobile === 'tools'}
+              onClick={openTools}
+            >
+              <PanelLeft size={16} />
+              편집
+            </button>
+          )}
           <Metrics diagram={diagram} />
           <div className="editor-area">
             <Canvas
@@ -232,8 +308,11 @@ function Workspace({
               selected={selected}
               setSelected={setSelected}
               openInspector={() => setMobile('details')}
+              openTools={openTools}
+              toolsOpen={mobile === 'tools'}
+              readOnly={readOnly}
             />
-            {count > 0 && (
+            {!readOnly && count > 0 && (
               <ResponsivePanel
                 open={mobile === 'details'}
                 side="right"
@@ -269,29 +348,63 @@ const savedAt = new Intl.DateTimeFormat('ko-KR', {
   timeStyle: 'short',
 });
 
-export function App() {
+export function App({ accountAction }: { accountAction?: ReactNode }) {
   const [clipboard, setClipboard] = useState<NodeClipboard | null>(null);
+  const [previewQueue] = useState(createCloudPreviewQueue);
   useEffect(() => {
-    void start();
+    void start({ retryCloudError: false });
   }, []);
   const session = useLibrary((s) => s.session);
   const error = useLibrary((s) => s.error);
   const busy = useLibrary((s) => s.busy);
   const entries = useLibrary((s) => s.entries);
+  const cloud = useLibrary((s) => s.cloudUid !== null);
+  const ready = useLibrary((s) => s.ready);
+  // Local start may still be creating the first flow after its first list read.
+  const prepared = Boolean(session || error || (ready && (cloud || !busy)));
+  const startingHome = useHomeStartup(prepared);
+  if (startingHome && !prepared) return null;
+
+  const newFlow = (
+    <button
+      className="startup-new-flow"
+      disabled={busy || (cloud && Boolean(error))}
+      onClick={() => void createBlank()}
+    >
+      {cloud && <Plus size={16} aria-hidden="true" />}
+      {cloud ? '새로 만들기' : '새 흐름 시작'}
+    </button>
+  );
   if (!session)
     return (
-      <main className="library-start">
-        <h1 className="start-brand">
-          <span className="logo-tile">
-            <Logo size={30} />
-          </span>
-          Money Flow
-        </h1>
-        {error && <p role="alert">{error}</p>}
+      <main className={cloud ? 'library-start cloud-home' : 'library-start'}>
+        <header className="startup-header">
+          <h1 className="start-brand">
+            <span className="logo-tile">
+              <Logo size={30} />
+            </span>
+            Money Flow
+          </h1>
+          {cloud && accountAction}
+        </header>
+        {cloud ? (
+          <>
+            <StorageNotice errorMessage="클라우드 작업을 완료할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요." />
+            <div className="startup-list-heading">
+              <h2>내 자금 흐름</h2>
+              {ready && newFlow}
+            </div>
+          </>
+        ) : (
+          <>
+            <CloudEntry />
+            {error && <p role="alert">{error}</p>}
+          </>
+        )}
         {entries.length ? (
           <>
-            <h2>저장된 흐름 이어서 편집</h2>
-            <ul className="startup-flow-list">
+            {!cloud && <h2>저장된 자금 흐름 이어서 편집</h2>}
+            <ul className={cloud ? 'startup-flow-grid' : 'startup-flow-list'}>
               {entries.map((entry) => {
                 const timestamp = Date.parse(entry.updatedAt);
                 return (
@@ -300,7 +413,23 @@ export function App() {
                       disabled={busy}
                       onClick={() => void openDiagram(entry.id)}
                     >
-                      <span>{entry.name}</span>
+                      {cloud && (
+                        <CloudFlowPreview
+                          key={JSON.stringify([
+                            entry.previewSource?.revision,
+                            entry.thumbnail,
+                          ])}
+                          entry={entry}
+                          queue={previewQueue}
+                        />
+                      )}
+                      <span
+                        className={cloud ? 'startup-card-title' : undefined}
+                      >
+                        {entry.name}
+                      </span>
+                      {entry.role === 'editor' && <span>편집 가능</span>}
+                      {entry.role === 'viewer' && <span>읽기 전용</span>}
                       {Number.isFinite(timestamp) && (
                         <time dateTime={entry.updatedAt}>
                           {savedAt.format(timestamp)}
@@ -311,26 +440,28 @@ export function App() {
                 );
               })}
             </ul>
-            <button
-              className="startup-new-flow"
-              disabled={busy}
-              onClick={() => void createBlank()}
-            >
-              새 흐름 시작
-            </button>
+            {!cloud && newFlow}
           </>
+        ) : cloud && ready && !error ? (
+          <p className="startup-empty">저장된 자금 흐름이 없습니다.</p>
         ) : error ? (
-          <button disabled={busy} onClick={() => void start()}>
-            다시 열기
-          </button>
+          !cloud && (
+            <button disabled={busy} onClick={() => void start()}>
+              다시 열기
+            </button>
+          )
         ) : (
-          <p role="status">저장된 흐름을 여는 중…</p>
+          <p role="status">저장된 자금 흐름을 여는 중…</p>
         )}
       </main>
     );
   return (
     <ReactFlowProvider key={session}>
-      <Workspace clipboard={clipboard} setClipboard={setClipboard} />
+      <Workspace
+        clipboard={clipboard}
+        setClipboard={setClipboard}
+        accountAction={accountAction}
+      />
     </ReactFlowProvider>
   );
 }

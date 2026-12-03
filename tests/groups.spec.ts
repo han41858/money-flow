@@ -483,22 +483,24 @@ test('그룹 안에 만든 계좌가 즉시 함께 이동하고 금융사 선택
   await page.getByRole('button', { name: '그룹 추가' }).click();
   await page.getByRole('button', { name: '속성 닫기' }).click();
   await page.getByRole('button', { name: '계좌 추가' }).click();
-  const bank = page.getByLabel('금융사', { exact: true });
-  await expect(bank).toHaveValue('');
+  const bank = page.getByRole('button', { name: /^금융사 / });
+  const banks = page.getByRole('listbox', { name: '금융사 목록' });
+  await expect(bank).toHaveText('금융사 선택');
   await expect(
     page.locator('.property').filter({ hasText: '소속 그룹' }),
   ).toContainText('새 그룹');
-  await bank.fill('신한은행');
-  await bank.press('Enter');
+  await bank.click();
+  await banks.getByRole('option', { name: '신한은행', exact: true }).click();
+  await expect(bank).toHaveText('신한은행');
   const type = page.getByRole('combobox', { name: /^유형/ });
   for (const kind of ['card', 'income', 'account']) {
     await type.selectOption(kind);
-    await expect(bank).toHaveValue('신한은행');
+    await expect(bank).toHaveText('신한은행');
   }
-  await bank.fill('');
-  await bank.press('Enter');
+  await bank.click();
+  await banks.getByRole('option', { name: '미지정', exact: true }).click();
   const account = page.locator('.react-flow__node-money');
-  await expect(bank).toHaveValue('');
+  await expect(bank).toHaveText('금융사 선택');
   await expect(account).not.toContainText('금융사 미지정');
   const group = page.locator('.group-title');
   const before = (await account.boundingBox())!;

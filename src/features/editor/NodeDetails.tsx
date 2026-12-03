@@ -1,78 +1,11 @@
-import { useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight } from 'lucide-react';
 import type { Diagram, MoneyNode } from '../../types/diagram';
 import { sum, exactAmount } from '../edges/money';
 import { kindNames } from '../nodes/presentation';
-import { institutions } from '../../lib/brands/registry';
+import { BrandField } from './BrandField';
 import { OutgoingConnection } from './OutgoingConnection';
 import { editor, nodeOfType, type Kind, type Selection } from './store';
 import { TextField } from './fields';
-
-function BrandField({ node, diagram }: { node: MoneyNode; diagram: Diagram }) {
-  const brands = [...institutions, ...diagram.customInstitutions];
-  const brand = brands.find((b) => b.id === node.institutionId);
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const [color, setColor] = useState('#31816c');
-  const [error, setError] = useState('');
-  return (
-    <>
-      <TextField
-        key={node.institutionId}
-        label="금융사"
-        list="institutions"
-        placeholder="금융사 이름 검색"
-        value={brand?.name ?? ''}
-        commit={(value) => {
-          const entry = brands.find((b) => b.name === value);
-          if (!entry && value)
-            return '목록에서 선택하거나 금융사를 등록하세요.';
-          editor.editNode({ ...node, institutionId: entry?.id });
-        }}
-      />
-      <datalist id="institutions">
-        {brands.map((b) => (
-          <option key={b.id} value={b.name} />
-        ))}
-      </datalist>
-      <button className="text-button" onClick={() => setAdding(!adding)}>
-        {adding ? '등록 취소' : '+ 금융사 등록'}
-      </button>
-      {adding && (
-        <form
-          className="brand-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (editor.addInstitution(node.id, name, color)) {
-              setAdding(false);
-              setName('');
-              setError('');
-            } else setError('새 금융사 이름을 입력하세요.');
-          }}
-        >
-          <label className="field">
-            새 금융사 이름
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </label>
-          <label className="field">
-            대표 색상
-            <input
-              type="color"
-              value={color}
-              onChange={(e) => setColor(e.target.value)}
-            />
-          </label>
-          <button>등록 후 적용</button>
-          {error && <small role="alert">{error}</small>}
-        </form>
-      )}
-    </>
-  );
-}
 
 export function NodeDetails({
   node,
@@ -120,7 +53,9 @@ export function NodeDetails({
         </select>
       </label>
       {error && <p role="alert">{error}</p>}
-      {node.type !== 'expense' && <BrandField node={node} diagram={diagram} />}
+      {node.type !== 'expense' && (
+        <BrandField key={node.id} node={node} diagram={diagram} />
+      )}
       {node.type === 'income' && (
         <TextField
           key={'payer' + node.payer}

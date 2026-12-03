@@ -4,6 +4,9 @@ import { amountLabel } from '../src/features/edges/money';
 import { chooseSavedFlow, openExample, seedExample } from './exampleFixture';
 import { selectNode } from './gestures';
 
+// Keep the fixture's negative coordinates visible on the 1280 × 800 page.
+const pasteViewport = { x: 490, y: 320, zoom: 1 };
+
 const fixture = {
   ...example,
   nodes: [
@@ -93,8 +96,7 @@ for (const multiple of [false, true]) {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await openExample(page, fixture);
-    await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+    await openExample(page, fixture, pasteViewport);
     await expect(page.getByLabel('확대 비율')).toHaveText('100%');
     if (!multiple) {
       await page.getByRole('button', { name: '확대', exact: true }).click();
@@ -218,16 +220,20 @@ for (const multiple of [false, true]) {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await openExample(page, {
-      ...fixture,
-      nodes: [
-        { ...fixture.nodes[0], position: { x: -180, y: -80 } },
-        { ...fixture.nodes[1], position: { x: 100, y: -40 } },
-      ],
-      edges: [],
-      groups: [],
-    });
-    await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+    await openExample(
+      page,
+      {
+        ...fixture,
+        nodes: [
+          { ...fixture.nodes[0], position: { x: -180, y: -80 } },
+          { ...fixture.nodes[1], position: { x: 100, y: -40 } },
+        ],
+        edges: [],
+        groups: [],
+      },
+      pasteViewport,
+    );
+    await expect(page.getByLabel('확대 비율')).toHaveText('100%');
     await selectNode(cards(page).first());
     if (multiple) {
       await selectNode(cards(page).nth(1), { modifiers: ['ControlOrMeta'] });
@@ -273,15 +279,23 @@ test('하위 그룹과 소속 노드를 함께 원본 아래에 붙여넣고 한
     width: 240,
     height: 100,
   };
-  await openExample(page, {
-    ...fixture,
-    groups: [parent, child],
-    nodes: [
-      { ...fixture.nodes[0], groupId: child.id, position: { x: -125, y: -20 } },
-    ],
-    edges: [],
-  });
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await openExample(
+    page,
+    {
+      ...fixture,
+      groups: [parent, child],
+      nodes: [
+        {
+          ...fixture.nodes[0],
+          groupId: child.id,
+          position: { x: -125, y: -20 },
+        },
+      ],
+      edges: [],
+    },
+    pasteViewport,
+  );
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   const parentRegions = regions(page).filter({ hasText: parent.name });
   const childRegions = regions(page).filter({ hasText: child.name });
   await parentRegions.first().locator('.group-title svg').click();
@@ -313,13 +327,12 @@ test('하위 그룹과 소속 노드를 함께 원본 아래에 붙여넣고 한
 
 test('원본 아래가 화면 밖이면 붙여넣은 위치로 이동한다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openExample(page, {
-    ...fixture,
-    nodes: [fixture.nodes[0]],
-    edges: [],
-    groups: [],
-  });
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await openExample(
+    page,
+    { ...fixture, nodes: [fixture.nodes[0]], edges: [], groups: [] },
+    pasteViewport,
+  );
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   await selectNode(cards(page).first());
   await page.keyboard.press('ControlOrMeta+c');
   const canvas = await box(page.locator('.flow-area'));
@@ -350,20 +363,23 @@ test('화면을 채우는 그룹 밖에 붙여넣고 새 노드를 표시한다'
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openExample(page, {
-    ...fixture,
-    edges: [],
-    nodes: [{ ...fixture.nodes[0], position: { x: -65, y: -40 } }],
-    groups: [
-      {
-        ...fixture.groups[0],
-        position: { x: -1500, y: -1200 },
-        width: 3000,
-        height: 2400,
-      },
-    ],
-  });
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await openExample(
+    page,
+    {
+      ...fixture,
+      edges: [],
+      nodes: [{ ...fixture.nodes[0], position: { x: -65, y: -40 } }],
+      groups: [
+        {
+          ...fixture.groups[0],
+          position: { x: -1500, y: -1200 },
+          width: 3000,
+          height: 2400,
+        },
+      ],
+    },
+    pasteViewport,
+  );
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   await selectNode(cards(page).first());
   const transform = await viewport(page).evaluate(
@@ -414,7 +430,7 @@ test('다른 흐름에서는 같은 항목 ID가 있어도 대상 화면의 빈�
       },
     ],
   };
-  await seedExample(page, source, [target]);
+  await seedExample(page, source, [target], { [target.id]: pasteViewport });
   await page.goto('/');
   await chooseSavedFlow(page, source.name);
   const sourceRegion = regions(page).filter({ hasText: group.name });
@@ -427,7 +443,7 @@ test('다른 흐름에서는 같은 항목 ID가 있어도 대상 화면의 빈�
     .getByRole('button', { name: `${target.name} 열기`, exact: true })
     .click();
   await expect(regions(page)).toHaveCount(2);
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   const before = await viewport(page).getAttribute('style');
   await page.keyboard.press('ControlOrMeta+v');
   await expect(regions(page)).toHaveCount(3);
@@ -442,8 +458,8 @@ test('현재 배율에 들어가지 않는 노드 묶음은 전체가 보이도�
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openExample(page, { ...fixture, groups: [] });
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await openExample(page, { ...fixture, groups: [] }, pasteViewport);
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   await selectNode(cards(page).nth(0));
   await selectNode(cards(page).nth(1), { modifiers: ['ControlOrMeta'] });
   await expect(cards(page).nth(0)).toHaveClass(/\bselected\b/);

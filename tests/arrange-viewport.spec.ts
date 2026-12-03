@@ -3,6 +3,8 @@ import { openExample } from './exampleFixture';
 import { test, expect, type Locator } from '@playwright/test';
 import { connect } from './gestures';
 
+const arrangeViewport = { x: 32, y: 120, zoom: 1 };
+
 test('새 흐름에서 수입 두 개를 자동 정렬하면 화면 중앙에 놓인다', async ({
   page,
 }) => {
@@ -73,7 +75,7 @@ test('자동 정렬 결과가 편집 영역을 넘을 때만 전체가 보이도
   page,
 }) => {
   await page.setViewportSize({ width: 850, height: 700 });
-  await openExample(page);
+  await openExample(page, example, arrangeViewport);
   await page
     .getByRole('button', { name: '공동 생활비 통장', exact: true })
     .first()
@@ -82,7 +84,6 @@ test('자동 정렬 결과가 편집 영역을 넘을 때만 전체가 보이도
   await expect(panel).toBeVisible();
 
   const zoom = page.getByLabel('확대 비율');
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await expect(zoom).toHaveText('100%');
   const arrange = page.getByRole('button', { name: '자동 정렬' });
   await arrange.click();
@@ -113,22 +114,26 @@ test('노드 목록이 길어도 정렬한 노드가 브라우저 창 안에 보
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openExample(page, {
-    ...example,
-    nodes: [
-      ...example.nodes,
-      ...Array.from({ length: 24 }, (_, index) => ({
-        ...example.nodes[0],
-        id: 'extra-income-' + index,
-        name: '추가 수입 ' + index,
-      })),
-    ],
-  });
+  await openExample(
+    page,
+    {
+      ...example,
+      nodes: [
+        ...example.nodes,
+        ...Array.from({ length: 24 }, (_, index) => ({
+          ...example.nodes[0],
+          id: 'extra-income-' + index,
+          name: '추가 수입 ' + index,
+        })),
+      ],
+    },
+    arrangeViewport,
+  );
   const list = page.locator('.sidebar .side-content');
   await expect
     .poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight))
     .toBeGreaterThan(0);
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   const nodes = page.locator('.react-flow__node-money');
   await expect(nodes).toHaveCount(example.nodes.length + 24);
   const summary = (await page.locator('.metrics').boundingBox())!;
@@ -152,13 +157,13 @@ test('자동 정렬과 전체 보기를 번갈아 눌러도 같은 뷰포트를 
   page,
 }) => {
   await page.setViewportSize({ width: 850, height: 700 });
-  await openExample(page);
+  await openExample(page, example, arrangeViewport);
   await page
     .getByRole('button', { name: '공동 생활비 통장', exact: true })
     .first()
     .click();
   await expect(page.locator('.detail-wrap')).toBeVisible();
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await expect(page.getByLabel('확대 비율')).toHaveText('100%');
 
   const arrange = page.getByRole('button', { name: '자동 정렬' });
   const center = page.getByRole('button', { name: '전체 보기' });
@@ -224,9 +229,13 @@ for (const width of [1440, 390])
       },
       { id: 'spending', source: 'joint', target: 'living', min: 0, max: 0 },
     ];
-    await openExample(page, { ...example, groups: [], nodes, edges: links });
+    await openExample(
+      page,
+      { ...example, groups: [], nodes, edges: links },
+      arrangeViewport,
+    );
     const canvas = page.getByRole('main');
-    await canvas.getByRole('button', { name: '100% 배율로 설정' }).click();
+    await expect(canvas.getByLabel('확대 비율')).toHaveText('100%');
     await canvas.getByRole('button', { name: '자동 정렬' }).click();
     const labels = canvas.locator('.edge-label');
     await expect(labels).toHaveCount(links.length);
@@ -305,21 +314,25 @@ test('좁은 화면에서 500만 원 연결 두 개를 정렬해도 금액과 �
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openExample(page, {
-    ...example,
-    groups: [],
-    nodes: example.nodes.slice(0, 3).map((node) => ({
-      ...node,
-      groupId: undefined,
-    })),
-    edges: example.edges.slice(0, 2).map((edge) => ({
-      ...edge,
-      min: 5_000_000,
-      max: 5_000_000,
-    })),
-  });
+  await openExample(
+    page,
+    {
+      ...example,
+      groups: [],
+      nodes: example.nodes.slice(0, 3).map((node) => ({
+        ...node,
+        groupId: undefined,
+      })),
+      edges: example.edges.slice(0, 2).map((edge) => ({
+        ...edge,
+        min: 5_000_000,
+        max: 5_000_000,
+      })),
+    },
+    arrangeViewport,
+  );
   const canvas = page.getByRole('main');
-  await canvas.getByRole('button', { name: '100% 배율로 설정' }).click();
+  await expect(canvas.getByLabel('확대 비율')).toHaveText('100%');
   await canvas.getByRole('button', { name: '자동 정렬' }).click();
   const sources = canvas.locator('[data-id="income-a"], [data-id="income-b"]');
   const target = canvas.locator('[data-id="joint"]');
@@ -362,9 +375,9 @@ for (const [title, diagram] of [
   test(`${title} 자동 정렬해도 금액이 카드와 겹치지 않는다`, async ({
     page,
   }) => {
-    await openExample(page, diagram);
+    await openExample(page, diagram, arrangeViewport);
     const canvas = page.getByRole('main');
-    await canvas.getByRole('button', { name: '100% 배율로 설정' }).click();
+    await expect(canvas.getByLabel('확대 비율')).toHaveText('100%');
     await canvas.getByRole('button', { name: '자동 정렬' }).click();
     const labels = canvas.locator('.edge-label');
     await expect(labels).toHaveCount(diagram.edges.length);

@@ -3,49 +3,52 @@ import { example } from '../src/app/example';
 import { openExample } from './exampleFixture';
 
 async function openConnectedPair(page: Page, distant = false) {
-  await openExample(page, {
-    ...example,
-    nodes: [
-      {
-        id: 'account',
-        type: 'account',
-        name: '계좌',
-        position: { x: 0, y: 0 },
-      },
-      {
-        id: 'expense',
-        type: 'expense',
-        category: 'consumption',
-        name: '지출',
-        position: distant ? { x: 1600, y: 400 } : { x: 20, y: 96 },
-        groupId: distant ? 'remote' : undefined,
-      },
-    ],
-    edges: [
-      {
-        id: 'transfer',
-        source: 'account',
-        target: 'expense',
-        min: 1000,
-        max: 1000,
-      },
-    ],
-    groups: distant
-      ? [
-          {
-            id: 'remote',
-            name: '지출 그룹',
-            position: { x: 1560, y: 350 },
-            width: 300,
-            height: 210,
-            color: '#86aabe',
-          },
-        ]
-      : [],
-  });
+  await openExample(
+    page,
+    {
+      ...example,
+      nodes: [
+        {
+          id: 'account',
+          type: 'account',
+          name: '계좌',
+          position: { x: 0, y: 0 },
+        },
+        {
+          id: 'expense',
+          type: 'expense',
+          category: 'consumption',
+          name: '지출',
+          position: distant ? { x: 1600, y: 400 } : { x: 20, y: 96 },
+          groupId: distant ? 'remote' : undefined,
+        },
+      ],
+      edges: [
+        {
+          id: 'transfer',
+          source: 'account',
+          target: 'expense',
+          min: 1000,
+          max: 1000,
+        },
+      ],
+      groups: distant
+        ? [
+            {
+              id: 'remote',
+              name: '지출 그룹',
+              position: { x: 1560, y: 350 },
+              width: 300,
+              height: 210,
+              color: '#86aabe',
+            },
+          ]
+        : [],
+    },
+    { x: 40, y: 150, zoom: 1 },
+  );
   await expect(page.locator('.react-flow__node-money')).toHaveCount(2);
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
 }
 

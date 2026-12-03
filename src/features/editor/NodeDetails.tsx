@@ -23,6 +23,10 @@ export function NodeDetails({
 }) {
   const { nodes, edges } = diagram;
   const categoryLabelId = useId();
+  const selectedKind =
+    node.type === 'expense' && node.category === 'saving'
+      ? 'saving'
+      : node.type;
   return (
     <>
       <TextField
@@ -37,9 +41,14 @@ export function NodeDetails({
       <label className="field">
         유형
         <select
-          value={node.type}
+          value={selectedKind}
           onChange={(e) => {
-            const next = nodeOfType(e.target.value as Kind, node);
+            const value = e.target.value as Kind | 'saving';
+            if (value === selectedKind) return;
+            const next =
+              value === 'saving'
+                ? nodeOfType('expense', node, 'saving')
+                : nodeOfType(value, node);
             setError(
               editor.editNode(next)
                 ? ''
@@ -47,11 +56,15 @@ export function NodeDetails({
             );
           }}
         >
-          {Object.entries(kindNames).map(([id, name]) => (
-            <option value={id} key={id}>
-              {name}
-            </option>
-          ))}
+          <optgroup label="돈의 흐름">
+            <option value="income">{kindNames.income}</option>
+            <option value="expense">{kindNames.expense}</option>
+            <option value="saving">저축/투자</option>
+          </optgroup>
+          <optgroup label="계좌·결제 수단">
+            <option value="account">{kindNames.account}</option>
+            <option value="card">{kindNames.card}</option>
+          </optgroup>
         </select>
       </label>
       {error && <p role="alert">{error}</p>}

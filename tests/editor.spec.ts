@@ -408,6 +408,96 @@ test('카드에서 이름과 유형을 편집하고 연결 제한과 실행 취�
   await expect(node).toHaveAttribute('aria-label', '포커스를 벗어나 저장');
 });
 
+for (const width of [1280, 390]) {
+  test.describe(`${width}px 노드 속성`, () => {
+    const mobile = width === 390;
+    test.use({ viewport: { width, height: 800 }, hasTouch: mobile });
+
+    test('유형을 그룹으로 표시하고 지출 분류와 함께 갱신한다', async ({
+      page,
+    }) => {
+      await openExample(page, {
+        ...example,
+        nodes: example.nodes.map((node) =>
+          node.type === 'expense' && node.id === 'telecom'
+            ? { ...node, category: 'loan' }
+            : node,
+        ),
+        edges: example.edges.filter((edge) => edge.target !== 'living'),
+      });
+      const activate = (target: Locator) =>
+        mobile ? target.tap() : target.click();
+      const sidebar = page.getByRole('complementary', {
+        name: '다이어그램 탐색',
+      });
+      const inspector = page.getByRole('complementary', { name: '속성 패널' });
+      const kind = inspector.getByRole('combobox', { name: /^유형/ });
+      const category = inspector.getByLabel('분류', { exact: true });
+      const choose = async (name: string) => {
+        if (mobile) {
+          if (await inspector.isVisible()) await page.keyboard.press('Escape');
+          await activate(page.getByRole('button', { name: '편집 도구 열기' }));
+        }
+        await activate(sidebar.getByRole('button', { name, exact: true }));
+        await expect(kind).toBeVisible();
+      };
+
+      await choose('생활비');
+      const groups = kind.locator(':scope > optgroup');
+      await expect(groups).toHaveCount(2);
+      await expect(groups.nth(0)).toHaveAttribute('label', '돈의 흐름');
+      await expect(groups.nth(0).locator('option')).toHaveText([
+        '수입',
+        '지출',
+        '저축/투자',
+      ]);
+      await expect(groups.nth(1)).toHaveAttribute('label', '계좌·결제 수단');
+      await expect(groups.nth(1).locator('option')).toHaveText([
+        '계좌',
+        '카드',
+      ]);
+      await expect(kind.locator('option')).toHaveCount(5);
+
+      const expectExpense = async (type: string, classification: string) => {
+        await expect(kind).toHaveValue(type);
+        await expect(category).toHaveValue(classification);
+      };
+      await expectExpense('expense', 'consumption');
+      await kind.selectOption({ label: '저축/투자' });
+      await expectExpense('saving', 'saving');
+      await kind.selectOption({ label: '지출' });
+      await expectExpense('expense', 'consumption');
+
+      if (!mobile) {
+        const undo = page.getByRole('button', {
+          name: '실행 취소',
+          exact: true,
+        });
+        await undo.click();
+        await expectExpense('saving', 'saving');
+        await undo.click();
+        await expectExpense('expense', 'consumption');
+      }
+
+      await choose('정기 적금');
+      await expectExpense('saving', 'saving');
+      await choose('통신비');
+      await expectExpense('expense', 'loan');
+
+      await choose('공동 생활비 통장');
+      await kind.selectOption({ label: '저축/투자' });
+      await expect(inspector.getByRole('alert')).toHaveText(
+        '이 유형과 맞지 않는 연결선을 먼저 삭제하세요.',
+      );
+      await expect(kind).toHaveValue('account');
+      await expect(category).toHaveCount(0);
+
+      await choose('통신비');
+      await expectExpense('expense', 'loan');
+    });
+  });
+}
+
 test('긴 카드 이름은 240px 안에서 줄이고 전체 이름은 편집에 유지한다', async ({
   page,
 }) => {

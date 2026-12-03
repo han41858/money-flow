@@ -505,7 +505,7 @@ async function develop() {
       await guard();
       confirmBaselineFailure(error, base, allChanges, reproduced);
       if (!(error instanceof ValidationFailure) || !error.stage) throw error;
-      const repair = repairBudget.repairValidation();
+      const repair = repairBudget.repairValidation(error.stage);
       if (!repair) {
         error.message += ' 이 후보의 격리 검사 보완 한도를 모두 사용했습니다.';
         throw error;
@@ -519,6 +519,8 @@ async function develop() {
           files: changes.length,
           repair: repair.used,
           limit: repair.limit,
+          stageRepair: repair.stageUsed,
+          stageLimit: repair.stageLimit,
         }),
       );
       failedCheck = error;
@@ -526,7 +528,7 @@ async function develop() {
       await gh.record(
         state,
         'developing',
-        `격리 검사 ${error.stage} 실패를 ${agents[state.developer].name}가 보완합니다 (${repair.used}/${repair.limit}회).`,
+        `격리 검사 ${error.stage} 실패를 ${agents[state.developer].name}가 보완합니다 (단계 ${repair.stageUsed}/${repair.stageLimit}회, 전체 ${repair.used}/${repair.limit}회).`,
       );
       continue;
     }

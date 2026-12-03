@@ -13,7 +13,9 @@ export function createRepairBudget(
   now = Date.now,
   developer = 'codex',
 ) {
-  const maxValidationRepairs = 2;
+  const maxValidationRepairs = 4;
+  const maxStageRepairs = 2;
+  const stageRepairs = new Map();
   const maxReviewRepairs = 2;
   const maxDeveloperRequests = 36;
   let validationRepairs = 0;
@@ -50,10 +52,17 @@ export function createRepairBudget(
         );
       developerRequests++;
     },
-    repairValidation() {
-      if (validationRepairs >= maxValidationRepairs) return null;
-      validationRepairs++;
-      return { used: validationRepairs, limit: maxValidationRepairs };
+    repairValidation(stage) {
+      const used = stageRepairs.get(stage) ?? 0;
+      if (used >= maxStageRepairs || validationRepairs >= maxValidationRepairs)
+        return null;
+      stageRepairs.set(stage, used + 1);
+      return {
+        used: ++validationRepairs,
+        limit: maxValidationRepairs,
+        stageUsed: used + 1,
+        stageLimit: maxStageRepairs,
+      };
     },
     repairReview() {
       if (reviewRepairs >= maxReviewRepairs)
@@ -63,6 +72,7 @@ export function createRepairBudget(
         );
       reviewRepairs++;
       validationRepairs = 0;
+      stageRepairs.clear();
     },
   };
 }

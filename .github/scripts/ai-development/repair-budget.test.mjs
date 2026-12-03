@@ -8,9 +8,19 @@ test('초기 후보가 검사 보완을 두 번 써도 리뷰를 반영하고 �
   const budget = createRepairBudget(100, () => 0);
   for (let review = 0; review <= 2; review++) {
     if (review) budget.repairReview();
-    assert.deepEqual(budget.repairValidation(), { used: 1, limit: 2 });
-    assert.deepEqual(budget.repairValidation(), { used: 2, limit: 2 });
-    assert.equal(budget.repairValidation(), null);
+    assert.deepEqual(budget.repairValidation('typecheck'), {
+      used: 1,
+      limit: 4,
+      stageUsed: 1,
+      stageLimit: 2,
+    });
+    assert.deepEqual(budget.repairValidation('typecheck'), {
+      used: 2,
+      limit: 4,
+      stageUsed: 2,
+      stageLimit: 2,
+    });
+    assert.equal(budget.repairValidation('typecheck'), null);
   }
   assert.throws(() => budget.repairReview(), /리뷰 반영 한도/);
 });
@@ -79,4 +89,13 @@ test('Claude 개발 경로는 Claude 요청만 개발 한도에 포함한다', (
   assert.throws(() => budget.beforeRequest('claude'), {
     code: 'claude_request_limit',
   });
+});
+
+test('단계가 진행되면 보완을 이어가되 회귀와 전체 한도를 적용한다', () => {
+  const budget = createRepairBudget(100, () => 0);
+  assert.equal(budget.repairValidation('typecheck').used, 1);
+  assert.equal(budget.repairValidation('test').used, 2);
+  assert.equal(budget.repairValidation('test:e2e').used, 3);
+  assert.equal(budget.repairValidation('typecheck').stageUsed, 2);
+  assert.equal(budget.repairValidation('build'), null);
 });

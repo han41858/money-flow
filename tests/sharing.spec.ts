@@ -64,6 +64,19 @@ test('링크 복사에 성공하면 배치 변경 없이 버튼에 체크를 표
   await expect(button).toBeEnabled();
 });
 
+test('읽기 전용 공유 화면에서 배율을 직접 입력한다', async ({ page }) => {
+  await openExample(page);
+  await page.goto(await share(page));
+  await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
+  const zoom = page.getByLabel('확대 비율');
+  await zoom.click();
+  const input = page.getByRole('textbox', { name: '확대 비율' });
+  await expect(input).toBeFocused();
+  await input.fill('175%');
+  await input.press('Enter');
+  await expect(zoom).toHaveText('175%');
+});
+
 test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시적 복사만 독립된 흐름을 저장한다', async ({
   page,
   browser,

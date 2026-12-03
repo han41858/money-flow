@@ -375,7 +375,10 @@
   visibility: hidden;
   z-index: 1;
 }
-.canvas-controls button:last-child::after {
+.canvas-controls .canvas-zoom button::after {
+  content: attr(data-tooltip);
+}
+.canvas-controls > button:last-child::after {
   right: 0;
   left: auto;
   transform: none;
@@ -388,10 +391,26 @@
     visibility: visible;
   }
 }
-.canvas-controls output {
-  font-size: 12px;
-  min-width: 38px;
+.canvas-zoom {
+  flex: 0 0 52px;
+  min-width: 0;
+}
+.canvas-controls .canvas-zoom button,
+.canvas-zoom input {
+  width: 100%;
+  height: 29px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.canvas-controls .canvas-zoom button {
+  font-size: 12px;
+}
+.canvas-zoom input {
+  display: block;
+  border: 1px solid #d5d8df;
+  border-radius: 4px;
+  padding: 0 2px;
+  font-size: 16px;
 }
 .canvas-controls i {
   height: 13px;

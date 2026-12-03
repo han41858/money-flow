@@ -165,6 +165,74 @@ test('멀리 떨어진 노드와 그룹을 잘리지 않도록 축소한다', as
   await expectFitted(page, before, fitted);
 });
 
+test('확대 비율을 직접 입력하고 잘못된 값이나 Esc는 무시한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openExample(page, example, { x: 40, y: 150, zoom: 0.77 });
+  const zoom = page.getByLabel('확대 비율');
+  const input = page.getByRole('textbox', { name: '확대 비율' });
+  await expect(zoom).toHaveText('77%');
+  await zoom.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute('inputmode', 'numeric');
+  await expect(input).toHaveValue('77');
+  expect(
+    await input.evaluate((element) => {
+      const { selectionStart, selectionEnd } = element as HTMLInputElement;
+      return [selectionStart, selectionEnd];
+    }),
+  ).toEqual([0, 2]);
+  await input.fill('100');
+  await input.press('Enter');
+  await expect(zoom).toHaveText('100%');
+  await expect(zoom).toBeFocused();
+
+  await page.getByRole('button', { name: '축소', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(zoom).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(input).toBeFocused();
+  const canvas = page.locator('.flow-area');
+  const node = page.locator('.react-flow__node-money').first();
+  const center = (await canvas.boundingBox())!;
+  const before = (await node.boundingBox())!;
+  await input.fill('150%');
+  await input.press('Tab');
+  await expect(zoom).toHaveText('150%');
+  await expect(
+    page.getByRole('button', { name: '확대', exact: true }),
+  ).toBeFocused();
+  const after = (await node.boundingBox())!;
+  const centerX = center.x + center.width / 2;
+  const centerY = center.y + center.height / 2;
+  expect(after.width / before.width).toBeCloseTo(1.5, 2);
+  expect(after.x - centerX).toBeCloseTo((before.x - centerX) * 1.5, 0);
+  expect(after.y - centerY).toBeCloseTo((before.y - centerY) * 1.5, 0);
+
+  for (const value of ['', 'abc', '5', '500', '1e2']) {
+    await zoom.click();
+    await input.fill(value);
+    await input.press('Enter');
+    await expect(zoom).toHaveText('150%');
+  }
+  await zoom.press('Space');
+  await expect(input).toBeFocused();
+  await input.fill('125');
+  await input.press('Escape');
+  await expect(zoom).toHaveText('150%');
+  await expect(zoom).toBeFocused();
+
+  await zoom.press('Enter');
+  await input.fill('112.5%');
+  await input.press('Enter');
+  await expect(zoom).toHaveText('113%');
+  expect((await node.boundingBox())!.width / before.width).toBeCloseTo(
+    1.125,
+    2,
+  );
+});
+
 test('빈 다이어그램의 전체 보기는 배율을 변경하지 않는다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');

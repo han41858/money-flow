@@ -71,6 +71,12 @@ function stateRecords(comments, issue) {
     if (
       state.status === 'failed' &&
       state.code === 'run_error' &&
+      body.split('\n\n')[1] === '개발 결과의 요약이 비어 있습니다.'
+    )
+      state.code = 'development_summary_missing';
+    if (
+      state.status === 'failed' &&
+      state.code === 'run_error' &&
       isCodexDevelopmentTimeout(body.split('\n\n')[1])
     )
       state.code = 'codex_development_timeout';
@@ -180,7 +186,9 @@ export function canRestartUnpublished(state, event, approval) {
 export function canRestartAfterHuman(state, issue, approval, expectedRun) {
   return Boolean(
     ((state?.status === 'failed' &&
-      state.code === 'codex_development_timeout') ||
+      ['codex_development_timeout', 'development_summary_missing'].includes(
+        state.code,
+      )) ||
       (state?.status === 'needs_human' &&
         [
           'run_error',

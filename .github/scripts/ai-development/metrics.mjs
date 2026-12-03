@@ -223,16 +223,40 @@ export function renderSummary(rows) {
   return lines.join('\n');
 }
 
+export function cohortIncludes(issue, cutoff, byClosure) {
+  if (issue.pull_request) return false;
+  if (!byClosure) return issue.created_at >= cutoff;
+  return (
+    issue.state === 'closed' &&
+    issue.state_reason === 'completed' &&
+    issue.closed_at >= cutoff
+  );
+}
+
 async function main(args) {
   const option = (name) => {
     const index = args.indexOf(`--${name}`);
     return index < 0 ? undefined : args[index + 1];
   };
   const since = option('since');
+  const closedSince = option('closed-since');
   const issues = option('issues')?.split(',').map(Number);
-  if (!process.env.GH_TOKEN || (!since && !issues))
+  const date = closedSince ?? since;
+  const cutoff = date && `${date}T00:00:00Z`;
+  if (
+    !process.env.GH_TOKEN ||
+    Number(Boolean(since)) +
+      Number(Boolean(closedSince)) +
+      Number(Boolean(issues)) !==
+      1 ||
+    (date &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(Date.parse(cutoff)) ||
+        new Date(cutoff).toISOString().slice(0, 10) !== date)) ||
+    issues?.some((number) => !Number.isSafeInteger(number) || number < 1)
+  )
     throw new Error(
-      'GH_TOKEN과 --since YYYY-MM-DD 또는 --issues 번호,번호를 지정하세요.',
+      'GH_TOKEN과 --since YYYY-MM-DD, --closed-since YYYY-MM-DD, --issues 번호,번호 중 하나를 지정하세요.',
     );
   const { createGitHub } = await import('./github.mjs');
   const { approvalLabels } = await import('./config.mjs');
@@ -243,15 +267,13 @@ async function main(args) {
       await Promise.all(
         approvalLabels.map((label) =>
           gh.pages(
-            `/issues?labels=${encodeURIComponent(label)}&state=all&since=${since}T00:00:00Z`,
+            `/issues?labels=${encodeURIComponent(label)}&state=${closedSince ? 'closed' : 'all'}&since=${cutoff}`,
           ),
         ),
       )
     )
       .flat()
-      .filter(
-        (item) => !item.pull_request && item.created_at >= `${since}T00:00:00Z`,
-      )
+      .filter((item) => cohortIncludes(item, cutoff, Boolean(closedSince)))
       .map(({ number }) => number)
       .filter((number, index, all) => all.indexOf(number) === index)
       .sort((a, b) => a - b);

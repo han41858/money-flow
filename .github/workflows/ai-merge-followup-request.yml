@@ -1,0 +1,19 @@
+name: AI merge follow-up request
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [dev]
+
+permissions: {}
+
+jobs:
+  request:
+    if: >-
+      github.repository == 'han41858/money-flow' &&
+      github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: echo 'Requesting follow-up for a merged PR.'

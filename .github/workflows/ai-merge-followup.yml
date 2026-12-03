@@ -1,0 +1,85 @@
+name: AI merge follow-up
+
+on:
+  workflow_run:
+    workflows: [AI merge follow-up request]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'han41858/money-flow' &&
+      github.ref == 'refs/heads/dev' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.verify.outputs.pr }}
+      issue: ${{ steps.verify.outputs.issue }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - id: verify
+        run: node .github/scripts/ai-development/merge-followup.mjs verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  dependencies:
+    needs: verify
+    if: needs.verify.outputs.pr != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - run: node .github/scripts/ai-development/merge-followup.mjs dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  sync:
+    needs: verify
+    if: needs.verify.outputs.issue != ''
+    concurrency:
+      group: ai-development-ai/issue-${{ needs.verify.outputs.issue }}
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - run: node .github/scripts/ai-development/merge-followup.mjs sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FOLLOWUP_PR: ${{ needs.verify.outputs.pr }}
+          FOLLOWUP_ISSUE: ${{ needs.verify.outputs.issue }}

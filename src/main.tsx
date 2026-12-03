@@ -11,7 +11,6 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { cloudSyncEnabled } from './features/auth/firebaseConfig';
 import { isDiagramHash } from './features/sharing/diagramLink';
-import { deleteLocalFlowDatabase } from './lib/storage/localDatabase';
 
 const App = lazy(() => import('./app/App').then((m) => ({ default: m.App })));
 const CloudPage = lazy(() => import('./features/auth/CloudPage'));
@@ -64,8 +63,6 @@ function Root() {
     </HomeStartupContext.Provider>
   );
 }
-
-if (cloudSyncEnabled) deleteLocalFlowDatabase();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

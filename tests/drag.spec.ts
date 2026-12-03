@@ -14,8 +14,8 @@ async function openDragExample(page: Page) {
     }),
   );
   await openExample(page, { ...example, nodes, edges: [], groups: [] });
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await page.getByRole('button', { name: '전체 보기' }).click();
+  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   return nodes.map(({ id }) => page.locator(`[data-id="${id}"] .money-node`));
 }
@@ -281,8 +281,8 @@ async function openGroupDragExample(page: Page) {
       },
     ],
   });
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await page.getByRole('button', { name: '전체 보기' }).click();
+  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
   const region = (id: string) =>
     page.locator(`[data-id="group:${id}"] .group-region`);
@@ -325,8 +325,8 @@ test('노드와 그룹의 선택·키보드 포커스 외곽선은 호버에서 
     groups: [group],
     edges: [],
   });
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await page.getByRole('button', { name: '전체 보기' }).click();
+  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
 
   const cards = nodes.map(({ id }) =>

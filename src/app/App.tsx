@@ -21,6 +21,7 @@ import { Inspector } from '../features/editor/Inspector';
 import {
   editor,
   emptySelection,
+  type ExpenseCategory,
   type Kind,
   type NodeClipboard,
   type Selection,
@@ -225,7 +226,7 @@ function Workspace({
     revealAdded(canvas, group.position, group, true);
   }
 
-  function add(kind: Kind) {
+  function add(kind: Kind, category?: ExpenseCategory) {
     const canvas = document.querySelector('.flow-area')!;
     const box = visibleArea(canvas, true);
     const size = cardSize(newNodeName(kind), browserTextWidth);
@@ -238,7 +239,7 @@ function Workspace({
       size,
       measuredSizes(nodes, getInternalNode),
     );
-    const id = editor.addNode(kind, point);
+    const id = editor.addNode(kind, point, category);
     select({ groups: [], nodes: [id], edges: [] });
     revealAdded(canvas, point, size);
   }

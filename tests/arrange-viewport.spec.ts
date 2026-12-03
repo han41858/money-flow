@@ -1,4 +1,5 @@
 import { example } from '../src/app/example';
+import { addNode } from './addNode';
 import { openExample } from './exampleFixture';
 import { test, expect, type Locator } from '@playwright/test';
 import { connect } from './gestures';
@@ -13,9 +14,9 @@ test('새 흐름에서 수입 두 개를 자동 정렬하면 화면 중앙에 �
   const nodes = page.locator('.react-flow__node-money');
   const zoom = page.getByLabel('확대 비율');
   await expect(zoom).toHaveText('100%');
-  await page.getByRole('button', { name: '수입 추가' }).click();
-  await page.getByRole('button', { name: '수입 추가' }).click();
-  await page.getByRole('button', { name: '계좌 추가' }).click();
+  await addNode(page, '수입');
+  await addNode(page, '수입');
+  await addNode(page, '계좌');
   await expect(zoom).toHaveText('100%');
   const account = nodes.nth(2);
   await connect(page, nodes.nth(0), account);
@@ -53,7 +54,7 @@ test('새 흐름에서 수입 두 개를 자동 정렬하면 화면 중앙에 �
   await expect(zoom).toHaveText('100%');
   for (const node of await nodes.all()) await expect(node).toBeInViewport();
 
-  await page.getByRole('button', { name: '카드 추가' }).click();
+  await addNode(page, '카드');
   const card = nodes.nth(3);
   await connect(page, account, card);
   await expect(account.locator('.node-totals .node-total')).toBeVisible();

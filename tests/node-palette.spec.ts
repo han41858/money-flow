@@ -85,7 +85,11 @@ test('모바일 빈 캔버스 안내에서 편집 도구를 열어 수입을 추
 
   const tools = page.getByRole('dialog', { name: '편집 도구', exact: true });
   await expect(tools).toBeVisible();
-  await tools.getByRole('button', { name: '수입 추가', exact: true }).click();
+  await tools.getByRole('button', { name: '노드 추가', exact: true }).click();
+  await tools
+    .getByRole('group', { name: '돈의 흐름' })
+    .getByRole('button', { name: '수입', exact: true })
+    .click();
   await expect(page.locator('.react-flow__node-money')).toHaveCount(1);
   await expect(emptyCanvas).toHaveCount(0);
 });

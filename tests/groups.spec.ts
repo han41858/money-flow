@@ -1,3 +1,4 @@
+import { addNode } from './addNode';
 import { chooseSavedFlow, openExample } from './exampleFixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { point, selectNode } from './gestures';
@@ -482,7 +483,7 @@ test('그룹 안에 만든 계좌가 즉시 함께 이동하고 금융사 선택
   await page.getByRole('button', { name: '새로 만들기' }).click();
   await page.getByRole('button', { name: '그룹 추가' }).click();
   await page.getByRole('button', { name: '속성 닫기' }).click();
-  await page.getByRole('button', { name: '계좌 추가' }).click();
+  await addNode(page, '계좌');
   const bank = page.getByRole('button', { name: /^금융사 / });
   const banks = page.getByRole('listbox', { name: '금융사 목록' });
   await expect(bank).toHaveText('금융사 선택');

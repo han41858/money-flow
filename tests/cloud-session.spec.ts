@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
+import { addNode } from './addNode';
 import { seedExample } from './exampleFixture';
 import { example } from '../src/app/example';
 import { encodeShare } from '../src/features/sharing/codec';
@@ -562,7 +563,9 @@ test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시
 
   await page.getByRole('button', { name: /공유 읽기/ }).click();
   await expect(page.getByRole('main', { name: '공유 읽기' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '수입 추가' })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '노드 추가', exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: '공유', exact: true }),
   ).toHaveCount(0);
@@ -576,7 +579,7 @@ test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시
   await expect(
     page.getByRole('button', { name: '공유', exact: true }),
   ).toHaveCount(0);
-  await page.getByRole('button', { name: '수입 추가' }).click();
+  await addNode(page, '수입');
   await expect(page.locator('.react-flow__node-money')).toHaveCount(
     example.nodes.length + 1,
   );
@@ -643,7 +646,9 @@ test('로그인 전의 초대 링크가 수락 화면까지 유지된다', async
   await expect(page).toHaveURL(/#invite=/);
   await page.getByRole('button', { name: '초대 수락' }).click();
   await expect(page.getByRole('main', { name: example.name })).toBeVisible();
-  await expect(page.getByRole('button', { name: '수입 추가' })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '노드 추가', exact: true }),
+  ).toHaveCount(0);
 });
 
 test('소유자의 공유 링크는 문서 식별자만 담고 같은 흐름을 연다', async ({
@@ -705,7 +710,9 @@ test('로그인 전에 연 링크로 모바일 Viewer가 상세와 최신 저장
   const address = page.url();
   expect(new URL(address).hash).toBe(protectedHash);
   await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
-  await expect(page.getByRole('button', { name: '수입 추가' })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '노드 추가', exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: '내 다이어그램으로 복사' }),
   ).toHaveCount(0);
@@ -1058,7 +1065,7 @@ for (const viewport of [
     await page.getByRole('button', { name: 'Google로 로그인' }).click();
     await authEvent(page, 'test-auth-success');
     await page.getByRole('button', { name: '새로 만들기' }).click();
-    await page.getByRole('button', { name: '수입 추가' }).click();
+    await addNode(page, '수입');
     const readRows = () =>
       page.evaluate((key) => localStorage.getItem(key) ?? '[]', key);
     await expect
@@ -1182,7 +1189,6 @@ test('클라우드 저장으로 PNG 썸네일을 갱신하고 렌더링 실패�
         : null;
     });
   const initial = (await saved())?.thumbnail;
-  const addIncome = page.getByRole('button', { name: '수입 추가' });
   await page.evaluate(() => {
     const toBlob = HTMLCanvasElement.prototype.toBlob;
     const sizes: number[] = [];
@@ -1198,7 +1204,7 @@ test('클라우드 저장으로 PNG 썸네일을 갱신하고 렌더링 실패�
       }
     };
   });
-  await addIncome.click();
+  await addNode(page, '수입');
   await expect.poll(saved).toMatchObject({
     count: 1,
     thumbnail: expect.stringMatching(/^data:image\/png;base64,/),
@@ -1219,7 +1225,7 @@ test('클라우드 저장으로 PNG 썸네일을 갱신하고 렌더링 실패�
   await page.evaluate(() => {
     HTMLCanvasElement.prototype.toBlob = (callback) => callback(null);
   });
-  await addIncome.click();
+  await addNode(page, '수입');
   await expect.poll(saved).toEqual({ count: 2, thumbnail: null });
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.toBlob = (callback) => {

@@ -1,3 +1,4 @@
+import { addNode } from './addNode';
 import { chooseSavedFlow, openExample } from './exampleFixture';
 import { test, expect } from '@playwright/test';
 import { connect, point, selectNode } from './gestures';
@@ -11,7 +12,7 @@ test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 �
     ['수입', '급여 A'],
     ['계좌', '공동 통장'],
   ]) {
-    await page.getByRole('button', { name: kind + ' 추가' }).click();
+    await addNode(page, kind);
     await page.getByLabel('이름', { exact: true }).fill(name);
     await page.getByLabel('이름', { exact: true }).press('Enter');
   }
@@ -219,17 +220,18 @@ test('320px 화면의 도구 패널이 포커스를 유지하고 Esc로 닫히�
   const panel = (await tools.boundingBox())!;
   expect(panel.y).toBe(header.y + header.height);
   expect(panel.width).toBeLessThan(250);
-  const buttons = await Promise.all(
-    ['수입', '계좌', '카드', '지출'].map((kind) =>
-      tools.getByRole('button', { name: kind + ' 추가' }).boundingBox(),
-    ),
+  const addTools = tools.locator('.add-tools');
+  await expect(addTools.getByRole('button')).toHaveCount(1);
+  const addNode = addTools.getByRole('button', {
+    name: '노드 추가',
+    exact: true,
+  });
+  await expect(addNode).toBeVisible();
+  const addButton = (await addNode.boundingBox())!;
+  expect(addButton.x).toBeGreaterThanOrEqual(panel.x);
+  expect(addButton.x + addButton.width).toBeLessThanOrEqual(
+    panel.x + panel.width,
   );
-  const first = buttons[0]!;
-  for (const [index, box] of buttons.entries()) {
-    expect(box!.y).toBe(first.y);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(panel.x + panel.width);
-    if (index > 0) expect(box!.x).toBeGreaterThan(buttons[index - 1]!.x);
-  }
   await expect(tools.getByRole('button', { name: '탐색 닫기' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();

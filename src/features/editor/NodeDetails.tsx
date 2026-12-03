@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight } from 'lucide-react';
 import type { Diagram, MoneyNode } from '../../types/diagram';
 import { sum, exactAmount } from '../edges/money';
@@ -21,6 +22,7 @@ export function NodeDetails({
   setError: (message: string) => void;
 }) {
   const { nodes, edges } = diagram;
+  const categoryLabelId = useId();
   return (
     <>
       <TextField
@@ -68,8 +70,9 @@ export function NodeDetails({
       )}
       {node.type === 'expense' && (
         <label className="field">
-          분류
+          <span id={categoryLabelId}>분류</span>
           <select
+            aria-labelledby={categoryLabelId}
             value={node.category}
             onChange={(e) =>
               editor.editNode({

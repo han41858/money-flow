@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { addNode } from './addNode';
 
 const lastName = '목록의 마지막 수입';
 const nodeCount = 24;
@@ -7,17 +8,17 @@ async function createLongList(page: Page) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   const sidebar = page.getByRole('complementary', { name: '다이어그램 탐색' });
-  const add = sidebar.getByRole('button', { name: '수입 추가' });
+  const add = sidebar.getByRole('button', { name: '노드 추가', exact: true });
   const list = sidebar.locator('.side-content');
   const rows = list.locator('.node-row');
 
-  await add.click();
+  await addNode(page, '수입');
   await expect(rows).toHaveCount(1);
   expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(
     0,
   );
   for (let index = 1; index < nodeCount; index++) {
-    await add.click();
+    await addNode(page, '수입');
   }
   const name = page.getByLabel('이름', { exact: true });
   await name.fill(lastName);
@@ -61,7 +62,7 @@ test('1280×800에서 목록만 스크롤되고 도구와 캔버스 뷰포트가
   expect(await canvas.boundingBox()).toEqual(canvasBox);
   expect(await transform()).toBe(initialTransform);
   expect(await add.boundingBox()).toEqual(toolBox);
-  await add.click();
+  await addNode(page, '수입');
   await expect(rows).toHaveCount(nodeCount + 1);
 });
 

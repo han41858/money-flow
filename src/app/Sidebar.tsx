@@ -9,8 +9,14 @@ import {
 } from 'lucide-react';
 import type { Diagram } from '../types/diagram';
 import { cloudSaveMessage, useLibrary } from '../features/diagrams/library';
-import type { Kind, NodeClipboard, Selection } from '../features/editor/store';
-import { describe, kindIcons, kindNames } from '../features/nodes/presentation';
+import type {
+  ExpenseCategory,
+  Kind,
+  NodeClipboard,
+  Selection,
+} from '../features/editor/store';
+import { describe, kindNames } from '../features/nodes/presentation';
+import { AddNodeMenu } from './AddNodeMenu';
 
 type Panel = 'tools' | 'details' | null;
 
@@ -28,7 +34,7 @@ export function Sidebar({
   mobile: Panel;
   setMobile: (panel: Panel) => void;
   clipboard: NodeClipboard | null;
-  add: (kind: Kind) => void;
+  add: (kind: Kind, category?: ExpenseCategory) => void;
   addGroup: () => void;
   pasteNodes: () => void;
   select: (s: Selection) => void;
@@ -59,21 +65,7 @@ export function Sidebar({
           <X size={16} />
         </button>
       </div>
-      <div className="add-tools">
-        {(Object.keys(kindNames) as Kind[]).map((type) => {
-          const Icon = kindIcons[type];
-          return (
-            <button
-              key={type}
-              onClick={() => add(type)}
-              aria-label={kindNames[type] + ' 추가'}
-            >
-              <Icon size={16} />
-              {kindNames[type]}
-            </button>
-          );
-        })}
-      </div>
+      <AddNodeMenu add={add} />
       <button className="add-region" onClick={addGroup}>
         <Frame size={15} />
         그룹 추가

@@ -1,3 +1,4 @@
+import { addNode } from './addNode';
 import { openExample } from './exampleFixture';
 import { test, expect, type Locator } from '@playwright/test';
 import { connect, point, port, selectNode } from './gestures';
@@ -69,7 +70,7 @@ test('빈 캔버스에서 급여 → 계좌 → 생활비를 그리고 금액·�
     ['계좌', '공동 계좌'],
     ['지출', '생활비'],
   ]) {
-    await page.getByRole('button', { name: type + ' 추가' }).click();
+    await addNode(page, type);
     await page.getByLabel('이름', { exact: true }).fill(name);
     await page.getByLabel('이름', { exact: true }).press('Enter');
   }
@@ -152,7 +153,13 @@ test('사이드바의 긴 노드 이름은 한 줄로 줄여도 전체 이름으
       return { width, height, adornments };
     });
   const add = async (name: string) => {
-    await sidebar.getByRole('button', { name: '수입 추가' }).click();
+    await sidebar
+      .getByRole('button', { name: '노드 추가', exact: true })
+      .click();
+    await sidebar
+      .getByRole('group', { name: '돈의 흐름' })
+      .getByRole('button', { name: '수입', exact: true })
+      .click();
     await nameInput.fill(name);
     await nameInput.press('Enter');
     await expect(row(name)).toBeVisible();

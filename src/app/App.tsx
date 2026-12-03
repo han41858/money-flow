@@ -243,6 +243,8 @@ function Workspace({
     revealAdded(canvas, point, size);
   }
 
+  const openTools = () => setMobile('tools');
+
   return (
     <div className="workspace" inert={busy}>
       <a className="skip-link" href="#editor-main">
@@ -291,7 +293,7 @@ function Workspace({
               aria-label="편집 도구 열기"
               aria-haspopup="dialog"
               aria-expanded={mobile === 'tools'}
-              onClick={() => setMobile('tools')}
+              onClick={openTools}
             >
               <PanelLeft size={16} />
               편집
@@ -305,6 +307,8 @@ function Workspace({
               selected={selected}
               setSelected={setSelected}
               openInspector={() => setMobile('details')}
+              openTools={openTools}
+              toolsOpen={mobile === 'tools'}
               readOnly={readOnly}
             />
             {!readOnly && count > 0 && (

@@ -44,6 +44,8 @@ type Props = {
   selected: Selection;
   setSelected: Dispatch<SetStateAction<Selection>>;
   openInspector: () => void;
+  openTools?: () => void;
+  toolsOpen?: boolean;
   readOnly?: boolean;
 };
 
@@ -52,6 +54,8 @@ export function Canvas({
   selected,
   setSelected,
   openInspector,
+  openTools,
+  toolsOpen = false,
   readOnly = false,
 }: Props) {
   const areaRef = useRef<HTMLDivElement>(null);
@@ -338,9 +342,24 @@ export function Canvas({
             )}
             {!graph.nodes.length && !graph.groupNodes.length && (
               <div className="empty-canvas">
-                {readOnly
-                  ? '비어 있는 흐름입니다.'
-                  : '수입 노드를 추가해 자금 흐름을 시작하세요.'}
+                {readOnly ? (
+                  '비어 있는 흐름입니다.'
+                ) : (
+                  <>
+                    <span>수입 노드를 추가해 자금 흐름을 시작하세요.</span>
+                    {openTools && (
+                      <button
+                        type="button"
+                        className="empty-canvas-tools nopan nowheel"
+                        aria-haspopup="dialog"
+                        aria-expanded={toolsOpen}
+                        onClick={openTools}
+                      >
+                        편집 도구에서 노드 추가
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             )}
             {source && (

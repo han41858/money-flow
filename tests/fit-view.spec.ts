@@ -3,49 +3,52 @@ import { example } from '../src/app/example';
 import { openExample } from './exampleFixture';
 
 async function openConnectedPair(page: Page, distant = false) {
-  await openExample(page, {
-    ...example,
-    nodes: [
-      {
-        id: 'account',
-        type: 'account',
-        name: '계좌',
-        position: { x: 0, y: 0 },
-      },
-      {
-        id: 'expense',
-        type: 'expense',
-        category: 'consumption',
-        name: '지출',
-        position: distant ? { x: 1600, y: 400 } : { x: 20, y: 96 },
-        groupId: distant ? 'remote' : undefined,
-      },
-    ],
-    edges: [
-      {
-        id: 'transfer',
-        source: 'account',
-        target: 'expense',
-        min: 1000,
-        max: 1000,
-      },
-    ],
-    groups: distant
-      ? [
-          {
-            id: 'remote',
-            name: '지출 그룹',
-            position: { x: 1560, y: 350 },
-            width: 300,
-            height: 210,
-            color: '#86aabe',
-          },
-        ]
-      : [],
-  });
+  await openExample(
+    page,
+    {
+      ...example,
+      nodes: [
+        {
+          id: 'account',
+          type: 'account',
+          name: '계좌',
+          position: { x: 0, y: 0 },
+        },
+        {
+          id: 'expense',
+          type: 'expense',
+          category: 'consumption',
+          name: '지출',
+          position: distant ? { x: 1600, y: 400 } : { x: 20, y: 96 },
+          groupId: distant ? 'remote' : undefined,
+        },
+      ],
+      edges: [
+        {
+          id: 'transfer',
+          source: 'account',
+          target: 'expense',
+          min: 1000,
+          max: 1000,
+        },
+      ],
+      groups: distant
+        ? [
+            {
+              id: 'remote',
+              name: '지출 그룹',
+              position: { x: 1560, y: 350 },
+              width: 300,
+              height: 210,
+              color: '#86aabe',
+            },
+          ]
+        : [],
+    },
+    { x: 40, y: 150, zoom: 1 },
+  );
   await expect(page.locator('.react-flow__node-money')).toHaveCount(2);
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
-  await page.getByRole('button', { name: '100% 배율로 설정' }).click();
   await expect(page.getByLabel('확대 비율')).toHaveText('100%');
 }
 
@@ -163,10 +166,24 @@ test('멀리 떨어진 노드와 그룹을 잘리지 않도록 축소한다', as
 });
 
 test('빈 다이어그램의 전체 보기는 배율을 변경하지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await expect(page.locator('.empty-canvas')).toBeVisible();
+  const emptyCanvas = page.locator('.empty-canvas');
+  await expect(
+    emptyCanvas.getByText('수입 노드를 추가해 자금 흐름을 시작하세요.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    emptyCanvas.getByRole('button', {
+      name: '편집 도구에서 노드 추가',
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toBeHidden();
+  await expect(emptyCanvas).toHaveCSS('pointer-events', 'none');
   const zoom = page.getByLabel('확대 비율');
   await expect(zoom).toHaveText('100%');
   await page.getByRole('button', { name: '전체 보기' }).click();

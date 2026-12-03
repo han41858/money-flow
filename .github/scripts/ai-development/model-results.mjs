@@ -163,9 +163,10 @@ export function validateDevelopment(
   value,
   maxEdits = config.limits.edits,
   issueTitle,
+  { requireSummary = true } = {},
 ) {
   validate(value, developmentSchema, 'development');
-  if (!value.summary.trim())
+  if (requireSummary && !value.summary.trim())
     throw new ModelError('개발 결과의 요약이 비어 있습니다.');
   if (value.summary.length > developmentSummaryLimit)
     throw new ModelError(

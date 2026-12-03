@@ -101,6 +101,17 @@ export function claudeReviewMessages([initial, ...history]) {
   ];
 }
 
+// Appends the runner's note for this request to a user message.
+export function withTurnNote(message, note) {
+  return {
+    ...message,
+    content:
+      typeof message.content === 'string'
+        ? `${message.content}\n\n${note}`
+        : [...message.content, { type: 'text', text: note }],
+  };
+}
+
 // Yields the JSON payload of each server-sent event; `touch` runs whenever bytes arrive.
 // Reads race the abort signal so a silent stream ends even if the body ignores the signal.
 export async function* serverEvents(body, touch, signal) {

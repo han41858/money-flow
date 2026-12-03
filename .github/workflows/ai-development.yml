@@ -1,10 +1,18 @@
-name: AI development
+name: AI 자동 개발
 run-name: >-
-  AI development ·
-  ${{ github.event_name == 'schedule' && 'Check dependencies' ||
-      (github.event_name == 'issues' && github.event.action == 'closed' && format('Check dependencies · Issue #{0}', github.event.issue.number)) ||
-      github.event_name == 'workflow_run' && format('Finish after CI · {0}', github.event.workflow_run.head_branch) ||
-      format('{0} · Issue #{1}', inputs.phase || 'Develop and review', github.event.issue.number || inputs.issue) }}
+  AI 자동 개발 ·
+  ${{ github.event_name == 'schedule' && '선행 작업 확인' ||
+      (github.event_name == 'issues' && github.event.action == 'closed' && format('선행 작업 확인 · 이슈 #{0}', github.event.issue.number)) ||
+      (github.event_name == 'issues' && github.event.action == 'reopened' && format('상태 동기화 · 이슈 #{0}', github.event.issue.number)) ||
+      (github.event_name == 'workflow_run' && format('CI 후 완료 처리 · {0}', github.event.workflow_run.head_branch)) ||
+      format('{0} · 이슈 #{1}',
+        inputs.phase == 'complete' && '완료 처리' ||
+        inputs.phase == 'review' && '리뷰 재개' ||
+        inputs.phase == 'restart' && '개발 재시작' ||
+        inputs.phase == 'dependency' && '선행 작업 완료 후 개발 재개' ||
+        inputs.phase == 'refresh' && '기준 브랜치 갱신 및 재검증' ||
+        inputs.phase == 'sync' && '상태 동기화' ||
+        '개발 및 리뷰', github.event.issue.number || inputs.issue) }}
 
 on:
   issues:
@@ -18,19 +26,19 @@ on:
   workflow_dispatch:
     inputs:
       issue:
-        description: 'Issue number to resume'
+        description: '재개할 이슈 번호'
         required: true
         type: number
       phase:
-        description: 'Resume development, review, CI/closure, or merge synchronization'
+        description: '실행할 자동 개발 단계'
         type: choice
         default: complete
         options: [complete, review, restart, dependency, refresh, sync]
       expected_run:
-        description: 'Run ID from the current stopped issue checkpoint (restart or refresh)'
+        description: '현재 중단 기록의 실행 ID (restart 또는 refresh)'
         type: string
       expected_head:
-        description: 'Exact PR HEAD SHA after manually resolving a conflict (review only)'
+        description: '충돌을 수동 해결한 PR의 정확한 HEAD SHA (review 전용)'
         type: string
 
 permissions: {}
@@ -47,6 +55,7 @@ concurrency:
 
 jobs:
   develop:
+    name: 개발 및 리뷰
     if: >-
       github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/dev' &&
@@ -71,7 +80,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-      - name: Develop and review
+      - name: 개발 및 리뷰 실행
         id: develop
         run: node .github/scripts/ai-development/run.mjs ${{ inputs.phase == 'review' && 'resume-review' || 'develop' }}
         env:
@@ -83,6 +92,7 @@ jobs:
           AI_CLAUDE_MODEL: ${{ vars.AI_CLAUDE_MODEL }}
 
   complete:
+    name: CI 확인·머지·이슈 종료
     concurrency:
       group: money-flow-ai-dev-merge
       queue: max
@@ -114,7 +124,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-      - name: Verify CI, merge, and confirm issue closure
+      - name: CI 확인, 머지 및 이슈 종료
         id: complete
         run: node .github/scripts/ai-development/run.mjs complete
         env:
@@ -126,6 +136,7 @@ jobs:
           AI_CLAUDE_MODEL: ${{ vars.AI_CLAUDE_MODEL }}
 
   dependencies:
+    name: 선행 작업 확인 및 재개
     needs: [develop, complete]
     if: >-
       always() && !cancelled() &&
@@ -156,6 +167,7 @@ jobs:
           WAITING_DEPENDENT: ${{ needs.develop.outputs.waiting_issue }}
 
   sync:
+    name: 이슈 상태 동기화
     if: >-
       github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/dev' &&
       ((github.event_name == 'workflow_dispatch' && inputs.phase == 'sync') ||
@@ -180,6 +192,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   find_tracking_parent:
+    name: 상위 추적 이슈 찾기
     needs: complete
     if: >-
       always() && !cancelled() &&
@@ -209,6 +222,7 @@ jobs:
           COMPLETED_DEPENDENCY: ${{ needs.complete.outputs.completed_issue }}
 
   close_tracking_issue:
+    name: 상위 추적 이슈 완료 처리
     needs: [complete, find_tracking_parent]
     if: >-
       always() && !cancelled() && needs.find_tracking_parent.result == 'success' &&

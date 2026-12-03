@@ -1,4 +1,6 @@
-name: AI merge follow-up request
+name: AI 머지 후속 처리 요청
+run-name: >-
+  AI 머지 후속 처리 요청 · PR #${{ github.event.pull_request.number }}
 
 on:
   pull_request:
@@ -9,6 +11,7 @@ permissions: {}
 
 jobs:
   request:
+    name: 머지 후속 처리 요청 전달
     if: >-
       github.repository == 'han41858/money-flow' &&
       github.event.pull_request.merged &&

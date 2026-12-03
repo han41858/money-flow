@@ -1,7 +1,9 @@
-name: Preview request
+name: Vercel 프리뷰 요청
+run-name: >-
+  Vercel 프리뷰 요청 · PR #${{ github.event.pull_request.number }}
 
 # Runs the pull request's own definition, so it has no secrets or token
-# permissions. Vercel PR Preview starts from this run's completion on the
+# permissions. Vercel 프리뷰 배포 starts from this run's completion on the
 # default branch and decides whether to deploy.
 on:
   pull_request:
@@ -11,7 +13,7 @@ permissions: {}
 
 jobs:
   request:
-    name: Request preview check
+    name: 프리뷰 요청 전달
     if: >-
       github.repository == 'han41858/money-flow' &&
       (github.event.action != 'labeled' || github.event.label.name == 'preview') &&

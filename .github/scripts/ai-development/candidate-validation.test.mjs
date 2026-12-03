@@ -5,6 +5,7 @@ import { checkpoint, resolveEdits, snapshot } from './workspace.mjs';
 import {
   browserResults,
   browserTargetsArgs,
+  reproducedTests,
   uiReproductionTargets,
 } from './reproduction.mjs';
 import {
@@ -38,6 +39,30 @@ const failed = {
     'Error: expect(received).toBe(expected) failed\nExpected: 20\nReceived: 10',
   ],
 };
+
+test('사용자 메시지 뒤에 Playwright 단언이 있으면 기준 실패로 인정한다', () => {
+  for (const message of [
+    ...failed.errors,
+    'Error: 카드 글자 영역에 연결선이 보이지 않는다\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false',
+    'Error: 유형 선택기를 열면 노드가 평상시 표시 층을 벗어난다\n\nexpect(locator).not.toHaveCSS(expected) failed',
+    'Error: 숫자가 맞다\n\nexpect(received).toBe(expected) // Object.is equality',
+  ]) {
+    assert.deepEqual(
+      reproducedTests([{ ...failed, errors: [message] }], [spec]),
+      [spec],
+    );
+  }
+  for (const message of [
+    'Error: 카드가 없다',
+    'Error: 카드가 없다\n\nlocator could not be resolved',
+    'TimeoutError: page.click timed out\n\nexpect(locator).toBeVisible()',
+  ]) {
+    assert.deepEqual(
+      reproducedTests([{ ...failed, errors: [message] }], [spec]),
+      [],
+    );
+  }
+});
 
 test('실패 후보를 읽어 수정분만 적용하고 게시할 때 합친 차이를 반환한다', () => {
   const head = git('rev-parse', 'HEAD').trim();

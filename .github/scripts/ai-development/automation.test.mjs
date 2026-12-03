@@ -21,7 +21,7 @@ import {
   selectCurrentCI,
 } from './github.mjs';
 import { createModels } from './models.mjs';
-import { validateReview } from './model-results.mjs';
+import { reviewFindingSections, validateReview } from './model-results.mjs';
 import {
   appendProgress,
   progressHistory,
@@ -212,22 +212,33 @@ test('여러 파일의 독립 편집 충돌을 한 번에 보고하고 계획 �
   );
 });
 
-test('리뷰 지적이 남아 있는 승인은 거부한다', () => {
-  assert.throws(() =>
-    validateReview({
-      status: 'pass',
-      summary: '검토',
-      findings: [
-        {
-          path: 'src/example.ts',
-          line: 8,
-          defect: '지적',
-          impact: '영향',
-          evidence: '증거',
-          fix: '수정',
-        },
-      ],
-    }),
+test('차단 지적만 리뷰 승인을 막고 비차단 의견은 후속 검토로 표시한다', () => {
+  const minor = {
+    severity: 'minor',
+    path: 'src/example.ts',
+    line: 8,
+    defect: '지적',
+    impact: '영향',
+    evidence: '증거',
+    fix: '수정',
+  };
+  const review = { status: 'pass', summary: '검토', findings: [minor] };
+  assert.deepEqual(validateReview(review), review);
+  assert.match(
+    reviewFindingSections(review.findings).join('\n'),
+    /후속 검토.*\nsrc|후속 검토.*\n- src/,
+  );
+  assert.throws(
+    () => validateReview({ ...review, status: 'changes_requested' }),
+    /차단 지적/,
+  );
+  assert.throws(
+    () =>
+      validateReview({
+        ...review,
+        findings: [{ ...minor, severity: 'blocking' }],
+      }),
+    /차단 지적/,
   );
 });
 

@@ -90,6 +90,7 @@ export class ValidationFailure extends Stop {
 // until the next review, even while a failed check is being repaired.
 export function createFeedback() {
   let review;
+  let reviewSuggestions;
   let validation;
   return {
     context: (issue, uiBaseline) =>
@@ -97,6 +98,7 @@ export function createFeedback() {
         title: issue.title,
         body: issue.body,
         feedback: review,
+        reviewSuggestions,
         validation,
         uiBaseline,
       }),
@@ -112,7 +114,8 @@ export function createFeedback() {
       validation = undefined;
     },
     // Returns false when the same findings repeat.
-    reviewed(findings) {
+    reviewed(findings, suggestions = []) {
+      reviewSuggestions = suggestions.length ? suggestions : undefined;
       const next = JSON.stringify(findings);
       if (review === next) return false;
       review = next;

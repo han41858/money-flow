@@ -267,9 +267,11 @@ test('이름에 맞춘 노드 너비·브랜드 배경·유형 아이콘과 화�
   expect(
     Math.abs(textBox.y + textBox.height / 2 - iconBox.y - iconBox.height / 2),
   ).toBeLessThan(4);
-  const label = await text.textContent();
-  expect(label).toBe(name);
+  const label = (await text.textContent())!;
+  expect(label).toMatch(/^.+…$/);
+  expect(name.startsWith(label.slice(0, -1))).toBe(true);
   const width = await card.getAttribute('width');
+  expect(Number(width)).toBeLessThanOrEqual(240);
   const background = card.locator(':scope > rect');
   await expect(background).toHaveCount(1);
   expect(await background.getAttribute('stroke')).toBeNull();

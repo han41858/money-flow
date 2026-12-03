@@ -4,7 +4,7 @@ import { buildGraph } from '../editor/graph';
 import { portSize } from '../nodes/sizing';
 import { transferRoute } from './route';
 
-test('실측 카드 크기를 장애물과 캔버스·내보내기 연결점에 동일하게 사용한다', () => {
+test('폭 상한을 적용한 실측 카드 크기를 장애물과 캔버스·내보내기 연결점에 동일하게 사용한다', () => {
   const [edge] = example.edges;
   const sizes = new Map([
     [edge.source, { width: 263, height: 64 }],
@@ -13,8 +13,8 @@ test('실측 카드 크기를 장애물과 캔버스·내보내기 연결점에 
   const graph = buildGraph(example, undefined, sizes);
   const data = graph.edges[0].data!;
   const { sourceCard: source, targetCard: target } = data;
-  expect(source).toMatchObject(sizes.get(edge.source)!);
-  expect(target).toMatchObject(sizes.get(edge.target)!);
+  expect(source).toMatchObject({ ...sizes.get(edge.source), width: 240 });
+  expect(target).toMatchObject({ ...sizes.get(edge.target), width: 240 });
   expect(data.obstacles).toContain(source);
   expect(data.obstacles).toContain(target);
   expect(

@@ -3,7 +3,7 @@ import { type Node, type Edge } from '@xyflow/react';
 import { exactAmount, sum } from '../edges/money';
 import { portFraction } from '../edges/geometry';
 import type { TransferRouteInput } from '../edges/route';
-import { cardSize } from '../nodes/sizing';
+import { cardSize, maxCardWidth } from '../nodes/sizing';
 import { strokeColor } from '../../lib/brands/palette';
 import type { Diagram, MoneyEdge, MoneyNode } from '../../types/diagram';
 import { describe } from '../nodes/presentation';
@@ -123,13 +123,17 @@ export function buildGraph(
   });
   const byNodeId = new Map(nodes.map((n) => [n.id, n.data]));
   const cards = new Map(
-    diagram.nodes.map((node) => [
-      node.id,
-      {
-        ...node.position,
-        ...(sizes?.get(node.id) ?? cardSize(node.name, measure)),
-      },
-    ]),
+    diagram.nodes.map((node) => {
+      const size = sizes?.get(node.id) ?? cardSize(node.name, measure);
+      return [
+        node.id,
+        {
+          ...node.position,
+          ...size,
+          width: Math.min(size.width, maxCardWidth),
+        },
+      ];
+    }),
   );
   const obstacles = [...cards.values()];
   const edges: FlowEdge[] = diagram.edges.map((edge) => {

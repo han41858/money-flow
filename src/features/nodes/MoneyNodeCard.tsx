@@ -12,13 +12,7 @@ import { editor, nodeOfType } from '../editor/store';
 import type { MoneyNode } from '../../types/diagram';
 import { NodeArtwork } from './artwork';
 import { NodeTotals } from './NodeTotals';
-import {
-  browserTextWidth,
-  cardLabel,
-  cardSize,
-  nodeHeight,
-  portSize,
-} from './sizing';
+import { browserTextWidth, cardSize, nodeHeight, portSize } from './sizing';
 import { kindNames } from './presentation';
 import { onEditKey } from '../../lib/editing';
 
@@ -199,7 +193,6 @@ export const MoneyNodeCard = memo(function MoneyNodeCard({
       <NodeArtwork
         decorative
         data={data}
-        label={cardLabel(node.name)}
         size={size}
         measure={browserTextWidth}
         hideName={editing !== null}

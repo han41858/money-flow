@@ -99,7 +99,11 @@ class ReviewStop extends ModelHandoff {
     const verification = review.status === 'verification_needed';
     const heading = verification ? '추가 검증 필요' : '사람 확인 필요';
     super(
-      verification ? 'review_verification_needed' : 'review_needs_human',
+      review.invalidReviewResult
+        ? 'review_result_invalid'
+        : verification
+          ? 'review_verification_needed'
+          : 'review_needs_human',
       `리뷰에서 ${heading} 상태로 멈췄습니다. [PR 리뷰](${reviewUrl})의 요청 사항과 [격리 검사 실행](${runUrl})을 확인하세요.`,
       review.summary,
     );

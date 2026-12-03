@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { config, uiSpecUnreadMessage } from './config.mjs';
+import {
+  config,
+  developerCredit,
+  developerForLabel,
+  reviewAgent,
+  uiSpecUnreadMessage,
+} from './config.mjs';
 import { test } from 'node:test';
 import {
   assertPull,
@@ -23,6 +29,20 @@ import {
 } from './progress.mjs';
 import { createFeedback, ValidationFailure } from './validation.mjs';
 import { CorrectableEditError, resolveEdits } from './workspace.mjs';
+
+test('승인 라벨에 따라 개발자와 리뷰어를 교차 배정한다', () => {
+  const developer = developerForLabel('ai:develop:claude');
+  assert.equal(developer, 'claude');
+  assert.equal(reviewAgent({ developer }), 'codex');
+  assert.match(developerCredit({ developer }), /Claude/);
+  assert.equal(developerForLabel('ai:develop'), 'codex');
+  assert.equal(reviewAgent({}), 'claude');
+  assert.match(developerCredit({}), /Codex/);
+  const label = { name: 'ai:develop:claude' };
+  assert(authorized({ ...issue, labels: [label] }));
+  assert(!authorized({ ...issue, labels: [...issue.labels, label] }));
+  assert(!authorized({ ...issue, labels: [label, { name: 'ai:stop' }] }));
+});
 
 const issue = {
   title: 'Example',
@@ -348,152 +368,200 @@ test('모델 호출 직전 승인이 철회되면 공급자에 요청하지 않�
   );
 });
 
-for (const retrySucceeds of [true, false]) {
-  test(`Codex 개발 출력이 잘리면 같은 요청을 한 번만 재시도한다 (${retrySucceeds ? '복구' : '실패'})`, async (t) => {
-    const deadlines = t.mock.method(AbortSignal, 'timeout');
-    const requests = [];
-    let guarded = 0;
-    const completed = {
-      status: 'completed',
-      title: '🐛 화면: 표시 수정',
-      summary: '표시를 수정합니다.',
-      protectedPaths: [],
-      edits: [{ path: 'src/example.ts', before: 'old', after: 'new' }],
-    };
-    const models = createModels({
-      keys: { codex: 'mock', claude: 'mock' },
-      modelNames: { codex: 'mock', claude: 'mock' },
-      beforeRequest: async () => {
-        guarded++;
-      },
-      log: () => {},
-      request: async (_url, init) => {
-        requests.push(JSON.parse(init.body));
-        if (requests.length === 2 && retrySucceeds)
-          return Response.json({
-            status: 'completed',
-            output: [
-              {
-                content: [
-                  { type: 'output_text', text: JSON.stringify(completed) },
-                ],
-              },
-            ],
-          });
-        return Response.json({
-          status: 'incomplete',
-          incomplete_details: { reason: 'max_output_tokens' },
-          output: [{ content: [{ type: 'output_text', text: '{"status":' }] }],
-        });
-      },
-    });
-    const run = models.run({
-      agent: 'codex',
-      mode: 'development',
-      instructions: 'test',
-      context: '{}',
-    });
-    if (retrySucceeds) assert.deepEqual(await run, completed);
-    else await assert.rejects(run, /출력 토큰 한도/);
-    assert.equal(guarded, 2);
-    assert.deepEqual(
-      deadlines.mock.calls.map(({ arguments: args }) => args[0]),
-      [240_000, 240_000],
-    );
-    assert.equal(requests.length, 2);
-    assert.equal(requests[0].max_output_tokens, 12_000);
-    assert.deepEqual(requests[1], {
-      ...requests[0],
-      max_output_tokens: 18_000,
-    });
-  });
-}
-
 for (const agent of ['codex', 'claude']) {
-  for (const readsSpec of [true, false]) {
-    test(`${agent} UI 검증에 읽기 한도를 따로 확보하고 본문 확인을 요구한다 (${readsSpec ? '확인' : '누락'})`, async () => {
-      const codex = agent === 'codex';
-      const verdict = codex
-        ? {
-            status: 'completed',
-            title: '🐛 화면: 표시 수정',
-            summary: '표시를 수정합니다.',
-            protectedPaths: [],
-            edits: [{ path: 'src/app/View.tsx', before: 'old', after: 'new' }],
-          }
-        : { status: 'pass', summary: '검토했습니다.', findings: [] };
-      const text = JSON.stringify(verdict);
-      const done = codex
-        ? {
-            status: 'completed',
-            output: [{ content: [{ type: 'output_text', text }] }],
-          }
-        : { stop_reason: 'end_turn', content: [{ type: 'text', text }] };
-      const args = { path: 'tests/editor.spec.ts', line: 12 };
-      const read = codex
-        ? {
-            status: 'completed',
-            output: [
-              {
-                type: 'function_call',
-                name: 'read_file',
-                arguments: JSON.stringify(args),
-                call_id: 'read',
-              },
-            ],
-          }
-        : {
-            stop_reason: 'tool_use',
-            content: [
-              { type: 'tool_use', id: 'read', name: 'read_file', input: args },
-            ],
-          };
+  const codex = agent === 'codex';
+  for (const retrySucceeds of [true, false]) {
+    test(`${agent} 개발 출력이 잘리면 같은 요청을 한 번만 재시도한다 (${retrySucceeds ? '복구' : '실패'})`, async (t) => {
+      const deadlines = t.mock.method(AbortSignal, 'timeout');
       const requests = [];
-      let inspected = false;
+      let guarded = 0;
+      const completed = {
+        status: 'completed',
+        title: '🐛 화면: 표시 수정',
+        summary: '표시를 수정합니다.',
+        protectedPaths: [],
+        edits: [{ path: 'src/example.ts', before: 'old', after: 'new' }],
+      };
       const models = createModels({
         keys: { codex: 'mock', claude: 'mock' },
         modelNames: { codex: 'mock', claude: 'mock' },
-        limits: {
-          ...config.limits,
-          turns: 1,
-          reviewTurns: 1,
-          toolCallsTotal: 0,
+        beforeRequest: async () => {
+          guarded++;
         },
         log: () => {},
         request: async (_url, init) => {
           requests.push(JSON.parse(init.body));
-          return Response.json(requests.length === 2 ? read : done);
+          if (requests.length === 2 && retrySucceeds)
+            return Response.json(
+              !codex
+                ? {
+                    stop_reason: 'end_turn',
+                    content: [
+                      { type: 'text', text: JSON.stringify(completed) },
+                    ],
+                  }
+                : {
+                    status: 'completed',
+                    output: [
+                      {
+                        content: [
+                          {
+                            type: 'output_text',
+                            text: JSON.stringify(completed),
+                          },
+                        ],
+                      },
+                    ],
+                  },
+            );
+          return Response.json(
+            !codex
+              ? {
+                  stop_reason: 'max_tokens',
+                  content: [{ type: 'text', text: '{"status":' }],
+                }
+              : {
+                  status: 'incomplete',
+                  incomplete_details: { reason: 'max_output_tokens' },
+                  output: [
+                    { content: [{ type: 'output_text', text: '{"status":' }] },
+                  ],
+                },
+          );
         },
       });
-      const result = await models.run({
+      const run = models.run({
         agent,
-        mode: codex ? 'development' : 'review',
+        mode: 'development',
         instructions: 'test',
         context: '{}',
-        inspect(name, input) {
-          assert.equal(name, 'read_file');
-          assert.deepEqual(input, args);
-          inspected = readsSpec;
-          return inspected ? '12: test(...)' : '본문을 찾을 수 없습니다.';
-        },
-        needsUiSpec: () => !inspected,
       });
-      assert.equal(requests.length, 3);
-      const noTools = codex ? 'none' : { type: 'none' };
-      assert.deepEqual(requests[0].tool_choice, noTools);
+      if (retrySucceeds) assert.deepEqual(await run, completed);
+      else await assert.rejects(run, /출력 토큰 한도/);
+      assert.equal(guarded, 2);
       assert.deepEqual(
-        requests[1].tools.map(({ name }) => name),
-        ['read_file'],
+        deadlines.mock.calls.map(({ arguments: args }) => args[0]),
+        [240_000, 240_000],
       );
-      assert.equal(requests[1].tool_choice, undefined);
-      assert.deepEqual(requests[2].tool_choice, noTools);
-      if (readsSpec) assert.deepEqual(result, verdict);
-      else {
-        assert.equal(result.status, 'needs_human');
-        assert.equal(result.summary, uiSpecUnreadMessage);
-        assert.equal(result.blockedOnUiSpec, true);
-      }
+      assert.equal(requests.length, 2);
+      const field = codex ? 'max_output_tokens' : 'max_tokens';
+      assert.equal(requests[0][field], codex ? 12_000 : 24_000);
+      assert.deepEqual(requests[1], {
+        ...requests[0],
+        [field]: codex ? 18_000 : 36_000,
+      });
     });
+  }
+}
+
+for (const agent of ['codex', 'claude']) {
+  for (const mode of ['development', 'review']) {
+    for (const readsSpec of [true, false]) {
+      test(`${agent} ${mode} UI 검증에 읽기 한도를 따로 확보하고 본문 확인을 요구한다 (${readsSpec ? '확인' : '누락'})`, async () => {
+        const codex = agent === 'codex';
+        const verdict =
+          mode === 'development'
+            ? {
+                status: 'completed',
+                title: '🐛 화면: 표시 수정',
+                summary: '표시를 수정합니다.',
+                protectedPaths: [],
+                edits: [
+                  { path: 'src/app/View.tsx', before: 'old', after: 'new' },
+                ],
+              }
+            : { status: 'pass', summary: '검토했습니다.', findings: [] };
+        const text = JSON.stringify(verdict);
+        const done = codex
+          ? {
+              status: 'completed',
+              output: [{ content: [{ type: 'output_text', text }] }],
+            }
+          : { stop_reason: 'end_turn', content: [{ type: 'text', text }] };
+        const args = { path: 'tests/editor.spec.ts', line: 12 };
+        const read = codex
+          ? {
+              status: 'completed',
+              output: [
+                {
+                  type: 'function_call',
+                  name: 'read_file',
+                  arguments: JSON.stringify(args),
+                  call_id: 'read',
+                },
+              ],
+            }
+          : {
+              stop_reason: 'tool_use',
+              content: [
+                {
+                  type: 'tool_use',
+                  id: 'read',
+                  name: 'read_file',
+                  input: args,
+                },
+              ],
+            };
+        const requests = [];
+        let inspected = false;
+        const models = createModels({
+          keys: { codex: 'mock', claude: 'mock' },
+          modelNames: { codex: 'mock', claude: 'mock' },
+          limits: {
+            ...config.limits,
+            turns: 1,
+            reviewTurns: 1,
+            toolCallsTotal: 0,
+          },
+          log: () => {},
+          request: async (_url, init) => {
+            requests.push(JSON.parse(init.body));
+            return Response.json(requests.length === 2 ? read : done);
+          },
+        });
+        const result = await models.run({
+          agent,
+          mode,
+          instructions: 'test',
+          context: '{}',
+          inspect(name, input) {
+            assert.equal(name, 'read_file');
+            assert.deepEqual(input, args);
+            inspected = readsSpec;
+            return inspected ? '12: test(...)' : '본문을 찾을 수 없습니다.';
+          },
+          needsUiSpec: () => !inspected,
+        });
+        assert.equal(requests.length, 3);
+        const schema = codex
+          ? requests[0].text.format.schema
+          : requests[0].output_config.format.schema;
+        assert(
+          Object.hasOwn(
+            schema.properties,
+            mode === 'review' ? 'findings' : 'edits',
+          ),
+        );
+        assert.equal(
+          requests[0][codex ? 'max_output_tokens' : 'max_tokens'],
+          !codex && mode === 'development' ? 24_000 : 12_000,
+        );
+        const noTools = codex ? 'none' : { type: 'none' };
+        assert.deepEqual(requests[0].tool_choice, noTools);
+        assert.deepEqual(
+          requests[1].tools.map(({ name }) => name),
+          ['read_file'],
+        );
+        assert.equal(requests[1].tool_choice, undefined);
+        assert.deepEqual(requests[2].tool_choice, noTools);
+        if (readsSpec) assert.deepEqual(result, verdict);
+        else {
+          assert.equal(result.status, 'needs_human');
+          assert.equal(result.summary, uiSpecUnreadMessage);
+          assert.equal(result.blockedOnUiSpec, true);
+        }
+      });
+    }
   }
 }
 

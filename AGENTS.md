@@ -8,7 +8,7 @@
 - 명세와 다르게 구현해야 하면 이유를 PR에 적고 명세서를 함께 갱신합니다.
 - 기능 브랜치는 `dev`에서 분기하고 PR의 기준 브랜치도 `dev`로 합니다. `main`은 프로덕션 배포 브랜치이며 `dev`에서 merge commit으로만 병합합니다.
 - 패키지 매니저는 pnpm을 사용합니다.
-- 저장소 관리자가 이슈에 붙인 `ai:develop` 라벨은 자동 개발과 검증된 PR의 `dev` squash merge, 이슈 종료를 승인합니다. 자세한 설정과 중단 방법은 [AI 개발 자동화](docs/ai-development.md)를 따릅니다.
+- 저장소 관리자가 이슈에 붙인 개발 승인 라벨(`ai:develop` 또는 `ai:develop:claude`)은 자동 개발과 검증된 PR의 `dev` squash merge, 이슈 종료를 승인합니다. 자세한 설정과 중단 방법은 [AI 개발 자동화](docs/ai-development.md)를 따릅니다.
 - `main`의 CI가 통과하면 GitHub Actions가 태그와 릴리스를 발행합니다. 최신 자동 릴리스 한 건을 유지하고 이전 태그와 수동 릴리스는 보존합니다.
 - `main`과 `dev`는 Vercel 자동 배포를 사용합니다. 같은 저장소의 작업 브랜치는 PR 또는 PR이 닫는 이슈에 `preview` 라벨이 있을 때만 프리뷰를 요청합니다. `preview` 라벨은 사용자가 요청할 때만 붙입니다. PR을 보고할 때 생성된 프리뷰 링크나 생성 상태를 함께 표시합니다.
 

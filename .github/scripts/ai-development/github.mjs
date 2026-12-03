@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { uiSpecUnreadMessage } from './config.mjs';
+import { approvalLabels, uiSpecUnreadMessage } from './config.mjs';
 import {
   appendProgress,
   importLegacyProgress,
@@ -11,7 +11,6 @@ import {
 
 export const repository = 'han41858/money-flow';
 export const baseBranch = 'dev';
-export const approvalLabel = 'ai:develop';
 const stateMarker = '<!-- money-flow-ai-state:';
 const bot = 'github-actions[bot]';
 const api = 'https://api.github.com';
@@ -36,7 +35,7 @@ export function authorized(issue) {
   const labels = issue.labels.map(({ name }) => name);
   return (
     issue.state === 'open' &&
-    labels.includes(approvalLabel) &&
+    approvalLabels.filter((label) => labels.includes(label)).length === 1 &&
     !labels.includes('ai:stop')
   );
 }
@@ -189,6 +188,7 @@ export function canRestartAfterHuman(state, issue, approval, expectedRun) {
           'candidate_incomplete',
           'protected_paths_required',
           'codex_request_limit',
+          'claude_request_limit',
           'development_time_limit',
         ].includes(state.code))) &&
     /^[1-9]\d*$/.test(expectedRun ?? '') &&
@@ -421,7 +421,7 @@ export function createGitHub({
       return (await pages(`/issues/${issue}/events`)).findLast(
         (item) =>
           ['labeled', 'unlabeled'].includes(item.event) &&
-          item.label?.name === approvalLabel,
+          approvalLabels.includes(item.label?.name),
       );
     },
     async assertMaintainer(login) {

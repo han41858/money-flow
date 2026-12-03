@@ -68,3 +68,15 @@ test('실측 최소 요청 수에 못 미치면 새 후보를 시작하지 않�
   budget.beforeRequest('codex');
   assert.throws(() => budget.startCandidate(), { code: 'codex_request_limit' });
 });
+
+test('Claude 개발 경로는 Claude 요청만 개발 한도에 포함한다', () => {
+  const budget = createRepairBudget(100, () => 0, 'claude');
+  for (let i = 0; i < 36; i++) budget.beforeRequest('claude');
+  budget.beforeRequest('codex');
+  assert.throws(() => budget.startCandidate(), {
+    code: 'claude_request_limit',
+  });
+  assert.throws(() => budget.beforeRequest('claude'), {
+    code: 'claude_request_limit',
+  });
+});

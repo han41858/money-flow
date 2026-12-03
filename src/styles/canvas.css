@@ -388,11 +388,6 @@
     visibility: visible;
   }
 }
-.canvas-controls .zoom-reset {
-  width: auto;
-  padding-inline: 5px;
-  font-size: 12px;
-}
 .canvas-controls output {
   font-size: 12px;
   min-width: 38px;

@@ -107,7 +107,7 @@ jobs:
     timeout-minutes: 65
     environment: ai-development
     permissions:
-      actions: read
+      actions: write
       contents: write
       issues: write
       pull-requests: write

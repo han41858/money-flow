@@ -141,7 +141,7 @@ export async function runMergeTurn({
 }) {
   let refreshes = 0;
   if (legacyRefresh) {
-    await refresh();
+    if ((await refresh()) === false) return;
     refreshes++;
   }
   for (;;) {
@@ -150,7 +150,7 @@ export async function runMergeTurn({
       if (completed) return completed;
     } catch (error) {
       if (!staleBase(error) || refreshes >= 2) throw error;
-      await refresh();
+      if ((await refresh()) === false) return;
       refreshes++;
       continue;
     }

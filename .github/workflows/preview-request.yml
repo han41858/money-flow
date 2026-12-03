@@ -1,0 +1,28 @@
+name: Preview request
+
+# Runs the pull request's own definition, so it has no secrets or token
+# permissions. Vercel PR Preview starts from this run's completion on the
+# default branch and decides whether to deploy.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled]
+
+permissions: {}
+
+jobs:
+  request:
+    name: Request preview check
+    if: >-
+      github.repository == 'han41858/money-flow' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'preview') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != 'main' &&
+      github.event.pull_request.head.ref != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: |
+          echo "Preview check requested for PR #$PR_NUMBER at $PR_SHA."
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}

@@ -60,10 +60,12 @@ export async function eligiblePreview(
 
 export async function previewCandidates(github, context) {
   const { owner, repo } = context.repo;
-  const { pull_request: pull, issue } = context.payload;
-  const candidates = new Set();
-  if (pull) {
-    candidates.add(pull.number);
+  const { workflow_run: run, issue } = context.payload;
+  // Pull request number to the HEAD that requested the preview, if any.
+  const candidates = new Map();
+  if (run) {
+    for (const pull of run.pull_requests ?? [])
+      candidates.set(pull.number, run.head_sha);
   } else {
     for await (const prs of pages(
       github,
@@ -75,12 +77,12 @@ export async function previewCandidates(github, context) {
     )) {
       for (const pr of prs)
         if (pr.repository.nameWithOwner === `${owner}/${repo}`)
-          candidates.add(pr.number);
+          candidates.set(pr.number, undefined);
     }
   }
   const result = [];
-  for (const number of candidates) {
-    const pr = await eligiblePreview(github, context.repo, number);
+  for (const [number, sha] of candidates) {
+    const pr = await eligiblePreview(github, context.repo, number, sha);
     if (pr) result.push({ number, sha: pr.head.sha });
   }
   return result;

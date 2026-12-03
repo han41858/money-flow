@@ -34,8 +34,8 @@
 
 ## AI 개발 자동화
 
-- 자동화 도입·수정·검토 시 [ai-native 자동화 지침](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation.md)과 [체크리스트](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation-checklist.md)를 현재 구현과 대조합니다. 해당하는 미충족 항목만 보완하고 Money Flow의 보호 조건과 운영 정책을 유지합니다. 공통 지침을 고칠 필요가 있으면 별도 작업으로 제안합니다.
-- 개발 요구사항은 기본적으로 `ai:develop` 이슈로 진행합니다. [이슈 작성 기준](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation.md#12-자동-개발-issue-작성-기준)에 따라 기존 동작과 새 동작의 적용 범위, 선행 조건, 검증 가능한 완료 기준을 적습니다. 등록만 하거나 시작을 보류하라는 요청이 있으면 승인 라벨 없이 등록합니다.
+- 자동화 도입·수정·검토 시 [ai-native 자동화 지침](https://github.com/han41858/ai-native/blob/38afcdd575d41bfee3f6818e530546d3f5dda073/docs/ai-automation.md)과 [체크리스트](https://github.com/han41858/ai-native/blob/38afcdd575d41bfee3f6818e530546d3f5dda073/docs/ai-automation-checklist.md)를 현재 구현과 대조합니다. 해당하는 미충족 항목만 보완하고 Money Flow의 보호 조건과 운영 정책을 유지합니다. 공통 지침을 고칠 필요가 있으면 별도 작업으로 제안합니다.
+- 개발 요구사항은 기본적으로 `ai:develop` 이슈로 진행합니다. [이슈 작성 기준](https://github.com/han41858/ai-native/blob/38afcdd575d41bfee3f6818e530546d3f5dda073/docs/ai-automation.md#12-자동-개발-issue-작성-기준)에 따라 기존 동작과 새 동작의 적용 범위, 선행 조건, 검증 가능한 완료 기준을 적습니다. 등록만 하거나 시작을 보류하라는 요청이 있으면 승인 라벨 없이 등록합니다.
 - 자동 편집 권한과 검증·재개 절차는 [Money Flow AI 개발 자동화](docs/ai-development.md)를 따릅니다. 상위 추적 이슈에는 개발 승인 라벨을 붙이지 않으며, 구현 하위 이슈에 각각 승인합니다.
 
 ## 검증과 보고
@@ -46,6 +46,8 @@
 
 ## Git과 GitHub
 
+- GitHub Actions의 파일명, Job ID, 환경변수, 스크립트명은 영문으로 유지합니다. 새 워크플로의 `name`, `run-name`, Job `name`은 역할이 드러나도록 한글 중심으로 작성하고, Step 이름에도 한글을 권장합니다. CI, PR, API, Vercel 등 일반 기술 용어와 고유 명칭은 유지합니다.
+- 기존 표시 이름을 바꿀 때는 `workflow_run`, 필수 상태 검사, Ruleset, 스크립트 및 외부 모니터링의 이름 참조를 확인합니다. 필요한 참조를 함께 갱신하고 기존 동작을 검증합니다. 필수 검사 이름 `verify`는 현재 Ruleset과 자동 머지의 계약으로 유지합니다.
 - 기능 추가·개선 후 검증을 거쳐 커밋·푸시하고 PR을 생성하거나 갱신합니다.
 - 하나의 기능·개선을 완성하는 변경은 같은 PR로 묶고, 독립적으로 검토·반영 가능한 기능·개선은 별도 PR로 나눕니다.
 - 기존 PR 범위의 변경은 해당 브랜치에 추가 커밋하고, 별도 PR은 새 브랜치에서 작업합니다.

@@ -64,6 +64,57 @@ test('링크 복사에 성공하면 배치 변경 없이 버튼에 체크를 표
   await expect(button).toBeEnabled();
 });
 
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+]) {
+  test(`${width}×${height}에서 편집·공유 카드의 유형 아이콘을 표시한다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openExample(page);
+
+    const nodes = page.locator('.react-flow__node-money');
+    const salary = nodes.filter({ hasText: '급여 A' });
+    const account = nodes.filter({ hasText: '공동 생활비 통장' });
+    const icon = salary.locator(
+      '.money-node > svg > svg.lucide-banknote-coins',
+    );
+    const trigger = salary.getByRole('button', { name: '수입 유형 수정' });
+
+    async function expectCardIcons() {
+      await expect(icon).toBeVisible();
+      await expect(icon.locator('path').first()).toHaveAttribute(
+        'd',
+        'M11 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4',
+      );
+      await expect(
+        icon.locator('circle[cx="17.5"][cy="16.5"]'),
+      ).toHaveAttribute('r', '4.5');
+      await expect(icon).toHaveAttribute('width', '18');
+      await expect(icon).toHaveAttribute('height', '18');
+      await expect(icon).toHaveAttribute('x', '9');
+      await expect(icon).toHaveAttribute('stroke', '#313849');
+      await expect(account.locator('svg.lucide-landmark')).toBeVisible();
+    }
+
+    await expectCardIcons();
+    await trigger.click();
+    const choices = salary.getByRole('group', { name: '카드 유형' });
+    const income = choices.getByRole('button', { name: '수입', exact: true });
+    await expect(income).toHaveAttribute('aria-pressed', 'true');
+    await income.click();
+    await expect(choices).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(icon).toBeVisible();
+
+    await page.goto(v2Link(example, new URL('/', page.url()).href));
+    await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
+    await expectCardIcons();
+    await expect(trigger).toHaveCount(0);
+  });
+}
+
 test('읽기 전용 공유 화면에서 배율을 직접 입력한다', async ({ page }) => {
   await openExample(page);
   await page.goto(await share(page));

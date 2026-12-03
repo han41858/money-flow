@@ -17,7 +17,7 @@ test('모든 노드·금액·그룹을 순수 SVG로 만들고 XML 문자를 이
     example.edges.length,
   );
   for (const icon of [
-    'arrow-down-left',
+    'banknote-coins',
     'landmark',
     'credit-card',
     'receipt-text',

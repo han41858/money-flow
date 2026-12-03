@@ -397,6 +397,10 @@
   .history-tools .history-button:hover:not(:disabled)::after {
     visibility: visible;
   }
+  .history-tools:has(.history-button:hover:not(:disabled))
+    .history-button:focus-visible:not(:hover)::after {
+    visibility: hidden;
+  }
 }
 /* The top toolbar shows tooltips below the button, aligned to its right edge. */
 .history-tools .history-button {

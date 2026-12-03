@@ -520,6 +520,8 @@ for (const width of [1280, 390]) {
     await sidebar.getByRole('button', { name: '생활비', exact: true }).click();
     await expect(kind).toBeVisible();
     await kind.selectOption({ label: '저축/투자' });
+    await kind.selectOption({ label: '지출' });
+    await kind.selectOption({ label: '저축/투자' });
     await expect(kind).toHaveValue('saving');
     if (mobile && (await inspector.isVisible())) {
       await page.keyboard.press('Escape');
@@ -632,6 +634,17 @@ for (const width of [1280, 390]) {
     await expect(redo).toBeEnabled();
     await expectKind('expense');
     await redo.hover();
+    await expectTooltipInView(redo, redoText);
+
+    await expect(undo).toBeEnabled();
+    await page.mouse.move(0, height - 1);
+    await focusBackTo(redo);
+    await expectTooltipInView(redo, redoText);
+    await undo.hover();
+    await expectTooltipInView(undo, undoText);
+    await expect(redo).toBeFocused();
+    await expect.poll(async () => (await tooltip(redo)).visible).toBe(false);
+    await page.mouse.move(0, height - 1);
     await expectTooltipInView(redo, redoText);
   });
 }

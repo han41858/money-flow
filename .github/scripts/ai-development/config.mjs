@@ -2,9 +2,10 @@ export const config = {
   limits: {
     turns: 15,
     reviewTurns: 15,
-    outputTokens: 12_000,
-    codexRetryOutputTokens: 18_000,
-    codexDevelopmentRequestTimeout: 240_000,
+    reviewOutputTokens: 12_000,
+    developmentOutputTokens: { codex: 12_000, claude: 24_000 },
+    developmentRetryOutputTokens: { codex: 18_000, claude: 36_000 },
+    developmentRequestTimeout: 240_000,
     edits: 25,
     toolCallsPerTurn: 4,
     toolCallsTotal: 24,

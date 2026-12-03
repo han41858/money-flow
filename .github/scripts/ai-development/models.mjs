@@ -49,8 +49,8 @@ export function createModels({
   async function call(agent, body, mode, turn) {
     const isCodex = agent === 'codex';
     const requestTimeout =
-      isCodex && mode === 'development'
-        ? limits.codexDevelopmentRequestTimeout
+      mode === 'development'
+        ? limits.developmentRequestTimeout
         : limits.requestTimeout;
     const name = agents[agent].name;
     const endpoint = isCodex
@@ -190,14 +190,18 @@ export function createModels({
       };
       let toolCalls = 0;
       let retriedOutputLimit = false;
+      const outputTokens =
+        mode === 'development'
+          ? limits.developmentOutputTokens[agent]
+          : limits.reviewOutputTokens;
+      const tokenField = isCodex ? 'max_output_tokens' : 'max_tokens';
+      const retryOutputTokens = limits.developmentRetryOutputTokens[agent];
       async function callTurn(body, turn) {
         const response = await call(agent, body, mode, turn);
-        if (
-          agent !== 'codex' ||
-          mode !== 'development' ||
-          retriedOutputLimit ||
-          response.incomplete_details?.reason !== 'max_output_tokens'
-        )
+        const truncated = isCodex
+          ? response.incomplete_details?.reason === 'max_output_tokens'
+          : response.stop_reason === 'max_tokens';
+        if (mode !== 'development' || retriedOutputLimit || !truncated)
           return response;
 
         retriedOutputLimit = true;
@@ -208,15 +212,15 @@ export function createModels({
             turn,
             diagnostic:
               '출력 토큰 한도에 도달해 같은 요청을 한 번 다시 실행합니다.',
-            outputTokens: limits.outputTokens,
-            retryOutputTokens: limits.codexRetryOutputTokens,
+            outputTokens,
+            retryOutputTokens,
           }),
         );
         // Retry from the same input. A truncated structured response is not
         // part of the conversation and must not reach validation or publishing.
         return call(
           agent,
-          { ...body, max_output_tokens: limits.codexRetryOutputTokens },
+          { ...body, [tokenField]: retryOutputTokens },
           mode,
           turn,
         );
@@ -297,7 +301,7 @@ export function createModels({
                 input,
                 store: false,
                 include: ['reasoning.encrypted_content'],
-                max_output_tokens: limits.outputTokens,
+                max_output_tokens: outputTokens,
                 reasoning: { effort: limits.codexEffort },
                 text: {
                   format: {
@@ -323,7 +327,7 @@ export function createModels({
                 system: taskInstructions,
                 messages:
                   mode === 'review' ? claudeReviewMessages(input) : input,
-                max_tokens: limits.outputTokens,
+                max_tokens: outputTokens,
                 output_config: { format: { type: 'json_schema', schema } },
                 ...(requireResult ? { tool_choice: { type: 'none' } } : {}),
                 tools: Object.entries(availableTools).map(

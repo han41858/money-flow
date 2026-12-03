@@ -253,6 +253,10 @@
   z-index: 4;
   pointer-events: none;
 }
+/* The type picker can extend past the card into the edge and port layers. */
+.flow-area .react-flow__node-money:has(.card-kinds) {
+  z-index: 5 !important;
+}
 .flow-area .node-port {
   right: auto;
   transform: none;

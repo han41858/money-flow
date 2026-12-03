@@ -315,6 +315,52 @@ test('중복 연결을 거부하고 금융사 등록과 연결선 삭제를 각�
   await expect(page.locator('.react-flow__edge')).toHaveCount(6);
 });
 
+test('열린 유형 선택 버튼을 나가는 연결선보다 앞에 표시한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openExample(page, example, { x: 80, y: 80, zoom: 0.77 });
+  const node = page.locator('[data-id="income-a"]');
+  const trigger = node.getByRole('button', { name: '수입 유형 수정' });
+  await trigger.click();
+  const choices = node.getByRole('group', { name: '카드 유형' });
+  await expect(choices.getByRole('button')).toHaveCount(4);
+  const edge = page.locator('.transfer-visual[data-edge-id="salary-a"]');
+  await expect(edge).toBeAttached();
+  // Include the painted stroke in hit testing without changing its appearance.
+  await page.addStyleTag({
+    content:
+      '.transfer-visual[data-edge-id="salary-a"] .transfer-body { pointer-events: stroke; }',
+  });
+  const overlap = await choices.evaluate((panel) => {
+    const path = document.querySelector(
+      '.transfer-visual[data-edge-id="salary-a"] .transfer-body',
+    );
+    if (!path) throw new Error('급여 A의 연결선 경로가 없습니다.');
+    let sharedPoints = 0;
+    let coveredPoints = 0;
+    for (const button of panel.querySelectorAll('button')) {
+      const box = button.getBoundingClientRect();
+      for (let x = Math.ceil(box.left); x < box.right; x++) {
+        for (let y = Math.ceil(box.top); y < box.bottom; y++) {
+          const stack = document.elementsFromPoint(x, y);
+          const stroke = stack.indexOf(path);
+          const control = stack.indexOf(button);
+          if (stroke < 0 || control < 0) continue;
+          sharedPoints++;
+          if (stroke < control) coveredPoints++;
+        }
+      }
+    }
+    return { sharedPoints, coveredPoints };
+  });
+  expect(overlap.sharedPoints).toBeGreaterThan(0);
+  expect(overlap.coveredPoints).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(choices).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 test('카드에서 이름과 유형을 편집하고 연결 제한과 실행 취소를 적용한다', async ({
   page,
 }) => {

@@ -743,6 +743,12 @@ async function resumeReview({ atMergeTurn = false } = {}) {
     state.pendingReview;
   if (
     !atMergeTurn &&
+    event.sender?.login === 'github-actions[bot]' &&
+    !pendingReview
+  )
+    throw new Stop('자동 보완에 예약된 리뷰 상태를 확인할 수 없습니다.');
+  if (
+    !atMergeTurn &&
     (env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
       event.inputs?.phase !== 'review' ||
       (!pendingReview && !canResumeReview(state, issueNumber, expectedHead)))
@@ -1067,8 +1073,9 @@ async function main() {
   }
   const schedulerDispatch =
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-    ['dependency', 'refresh'].includes(event.inputs?.phase) &&
-    event.sender.login === 'github-actions[bot]';
+    event.sender.login === 'github-actions[bot]' &&
+    (['dependency', 'refresh'].includes(event.inputs?.phase) ||
+      (event.inputs?.phase === 'review' && Boolean(event.inputs.expected_run)));
   if (!schedulerDispatch && !ciEvent)
     await gh.assertMaintainer(event.sender.login);
   if (

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  cohortIncludes,
   failureCategory,
   failureCause,
   manualResume,
@@ -346,5 +347,37 @@ test('초기화 도중의 GitHub 전송 오류는 일시 오류로 셈한다', (
       cause: 'github_transport',
     }),
     'transient',
+  );
+});
+
+test('종료일 집계는 기간 전에 생성됐어도 기간 안에 완료된 이슈를 포함한다', () => {
+  const cutoff = '2026-12-01T00:00:00Z';
+  const issue = {
+    created_at: '2026-11-01T00:00:00Z',
+    closed_at: cutoff,
+    state: 'closed',
+    state_reason: 'completed',
+  };
+  assert.equal(cohortIncludes(issue, cutoff, true), true);
+  assert.equal(cohortIncludes(issue, cutoff, false), false);
+  assert.equal(
+    cohortIncludes({ ...issue, state: 'open' }, cutoff, true),
+    false,
+  );
+  assert.equal(
+    cohortIncludes({ ...issue, state_reason: 'not_planned' }, cutoff, true),
+    false,
+  );
+  assert.equal(
+    cohortIncludes({ ...issue, closed_at: null }, cutoff, true),
+    false,
+  );
+  assert.equal(
+    cohortIncludes({ ...issue, closed_at: issue.created_at }, cutoff, true),
+    false,
+  );
+  assert.equal(
+    cohortIncludes({ ...issue, pull_request: {} }, cutoff, true),
+    false,
   );
 });

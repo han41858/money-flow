@@ -47,7 +47,7 @@ Firestore 규칙은 검증된 Google 이메일과 승인된 UID를 확인하고,
    npx --yes --ignore-scripts firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes --project "$MONEY_FLOW_FIREBASE_PROJECT_ID"
    ```
 
-2. 위의 웹 앱 설정 네 값을 Vercel에 등록한 뒤 해당 환경을 배포합니다. `dev`는 Preview에서 `dev` 브랜치를 지정하고, `main`은 Production에 설정합니다.
+2. 위의 웹 앱 설정 네 값을 Vercel에 등록한 뒤 해당 환경을 배포합니다. PROD에는 Production 값을 사용하고, 라벨 기반 PR 프리뷰에는 Preview 값을 사용합니다. Firestore 규칙에 의존하는 앱 변경은 기존 앱과 호환되는 규칙을 먼저 배포·검증한 뒤 머지하거나, 새 앱이 현재 PROD 규칙에서도 동작하도록 작성합니다.
 3. Firebase Console의 **Authentication → Users**에서 허용할 계정의 UID를 확인합니다. 목록에 계정이 없으면 대상 환경에서 Google로 로그인한 뒤 확인합니다.
 4. **Firestore Database → Data**에서 `cloudAccess` 컬렉션에 문서를 추가합니다. **문서 ID**는 해당 UID이고, 필드는 **`enabled`**, 타입은 **boolean**, 값은 **`true`**입니다. 프로젝트마다 해당 프로젝트의 UID를 사용합니다.
 5. 승인된 계정으로 두 기기에서 저장·열기·수정을 확인합니다. 미승인 계정에는 로그인 후 승인 필요 안내가 표시됩니다.

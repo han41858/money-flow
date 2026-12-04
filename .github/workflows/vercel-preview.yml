@@ -1,6 +1,10 @@
-name: Vercel PR Preview
+name: Vercel 프리뷰 배포
+run-name: >-
+  Vercel 프리뷰 배포 ·
+  ${{ github.event_name == 'issues' && format('이슈 #{0}', github.event.issue.number) ||
+      github.event.workflow_run.head_branch }}
 
-# Pull request events start the Preview request workflow, which runs the pull
+# Pull request events start the Vercel 프리뷰 요청 workflow, which runs the pull
 # request's own definition without secrets. This workflow runs from the default
 # branch on its completion, so only the trusted definition can use VERCEL_TOKEN.
 # The deploy step checks the pull request's repository, label and HEAD again.
@@ -8,7 +12,8 @@ on:
   issues:
     types: [labeled]
   workflow_run:
-    workflows: [Preview request]
+    # 이름 변경 전에 시작한 요청과 기존 PR 브랜치의 요청도 수신합니다.
+    workflows: [Vercel 프리뷰 요청, Preview request]
     types: [completed]
 
 permissions:
@@ -18,7 +23,7 @@ permissions:
 
 jobs:
   eligible:
-    name: Check preview eligibility
+    name: 프리뷰 배포 대상 확인
     if: >-
       github.repository == 'han41858/money-flow' &&
       ((github.event_name == 'issues' && github.event.label.name == 'preview') ||
@@ -43,7 +48,8 @@ jobs:
             return previewCandidates(github, context);
 
   preview:
-    name: Preview PR #${{ matrix.pr.number }}
+    name: >-
+      프리뷰 배포 · PR #${{ matrix.pr.number }}
     needs: eligible
     if: needs.eligible.outputs.prs != '' && needs.eligible.outputs.prs != '[]'
     strategy:

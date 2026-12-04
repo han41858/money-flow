@@ -68,14 +68,11 @@ import {
 const env = process.env;
 const mode = process.argv[2];
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
-const pullIssue = /^ai\/issue-([1-9]\d*)$/.exec(
-  event.pull_request?.head.ref ?? '',
-)?.[1];
 const ciEvent = env.GITHUB_EVENT_NAME === 'workflow_run';
 const issueNumber = Number(
   ciEvent
     ? ciIssue(event.workflow_run)
-    : (event.issue?.number ?? event.inputs?.issue ?? pullIssue),
+    : (event.issue?.number ?? event.inputs?.issue),
 );
 const gh = createGitHub({
   token: env.GH_TOKEN,
@@ -153,7 +150,7 @@ async function assertApproval() {
 
 class BaseChanged extends Stop {
   constructor() {
-    super('dev가 바뀌었습니다. 최신 기준에서 검토가 필요합니다.');
+    super('main가 바뀌었습니다. 최신 기준에서 검토가 필요합니다.');
   }
 }
 
@@ -307,9 +304,9 @@ async function develop() {
     throw new Stop('ai-development 환경에 AI_AUTOMATION_TOKEN을 등록하세요.');
   const base = env.GITHUB_SHA;
   if (!sha.test(base ?? ''))
-    throw new Stop('실행 기준 dev 커밋을 확인할 수 없습니다.');
+    throw new Stop('실행 기준 main 커밋을 확인할 수 없습니다.');
   if (dependencyResume && (await gh.ref(baseBranch)) !== base)
-    throw new DependencyBaseChanged('대기 중 dev가 갱신되었습니다.');
+    throw new DependencyBaseChanged('대기 중 main가 갱신되었습니다.');
   const branch = `ai/issue-${issueNumber}`;
   if (await gh.ref(branch))
     throw new Stop('기존 작업 브랜치가 있어 자동으로 덮어쓸 수 없습니다.');
@@ -341,7 +338,7 @@ async function develop() {
     await gh.record(
       state,
       'waiting_dependency',
-      `선행 작업(${pending.map(({ kind, number }) => `${kind} #${number}`).join(', ')})의 dev 반영을 기다립니다.`,
+      `선행 작업(${pending.map(({ kind, number }) => `${kind} #${number}`).join(', ')})의 main 반영을 기다립니다.`,
     );
     appendFileSync(env.GITHUB_OUTPUT, `waiting_issue=${issueNumber}\n`);
     return;
@@ -422,7 +419,7 @@ async function develop() {
     state,
     'developing',
     dependencyResume
-      ? '선행 작업의 dev 반영을 확인하여 개발을 자동으로 재개합니다.'
+      ? '선행 작업의 main 반영을 확인하여 개발을 자동으로 재개합니다.'
       : '격리 검증 환경을 준비합니다.',
   );
   initializationStage = '격리 검사 환경 준비';
@@ -784,7 +781,7 @@ async function resumeReview({ atMergeTurn = false } = {}) {
   const base =
     atMergeTurn || expectedHead ? await gh.ref(baseBranch) : state.base;
   if (!sha.test(base ?? ''))
-    throw new Stop('검토할 dev 커밋을 확인할 수 없습니다.');
+    throw new Stop('검토할 main 커밋을 확인할 수 없습니다.');
   fetchCommit(base);
   if (atMergeTurn) {
     const checkout = gitText(['rev-parse', 'HEAD']);
@@ -1006,6 +1003,9 @@ async function completeMergeTurn() {
     throw new Stop('현재 HEAD에 자동 머지에 사용할 리뷰 승인이 없습니다.');
   }
 
+  if (!env.AI_AUTOMATION_TOKEN)
+    throw new Stop('main 자동 머지에는 AI_AUTOMATION_TOKEN이 필요합니다.');
+
   let ciDeadline = Math.min(developmentDeadline, Date.now() + 10 * 60_000);
   return runMergeTurn({
     legacyRefresh,
@@ -1023,13 +1023,13 @@ async function completeMergeTurn() {
       if (Date.now() >= developmentDeadline - 12 * 60_000)
         throw new RepairLimit(
           'development_time_limit',
-          '최신 dev를 재검증할 시간이 부족합니다.',
+          '최신 main를 재검증할 시간이 부족합니다.',
         );
       await guard({ allowBaseChange: true });
       await gh.record(
         state,
         'reviewing',
-        '병합 차례에 최신 dev를 반영하고 재검증합니다.',
+        '병합 차례에 최신 main를 반영하고 재검증합니다.',
       );
       if (!(await resumeReview({ atMergeTurn: true }))) return false;
       ciDeadline = Math.min(developmentDeadline, Date.now() + 10 * 60_000);
@@ -1050,17 +1050,9 @@ async function completeMergeTurn() {
 }
 
 async function main() {
-  // A merged pull request runs on its merge ref, but the job checks out dev and
-  // only synchronizes state or rescans dependents.
-  const mergedPull =
-    env.GITHUB_EVENT_NAME === 'pull_request' &&
-    event.action === 'closed' &&
-    event.pull_request?.merged === true &&
-    event.pull_request.base.ref === baseBranch &&
-    ['sync', 'scan-dependencies'].includes(mode);
   if (
     env.GITHUB_REPOSITORY !== repository ||
-    (env.GITHUB_REF !== 'refs/heads/dev' && !mergedPull)
+    env.GITHUB_REF !== 'refs/heads/main'
   )
     throw new Stop('실행 저장소 또는 브랜치가 잘못됐습니다.');
   if (mode === 'scan-dependencies') {
@@ -1119,13 +1111,7 @@ async function main() {
   if (mode === 'resume-review') return resumeReview();
   if (mode === 'develop') return develop();
   if (mode === 'sync') {
-    if (
-      env.GITHUB_EVENT_NAME !== 'workflow_dispatch' &&
-      (env.GITHUB_EVENT_NAME !== 'pull_request' ||
-        state?.pr !== event.pull_request?.number ||
-        !event.pull_request?.merged)
-    )
-      return;
+    if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return;
     await createCompletion({
       gh,
       state,
@@ -1134,8 +1120,7 @@ async function main() {
       guard,
       assertApproval,
     }).syncManualMerge();
-    if (env.GITHUB_EVENT_NAME === 'workflow_dispatch')
-      await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
+    await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
     return;
   }
   const completed = await completeMergeTurn();
@@ -1161,7 +1146,7 @@ try {
     );
     const next =
       status === 'waiting_dependency'
-        ? '다음 예약 실행에서 최신 dev를 기준으로 다시 시도합니다.'
+        ? '다음 예약 실행에서 최신 main를 기준으로 다시 시도합니다.'
         : '문제를 해결한 뒤 같은 개발 승인 라벨을 다시 붙여 승인하세요.';
     await gh.record(state, status, `${message} ${next}`, code).catch(() => {});
   } else if (

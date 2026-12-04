@@ -22,10 +22,10 @@ test('기준 갱신은 두 변경을 보존하고 충돌과 이력 재작성을 
   const base = commit('candidate.txt', 'original\n');
   const candidate = commit('candidate.txt', 'candidate\n');
   git('checkout', '--detach', base);
-  const latest = commit('dev.txt', 'latest\n');
+  const latest = commit('main.txt', 'latest\n');
   const tree = cleanMergeTree(base, candidate, latest, cwd);
   assert.equal(git('show', tree + ':candidate.txt'), 'candidate');
-  assert.equal(git('show', tree + ':dev.txt'), 'latest');
+  assert.equal(git('show', tree + ':main.txt'), 'latest');
   assert.equal(git('rev-parse', 'HEAD'), latest);
 
   const conflicting = commit('candidate.txt', 'conflict\n');

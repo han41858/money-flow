@@ -32,7 +32,7 @@ const branch = 'ai/issue-165';
 const issue = { number: 165, state: 'open', title: '썸네일', body: '요구 사항', labels: [{ name: 'ai:develop' }] };
 const pull = {
   number: 166, state: 'open', title: '썸네일', body: '<!-- money-flow-ai-issue:165 -->',
-  base: { ref: 'dev', repo: { full_name: repository } },
+  base: { ref: 'main', repo: { full_name: repository } },
   head: { sha: head, ref: branch, repo: { full_name: repository } },
 };
 const state = {
@@ -50,13 +50,13 @@ const routes = {
   '/issues/165/events': [{ id: 1, event: 'labeled', label: { name: 'ai:develop' } }],
   '/environments/ai-development': { deployment_branch_policy: { custom_branch_policies: true } },
   '/environments/ai-development/deployment-branch-policies': {
-    total_count: 1, branch_policies: [{ name: 'dev', type: 'branch' }],
+    total_count: 1, branch_policies: [{ name: 'main', type: 'branch' }],
   },
-  '/rules/branches/dev': [{ type: 'required_status_checks', parameters: {
+  '/rules/branches/main': [{ type: 'required_status_checks', parameters: {
     strict_required_status_checks_policy: true,
     required_status_checks: [{ context: 'verify', integration_id: 15368 }],
   }}],
-  '/git/ref/heads/dev': { object: { sha: base } },
+  '/git/ref/heads/main': { object: { sha: base } },
   '/pulls/166': pull,
 };
 globalThis.fetch = async (url) => {
@@ -99,7 +99,7 @@ syncBuiltinESMExports();
         GITHUB_EVENT_PATH: 'event.json',
         GITHUB_EVENT_NAME: 'workflow_dispatch',
         GITHUB_REPOSITORY: 'han41858/money-flow',
-        GITHUB_REF: 'refs/heads/dev',
+        GITHUB_REF: 'refs/heads/main',
         GITHUB_SHA: 'a'.repeat(40),
         GITHUB_RUN_ID: '1',
       },

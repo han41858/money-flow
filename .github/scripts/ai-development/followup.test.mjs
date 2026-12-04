@@ -4,7 +4,7 @@ import {
   ciIssue,
   cleanupBranch,
   createCompletion,
-  isTrackedDevMerge,
+  isTrackedMainMerge,
   readyToComplete,
   runMergeTurn,
 } from './completion.mjs';
@@ -28,7 +28,7 @@ const base = 'b'.repeat(40);
 const branch = 'ai/issue-10';
 const pull = {
   merged: true,
-  base: { ref: 'dev', repo: { full_name: repository } },
+  base: { ref: 'main', repo: { full_name: repository } },
   head: { ref: branch, sha: head, repo: { full_name: repository } },
 };
 
@@ -83,7 +83,7 @@ test('병합한 동일 HEAD의 브랜치만 원격 HEAD 조건을 전달해 삭�
   assert.match(
     await cleanupBranch(
       gh,
-      { ...pull, head: { ...pull.head, ref: 'dev' } },
+      { ...pull, head: { ...pull.head, ref: 'main' } },
       state,
       remove,
     ),
@@ -91,7 +91,7 @@ test('병합한 동일 HEAD의 브랜치만 원격 HEAD 조건을 전달해 삭�
   );
 });
 
-test('선행 이슈 재개에서 dev 갱신만 제한적으로 다시 시도한다', () => {
+test('선행 이슈 재개에서 main 갱신만 제한적으로 다시 시도한다', () => {
   const waitingState = {};
   const retry = { status: 'waiting_dependency', code: 'dependency_dev_moved' };
   const blocked = { status: 'needs_human', code: 'dependency_blocked' };
@@ -116,7 +116,7 @@ const waiting = {
   approval: approval.id,
 };
 
-test('외부 종료·dev 병합과 자동 완료에서 후속 검사를 시작한다', () => {
+test('외부 종료와 자동 완료에서 후속 검사를 시작한다', () => {
   const event = { repository: { full_name: repository } };
   assert.deepEqual(dependencyScan('workflow_run', event, { completed: '3' }), {
     completed: 3,
@@ -132,18 +132,6 @@ test('외부 종료·dev 병합과 자동 완료에서 후속 검사를 시작�
       {},
     ),
     { completed: 3 },
-  );
-  assert.deepEqual(
-    dependencyScan(
-      'pull_request',
-      {
-        ...event,
-        action: 'closed',
-        pull_request: { merged: true, base: { ref: 'dev' } },
-      },
-      {},
-    ),
-    {},
   );
   assert.deepEqual(dependencyScan('schedule', event, {}), {});
   assert.deepEqual(
@@ -220,11 +208,11 @@ test('선행 이슈와 PR은 각각 한 줄로 선언하고 중복은 한 번만
 const manualPullIssue = { ...issue, body: '선행 PR: #8' };
 const mergedManualPull = {
   merged: true,
-  base: { ref: 'dev', repo: { full_name: repository } },
+  base: { ref: 'main', repo: { full_name: repository } },
   merge_commit_sha: head,
 };
 
-test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 모두 확인한다', async () => {
+test('선행 이슈는 완료 상태와 같은 저장소 main 병합 커밋을 모두 확인한다', async () => {
   const gh = {
     repo: async (path) =>
       path === '/issues/3'
@@ -238,7 +226,7 @@ test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 �
               nodes: [
                 {
                   merged: true,
-                  baseRefName: 'dev',
+                  baseRefName: 'main',
                   repository: { nameWithOwner: repository },
                   mergeCommit: { oid: head },
                 },
@@ -286,7 +274,7 @@ test('선행 이슈는 완료 상태와 같은 저장소 dev 병합 커밋을 �
   );
 });
 
-test('수동 선행 PR은 현재 dev에 병합이 포함돼야 한다', async () => {
+test('수동 선행 PR은 현재 main에 병합이 포함돼야 한다', async () => {
   const gh = {
     repo: async (path) => {
       assert.equal(path, '/pulls/8');
@@ -296,10 +284,13 @@ test('수동 선행 PR은 현재 dev에 병합이 포함돼야 한다', async ()
   const pending = [{ kind: 'PR', number: 8 }];
   for (const pull of [
     { ...mergedManualPull, merged: false },
-    { ...mergedManualPull, base: { ...mergedManualPull.base, ref: 'main' } },
     {
       ...mergedManualPull,
-      base: { ref: 'dev', repo: { full_name: 'another/repo' } },
+      base: { ...mergedManualPull.base, ref: 'unrelated' },
+    },
+    {
+      ...mergedManualPull,
+      base: { ref: 'main', repo: { full_name: 'another/repo' } },
     },
     { ...mergedManualPull, merge_commit_sha: null },
   ]) {
@@ -323,7 +314,7 @@ test('수동 선행 PR은 현재 dev에 병합이 포함돼야 한다', async ()
         {
           repo: async (path) => {
             if (path === '/pulls/8') return gh.repo(path);
-            assert.equal(path, `/compare/${head}...dev`);
+            assert.equal(path, `/compare/${head}...main`);
             return { merge_base_commit: { sha: mergeBase } };
           },
         },
@@ -398,7 +389,7 @@ test('후속 재개는 원래 승인과 범위가 유지된 대기 이슈에만 
               nodes: [
                 {
                   merged: true,
-                  baseRefName: 'dev',
+                  baseRefName: 'main',
                   repository: { nameWithOwner: repository },
                   mergeCommit: { oid: head },
                 },
@@ -415,7 +406,7 @@ test('후속 재개는 원래 승인과 범위가 유지된 대기 이슈에만 
   currentState = { ...waiting, status: 'developing' };
   await dispatchReadyDependencies(gh);
   assert.deepEqual(calls, [
-    { ref: 'dev', inputs: { issue: '10', phase: 'dependency' } },
+    { ref: 'main', inputs: { issue: '10', phase: 'dependency' } },
   ]);
 });
 
@@ -438,7 +429,7 @@ test('수동 PR 병합 이벤트는 선행 조건을 모두 충족한 경우에�
         };
       if (path === '/pulls/8')
         return { ...mergedManualPull, merged: manualPullMerged };
-      if (path === `/compare/${head}...dev`)
+      if (path === `/compare/${head}...main`)
         return { merge_base_commit: { sha: head } };
       assert.equal(path, '/actions/workflows/ai-development.yml/dispatches');
       dispatches.push(request.data);
@@ -451,7 +442,7 @@ test('수동 PR 병합 이벤트는 선행 조건을 모두 충족한 경우에�
               nodes: [
                 {
                   merged: true,
-                  baseRefName: 'dev',
+                  baseRefName: 'main',
                   repository: { nameWithOwner: repository },
                   mergeCommit: { oid: head },
                 },
@@ -462,39 +453,30 @@ test('수동 PR 병합 이벤트는 선행 조건을 모두 충족한 경우에�
       },
     }),
   };
-  const scan = dependencyScan(
-    'pull_request',
-    {
-      repository: { full_name: repository },
-      action: 'closed',
-      pull_request: mergedManualPull,
-    },
-    {},
-  );
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   dependencyClosed = true;
   await dispatchReadyDependencies(gh, { completed: 3 });
   dependencyClosed = false;
   manualPullMerged = true;
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   dependencyClosed = true;
   currentIssue = { ...currentIssue, labels: [] };
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   assert.deepEqual(dispatches, []);
 
   currentIssue = { ...currentIssue, labels: issue.labels };
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   currentState = { ...currentState, status: 'developing' };
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   assert.deepEqual(dispatches, [
-    { ref: 'dev', inputs: { issue: '10', phase: 'dependency' } },
+    { ref: 'main', inputs: { issue: '10', phase: 'dependency' } },
   ]);
 
   currentIssue = manualPullIssue;
   currentState = { ...waiting, issueHash: fingerprint(currentIssue) };
   await dispatchReadyDependencies(gh, { completed: 8 });
   assert.equal(dispatches.length, 1);
-  await dispatchReadyDependencies(gh, scan);
+  await dispatchReadyDependencies(gh);
   assert.equal(dispatches.length, 2);
 });
 
@@ -522,26 +504,28 @@ test('중단된 기존 PR의 새 HEAD는 전체 SHA를 지정해야만 리뷰 �
   assert(!canResumeReview({ ...state, status: 'completed' }, 10, base));
 });
 
-test('수동 병합은 추적 중인 PR과 dev 병합 커밋을 대조한다', async () => {
+test('수동 병합은 추적 중인 PR과 main 병합 커밋을 대조한다', async () => {
   const state = { issue: 10, pr: 20, branch, head: base };
   const merged = {
     ...pull,
     number: 20,
     body: '<!-- money-flow-ai-issue:10 -->',
-    base: { ref: 'dev', repo: { full_name: repository } },
+    base: { ref: 'main', repo: { full_name: repository } },
     merge_commit_sha: head,
   };
   const gh = { repo: async () => ({ merge_base_commit: { sha: head } }) };
-  assert(await isTrackedDevMerge(gh, merged, state));
-  assert(!(await isTrackedDevMerge(gh, { ...merged, merged: false }, state)));
+  assert(await isTrackedMainMerge(gh, merged, state));
+  assert(!(await isTrackedMainMerge(gh, { ...merged, merged: false }, state)));
   assert(
-    !(await isTrackedDevMerge(
+    !(await isTrackedMainMerge(
       { repo: async () => ({ merge_base_commit: { sha: base } }) },
       merged,
       state,
     )),
   );
-  await assert.rejects(isTrackedDevMerge(gh, { ...merged, number: 21 }, state));
+  await assert.rejects(
+    isTrackedMainMerge(gh, { ...merged, number: 21 }, state),
+  );
 });
 
 test('CI 완료는 동일 PR에서 리뷰 승인된 HEAD만 재개한다', () => {
@@ -551,7 +535,7 @@ test('CI 완료는 동일 PR에서 리뷰 승인된 HEAD만 재개한다', () =>
     head_branch: 'ai/issue-12',
     head_sha: 'a'.repeat(40),
     head_repository: { full_name: repository },
-    pull_requests: [{ number: 26, base: { ref: 'dev' } }],
+    pull_requests: [{ number: 26, base: { ref: 'main' } }],
   };
   const state = {
     status: 'waiting_ci',
@@ -611,7 +595,7 @@ test('CI 실행 중에는 바로 반환하고 완료된 현재 시도의 verify�
       if (path === '/pulls/26')
         return {
           number: 26,
-          base: { ref: 'dev', repo: { full_name: repository } },
+          base: { ref: 'main', repo: { full_name: repository } },
           head: { ref: branch, sha: head, repo: { full_name: repository } },
           body: issueMarker(10),
         };
@@ -640,7 +624,7 @@ test('CI 실행 중에는 바로 반환하고 완료된 현재 시도의 verify�
   assert.deepEqual(actions, ['ci_failed']);
 });
 
-test('자동 완료는 dev 머지와 완료 종료를 확인한 뒤에만 후속 검사에 번호를 전달한다', async () => {
+test('자동 완료는 main 머지와 완료 종료를 확인한 뒤에만 후속 검사에 번호를 전달한다', async () => {
   const state = {
     issue: 10,
     pr: 26,
@@ -682,7 +666,7 @@ test('자동 완료는 dev 머지와 완료 종료를 확인한 뒤에만 후속
 
 test('병합 차례에서만 기준을 갱신하고 새 CI를 기다린 뒤 한 번 병합한다', async () => {
   const events = [];
-  const stale = new Error('dev changed');
+  const stale = new Error('main changed');
   let refreshed = false;
   let ciReady = false;
   const completed = await runMergeTurn({
@@ -730,7 +714,7 @@ test('현재 기준을 그대로 사용하고 CI 시간 초과 시 차례를 넘
 });
 
 test('기준 갱신 횟수 한도와 일반 실패는 병합을 막는다', async () => {
-  const stale = new Error('dev changed');
+  const stale = new Error('main changed');
   const conflict = new Error('merge conflict');
   let refreshes = 0;
   const attempt = (error) =>
@@ -756,7 +740,7 @@ test('병합 차례에 리뷰 보완이 예약되면 CI 대기 없이 차례를 
   await runMergeTurn({
     complete: async () => {
       checked++;
-      throw new Error('dev 변경');
+      throw new Error('main 변경');
     },
     staleBase: () => true,
     refresh: async () => false,

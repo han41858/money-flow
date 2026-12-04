@@ -6,7 +6,7 @@ import {
   repository,
   Stop,
 } from './github.mjs';
-import { mergedIntoDev } from './completion.mjs';
+import { mergedIntoMain } from './completion.mjs';
 
 export function dependencyReferences(issue) {
   const references = new Map();
@@ -56,16 +56,16 @@ export async function issueClosingPull(gh, dependency) {
   for (const pull of pulls) {
     if (
       pull.merged &&
-      pull.baseRefName === baseBranch &&
+      [baseBranch, 'dev'].includes(pull.baseRefName) &&
       pull.repository.nameWithOwner === repository &&
-      (await mergedIntoDev(gh, pull.mergeCommit?.oid))
+      (await mergedIntoMain(gh, pull.mergeCommit?.oid))
     )
       return pull;
   }
   return null;
 }
 
-async function pullMergedInDev(gh, number) {
+async function pullMergedInMain(gh, number) {
   let pull;
   try {
     pull = await gh.repo(`/pulls/${number}`);
@@ -76,15 +76,15 @@ async function pullMergedInDev(gh, number) {
   }
   if (
     !pull.merged ||
-    pull.base?.ref !== baseBranch ||
+    ![baseBranch, 'dev'].includes(pull.base?.ref) ||
     pull.base.repo?.full_name !== repository
   )
     return false;
 
   try {
-    return await mergedIntoDev(gh, pull.merge_commit_sha);
+    return await mergedIntoMain(gh, pull.merge_commit_sha);
   } catch (error) {
-    // A merged commit can become unreachable from dev after a history rewrite.
+    // A merged commit can become unreachable from main after a history rewrite.
     if (error.status === 404) return false;
     throw error;
   }
@@ -104,7 +104,7 @@ export async function pendingDependencies(
             ...(await gh.repo(`/issues/${number}`)),
             number,
           })
-        : await pullMergedInDev(gh, number);
+        : await pullMergedInMain(gh, number);
     if (!ready) pending.push(reference);
   }
   return pending;
@@ -150,13 +150,6 @@ export function dependencyScan(eventName, event, { completed, waiting }) {
     event.issue.number > 0
   )
     return { completed: event.issue.number };
-  if (
-    eventName === 'pull_request' &&
-    event.action === 'closed' &&
-    event.pull_request?.merged &&
-    event.pull_request.base.ref === baseBranch
-  )
-    return {};
   return null;
 }
 

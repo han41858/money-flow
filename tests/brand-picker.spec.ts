@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { example } from '../src/app/example';
-import { openExample } from './exampleFixture';
+import { chooseSavedFlow, openExample } from './exampleFixture';
 import { selectNode } from './gestures';
 
 for (const width of [1280, 390]) {
@@ -131,3 +131,163 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미지정 색상을 복원한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openExample(page, {
+    ...example,
+    groups: [],
+    customInstitutions: [],
+    nodes: [
+      { id: 'pay', type: 'income', name: '급여', position: { x: 0, y: 100 } },
+      {
+        id: 'bank',
+        type: 'account',
+        name: '입금 계좌',
+        position: { x: 180, y: 100 },
+      },
+      {
+        id: 'bill',
+        type: 'expense',
+        category: 'consumption',
+        name: '생활비',
+        position: { x: 360, y: 0 },
+      },
+      {
+        id: 'irp-one',
+        type: 'expense',
+        category: 'saving',
+        name: 'IRP',
+        position: { x: 360, y: 100 },
+      },
+      {
+        id: 'irp-two',
+        type: 'expense',
+        category: 'saving',
+        name: 'IRP',
+        position: { x: 360, y: 200 },
+      },
+    ],
+    edges: [
+      {
+        id: 'salary',
+        source: 'pay',
+        target: 'bank',
+        min: 3000000,
+        max: 3000000,
+      },
+      {
+        id: 'living',
+        source: 'bank',
+        target: 'bill',
+        min: 1000000,
+        max: 1000000,
+      },
+      {
+        id: 'saving-one',
+        source: 'bank',
+        target: 'irp-one',
+        min: 200000,
+        max: 200000,
+      },
+      {
+        id: 'saving-two',
+        source: 'bank',
+        target: 'irp-two',
+        min: 300000,
+        max: 300000,
+      },
+    ],
+  });
+
+  const node = (id: string) =>
+    page.locator(`.react-flow__node-money[data-id="${id}"]`);
+  const fill = (id: string) => node(id).locator('.money-node > svg > rect');
+  const panel = page.getByRole('complementary', { name: '속성 패널' });
+  const trigger = panel.getByRole('button', { name: /^금융사 / });
+  const search = panel.getByPlaceholder('금융사 이름 검색');
+  const list = panel.getByRole('listbox', { name: '금융사 목록' });
+  const metrics = page.locator('#editor-main > .metrics .metric strong');
+  const flows = [
+    { id: 'pay', name: '급여', fallback: '#e2f5ee' },
+    { id: 'bill', name: '생활비', fallback: '#f2f3f5' },
+    { id: 'irp-one', name: 'IRP', fallback: '#ecf5e6' },
+  ];
+
+  async function chooseBrand(name: string) {
+    await trigger.click();
+    await search.fill(name);
+    await list.getByRole('option', { name, exact: true }).click();
+  }
+
+  for (const { id, fallback } of flows) {
+    await expect(fill(id)).toHaveAttribute('fill', fallback);
+  }
+  await expect(fill('irp-two')).toHaveAttribute('fill', '#ecf5e6');
+  await expect(metrics.first()).toBeVisible();
+  const monthlyAmounts = await metrics.allTextContents();
+
+  await selectNode(node('bank'));
+  await chooseBrand('KB국민은행');
+  await expect(fill('bank')).toHaveAttribute('fill', '#ffebc4');
+
+  for (const { id, name } of flows) {
+    await selectNode(node(id));
+    await expect(trigger).toHaveText('금융사 선택');
+    await chooseBrand('KB국민은행');
+    await expect(trigger).toHaveText('KB국민은행');
+    await expect(fill(id)).toHaveAttribute('fill', '#ffebc4');
+    await expect(node(id).locator('.money-node > svg > text')).toHaveText(name);
+  }
+
+  await selectNode(node('irp-two'));
+  await chooseBrand('카카오뱅크');
+  await expect(fill('irp-two')).toHaveAttribute('fill', '#fff5b0');
+  await expect(fill('irp-one')).toHaveAttribute('fill', '#ffebc4');
+  await expect(node('irp-two').locator('.money-node > svg > text')).toHaveText(
+    'IRP',
+  );
+  await expect(panel.getByLabel('분류')).toHaveValue('saving');
+
+  await trigger.click();
+  await search.fill('KB국민은행');
+  await search.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(trigger).toHaveText('카카오뱅크');
+  await expect(fill('irp-two')).toHaveAttribute('fill', '#fff5b0');
+
+  await trigger.click();
+  await panel.getByRole('button', { name: '+ 새 금융사 등록' }).click();
+  await panel.getByLabel('새 금융사 이름').fill('테스트 증권');
+  await panel.getByLabel('대표 색상').fill('#6e32ad');
+  await panel.getByRole('button', { name: '등록 후 적용' }).click();
+  await expect(trigger).toHaveText('테스트 증권');
+  await expect(fill('irp-two')).toHaveAttribute('fill', '#ebe2f4');
+  await expect(node('irp-two')).not.toContainText('테스트 증권');
+  await expect(metrics).toHaveText(monthlyAmounts);
+
+  await expect(
+    page.getByRole('status').filter({ hasText: '이 브라우저에 저장됨' }),
+  ).toBeVisible();
+  await page.reload();
+  await chooseSavedFlow(page, example.name);
+  await expect(metrics).toHaveText(monthlyAmounts);
+  await expect(fill('bank')).toHaveAttribute('fill', '#ffebc4');
+
+  await selectNode(node('irp-two'));
+  await expect(trigger).toHaveText('테스트 증권');
+  await expect(fill('irp-two')).toHaveAttribute('fill', '#ebe2f4');
+  await expect(panel.getByLabel('분류')).toHaveValue('saving');
+
+  for (const { id, fallback } of flows) {
+    await selectNode(node(id));
+    await expect(trigger).toHaveText('KB국민은행');
+    await expect(fill(id)).toHaveAttribute('fill', '#ffebc4');
+    await chooseBrand('미지정');
+    await expect(trigger).toHaveText('금융사 선택');
+    await expect(fill(id)).toHaveAttribute('fill', fallback);
+  }
+  await expect(metrics).toHaveText(monthlyAmounts);
+});

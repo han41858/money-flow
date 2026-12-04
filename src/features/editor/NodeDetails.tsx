@@ -68,9 +68,7 @@ export function NodeDetails({
         </select>
       </label>
       {error && <p role="alert">{error}</p>}
-      {node.type !== 'expense' && (
-        <BrandField key={node.id} node={node} diagram={diagram} />
-      )}
+      <BrandField key={node.id} node={node} diagram={diagram} />
       {node.type === 'income' && (
         <TextField
           key={'payer' + node.payer}

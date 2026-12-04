@@ -146,7 +146,7 @@ test('후보 미제출과 사람 판단 요청을 구분한다', () => {
   assert.equal(human.code, 'model_needs_human');
 });
 
-test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 한 번만 바꾼다', async () => {
+test('수동 종료는 연결 PR의 main 병합을 확인하고 최신 기록을 한 번만 바꾼다', async () => {
   const records = [];
   let pull;
   let reopened = false;
@@ -157,7 +157,7 @@ test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 
         return reopened
           ? issue
           : { ...issue, state: 'closed', state_reason: 'completed' };
-      assert.equal(path, `/compare/${sha}...dev`);
+      assert.equal(path, `/compare/${sha}...main`);
       return { merge_base_commit: { sha } };
     },
     async call() {
@@ -186,7 +186,7 @@ test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 
   pull = {
     number: 117,
     merged: true,
-    baseRefName: 'main',
+    baseRefName: 'unrelated',
     mergeCommit: { oid: sha },
     repository: { nameWithOwner: repository },
   };
@@ -197,7 +197,7 @@ test('수동 종료는 연결 PR의 dev 병합을 확인하고 최신 기록을 
   assert.equal(notices.at(-1), false);
   assert.deepEqual(state, checkpoint);
   reopened = false;
-  pull.baseRefName = 'dev';
+  pull.baseRefName = 'main';
   await syncClosedIssue(gh, state, 10);
   await syncClosedIssue(gh, state, 10);
   assert.deepEqual(

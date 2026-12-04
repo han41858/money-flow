@@ -6,11 +6,11 @@
 
 - 기능·데이터 구조·기술 스택·구현 순서는 [초기 개발 명세서](docs/spec.md)를 따르고, 구현 관련 세부 지침은 명세서 16장을 따릅니다.
 - 명세와 다르게 구현해야 하면 이유를 PR에 적고 명세서를 함께 갱신합니다.
-- 기능 브랜치는 `dev`에서 분기하고 PR의 기준 브랜치도 `dev`로 합니다. `main`은 프로덕션 배포 브랜치이며 `dev`에서 merge commit으로만 병합합니다.
+- 기능 브랜치는 기본 브랜치인 `main`에서 분기하고 PR 대상도 `main`으로 합니다. `main` 머지마다 Vercel이 PROD에 자동 배포합니다.
 - 패키지 매니저는 pnpm을 사용합니다.
-- 저장소 관리자가 이슈에 붙인 개발 승인 라벨(`ai:develop` 또는 `ai:develop:claude`)은 자동 개발과 검증된 PR의 `dev` squash merge, 이슈 종료를 승인합니다. 자세한 설정과 중단 방법은 [AI 개발 자동화](docs/ai-development.md)를 따릅니다.
+- 저장소 관리자가 이슈에 붙인 개발 승인 라벨(`ai:develop` 또는 `ai:develop:claude`)은 자동 개발과 검증된 PR의 `main` squash merge, 이에 따른 PROD 자동 배포 및 이슈 종료를 승인합니다. 자세한 설정과 중단 방법은 [AI 개발 자동화](docs/ai-development.md)를 따릅니다.
 - `main`의 CI가 통과하면 GitHub Actions가 태그와 릴리스를 발행합니다. 최신 자동 릴리스 한 건을 유지하고 이전 태그와 수동 릴리스는 보존합니다.
-- `main`과 `dev`는 Vercel 자동 배포를 사용합니다. 같은 저장소의 작업 브랜치는 PR 또는 PR이 닫는 이슈에 `preview` 라벨이 있을 때만 프리뷰를 요청합니다. `preview` 라벨은 사용자가 요청할 때만 붙입니다. PR을 보고할 때 생성된 프리뷰 링크나 생성 상태를 함께 표시합니다.
+- 같은 저장소의 작업 브랜치는 PR 또는 PR이 닫는 이슈에 `preview` 라벨이 있을 때만 프리뷰를 요청합니다. `preview` 라벨은 사용자가 요청할 때만 붙입니다. PR을 보고할 때 생성된 프리뷰 링크나 생성 상태를 함께 표시합니다.
 
 ## 작업 원칙
 
@@ -34,8 +34,8 @@
 
 ## AI 개발 자동화
 
-- 자동화 도입·수정·검토 시 [ai-native 자동화 지침](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation.md)과 [체크리스트](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation-checklist.md)를 현재 구현과 대조합니다. 해당하는 미충족 항목만 보완하고 Money Flow의 보호 조건과 운영 정책을 유지합니다. 공통 지침을 고칠 필요가 있으면 별도 작업으로 제안합니다.
-- 개발 요구사항은 기본적으로 `ai:develop` 이슈로 진행합니다. [이슈 작성 기준](https://github.com/han41858/ai-native/blob/56547e749fda04b934c58390c340ca60985aaa45/docs/ai-automation.md#12-자동-개발-issue-작성-기준)에 따라 기존 동작과 새 동작의 적용 범위, 선행 조건, 검증 가능한 완료 기준을 적습니다. 등록만 하거나 시작을 보류하라는 요청이 있으면 승인 라벨 없이 등록합니다.
+- 자동화 도입·수정·검토 시 [ai-native 자동화 지침](https://github.com/han41858/ai-native/blob/38afcdd575d41bfee3f6818e530546d3f5dda073/docs/ai-automation.md)과 [체크리스트](https://github.com/han41858/ai-native/blob/38afcdd575d41bfee3f6818e530546d3f5dda073/docs/ai-automation-checklist.md)를 현재 구현과 대조합니다. 해당하는 미충족 항목만 보완하고 Money Flow의 보호 조건과 운영 정책을 유지합니다. 공통 지침을 고칠 필요가 있으면 별도 작업으로 제안합니다.
+- 개발 요구사항은 기본적으로 `ai:develop` 이슈로 진행합니다. [이슈 작성 기준](https://github.com/han41858/ai-native/blob/38afcdd575d41bfee3f6818e530546d3f5dda073/docs/ai-automation.md#12-자동-개발-issue-작성-기준)에 따라 기존 동작과 새 동작의 적용 범위, 선행 조건, 검증 가능한 완료 기준을 적습니다. 등록만 하거나 시작을 보류하라는 요청이 있으면 승인 라벨 없이 등록합니다.
 - 자동 편집 권한과 검증·재개 절차는 [Money Flow AI 개발 자동화](docs/ai-development.md)를 따릅니다. 상위 추적 이슈에는 개발 승인 라벨을 붙이지 않으며, 구현 하위 이슈에 각각 승인합니다.
 
 ## 검증과 보고
@@ -46,11 +46,13 @@
 
 ## Git과 GitHub
 
+- GitHub Actions의 파일명, Job ID, 환경변수, 스크립트명은 영문으로 유지합니다. 새 워크플로의 `name`, `run-name`, Job `name`은 역할이 드러나도록 한글 중심으로 작성하고, Step 이름에도 한글을 권장합니다. CI, PR, API, Vercel 등 일반 기술 용어와 고유 명칭은 유지합니다.
+- 기존 표시 이름을 바꿀 때는 `workflow_run`, 필수 상태 검사, Ruleset, 스크립트 및 외부 모니터링의 이름 참조를 확인합니다. 필요한 참조를 함께 갱신하고 기존 동작을 검증합니다. 필수 검사 이름 `verify`는 현재 Ruleset과 자동 머지의 계약으로 유지합니다.
 - 기능 추가·개선 후 검증을 거쳐 커밋·푸시하고 PR을 생성하거나 갱신합니다.
 - 하나의 기능·개선을 완성하는 변경은 같은 PR로 묶고, 독립적으로 검토·반영 가능한 기능·개선은 별도 PR로 나눕니다.
 - 기존 PR 범위의 변경은 해당 브랜치에 추가 커밋하고, 별도 PR은 새 브랜치에서 작업합니다.
-- PR 머지·배포는 사용자가 명시적으로 요청한 경우에만 수행합니다. 승인 라벨을 사용하는 이슈 자동화의 머지 범위는 `dev`입니다.
-- 단기 작업 브랜치의 PR은 squash merge를 기본으로 합니다. Squash commit 제목은 기존 GitMoji 규칙을 따르고, 본문에는 최종 변경사항을 요약합니다. `dev`·`main` 등 장기 유지 브랜치 간에는 merge commit으로 병합해 이력 연결을 보존합니다.
+- PR 머지·배포는 사용자가 명시적으로 요청한 경우에만 수행합니다. 승인 라벨을 사용하는 이슈 자동화의 머지 범위는 `main`입니다.
+- 단기 작업 브랜치의 PR은 squash merge를 기본으로 합니다. Squash commit 제목은 기존 GitMoji 규칙을 따르고, 본문에는 최종 변경사항을 요약합니다.
 - CI·배포 액션은 완료 대기·반복 조회 없이 요청한 작업 결과와 관련 링크를 보고합니다. 결과 확인까지 명시적으로 요청받은 경우에만 완료를 기다립니다.
 - 강제 푸시·이력 재작성·브랜치 삭제 등 기존 작업에 영향을 줄 수 있는 작업은 사전에 확인합니다.
 - 커밋 메시지 첫 줄과 PR 제목은 `GitMoji 화면/기능/영역: 내용 요약` 형식으로 작성합니다. 변경 성격에 맞는 실제 이모지를 쓰되, 프로젝트에 별도 형식이 있으면 따릅니다.

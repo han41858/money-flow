@@ -110,7 +110,7 @@ test('다른 저장소, 브랜치, HEAD 또는 이벤트의 CI는 사용하지 �
         { ...run, head_branch: 'other' },
         { ...run, event: 'push' },
         { ...run, head_repository: { full_name: 'another/repo' } },
-        { ...run, pull_requests: [{ number: 16, base: { ref: 'dev' } }] },
+        { ...run, pull_requests: [{ number: 16, base: { ref: 'main' } }] },
         run,
       ],
       state,
@@ -120,7 +120,7 @@ test('다른 저장소, 브랜치, HEAD 또는 이벤트의 CI는 사용하지 �
   const pull = {
     number: 15,
     body: issueMarker(10),
-    base: { ref: 'dev', repo },
+    base: { ref: 'main', repo },
     head: { ref: branch, repo, sha: head },
   };
   assert.doesNotThrow(() => assertPull(pull, { ...state, issue: 10 }));
@@ -967,7 +967,7 @@ test('실패와 재실행·병합을 한 댓글에 기록하고 이전 실행은
   await client(103).recordClosureNotice(10, false);
   assert.doesNotMatch(comments[0].body, /병합 확인 불가/);
   assert.deepEqual(await second.state(10), waitingForCI);
-  await second.record(resumed, 'merged', 'dev 병합');
+  await second.record(resumed, 'merged', 'main 병합');
   await second.record(resumed, 'completed', '이슈 종료');
   const completedBody = comments[0].body;
   await client(100).record(state, 'ci_failed', '타입 검사 실패');
@@ -980,7 +980,7 @@ test('실패와 재실행·병합을 한 댓글에 기록하고 이전 실행은
   assert.equal(body.match(/타입 검사 실패/g).length, 1);
   assert.match(
     body,
-    /검사를 시작합니다[\s\S]*타입 검사 실패[\s\S]*이전 실행의 추가 결과[\s\S]*Claude 리뷰[\s\S]*dev 병합[\s\S]*이슈 종료/,
+    /검사를 시작합니다[\s\S]*타입 검사 실패[\s\S]*이전 실행의 추가 결과[\s\S]*Claude 리뷰[\s\S]*main 병합[\s\S]*이슈 종료/,
   );
   assert.match(body, /actions\/runs\/100\/attempts\/1/);
   assert.match(body, /actions\/runs\/101\/attempts\/1/);

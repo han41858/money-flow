@@ -1,4 +1,8 @@
 name: CI
+run-name: >-
+  ${{ github.event_name == 'pull_request' &&
+      format('CI 검증 · PR #{0}', github.event.pull_request.number) ||
+      'CI 검증 및 릴리스 · main' }}
 on:
   pull_request:
   push:
@@ -10,28 +14,29 @@ permissions:
   contents: read
 jobs:
   verify:
+    # GitHub 필수 상태 검사 및 자동 머지에서 사용하는 검사 이름
     name: verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - run: pnpm install --frozen-lockfile
-      - name: Verify app and build bundle
+      - name: 앱 검증 및 번들 빌드
         run: node .github/scripts/verification.mjs static
-      - name: Test workflow scripts
+      - name: 워크플로 스크립트 테스트
         run: node --test .github/scripts/*.test.mjs .github/scripts/ai-development/*.test.mjs
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
-      - name: Test Firestore rules and synchronization
+      - name: Firestore 규칙 및 동기화 테스트
         run: node .github/scripts/verification.mjs firestore
-      - name: Verify the isolated Firestore check
+      - name: 격리 환경의 Firestore 검사 확인
         if: github.event_name == 'pull_request'
         run: |
           if git diff --quiet HEAD^1 HEAD -- .github/scripts/ai-development/validation.mjs .github/scripts/verification.mjs .github/workflows/ci.yml; then
@@ -44,11 +49,11 @@ jobs:
           validateCandidate('HEAD', { stages: [firestoreStage] });
           NODE
       - run: pnpm exec playwright install --with-deps chromium
-      - name: Run browser tests
+      - name: 브라우저 테스트
         run: node .github/scripts/verification.mjs browser
 
   release:
-    name: Publish latest release
+    name: 최신 릴리스 게시
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
@@ -57,7 +62,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Publish release and retain its predecessors as Git tags
+      - name: 릴리스 게시 및 이전 버전의 Git 태그 보존
         shell: bash
         run: |
           main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')

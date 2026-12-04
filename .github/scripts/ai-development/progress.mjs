@@ -197,7 +197,7 @@ export function renderProgress(history, state, repository, stateMarker) {
     return [
       `**AI 개발 · ${count + runs.length}차 실행 · ${statusLabel(current.status, current.code)}**`,
       history.manualMergeUnverified
-        ? '**병합 확인 불가** · 이슈는 완료로 닫혔습니다. 연결 PR의 dev 병합을 확인한 뒤 Actions에서 `phase: sync`로 다시 확인하세요.'
+        ? '**병합 확인 불가** · 이슈는 완료로 닫혔습니다. 연결 PR의 main 병합을 확인한 뒤 Actions에서 `phase: sync`로 다시 확인하세요.'
         : '',
       current.message,
       handoff,

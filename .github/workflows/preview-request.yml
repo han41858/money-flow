@@ -18,8 +18,7 @@ jobs:
       github.repository == 'han41858/money-flow' &&
       (github.event.action != 'labeled' || github.event.label.name == 'preview') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref != 'main' &&
-      github.event.pull_request.head.ref != 'dev'
+      github.event.pull_request.head.ref != 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:

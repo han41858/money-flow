@@ -19,7 +19,7 @@ test('프리뷰 라벨을 직접 단 같은 저장소의 현재 PR만 배포할 
   const github = { rest: { pulls: { get: async () => ({ data }) } } };
   assert.equal(await eligiblePreview(github, repo, 3, 'current'), data);
   assert.equal(await eligiblePreview(github, repo, 3, 'obsolete'), null);
-  data.head = { ...head, ref: 'dev' };
+  data.head = { ...head, ref: 'main' };
   assert.equal(await eligiblePreview(github, repo, 3), null);
   data.head = { ...head, repo: { full_name: 'fork/project' } };
   assert.equal(await eligiblePreview(github, repo, 3), null);

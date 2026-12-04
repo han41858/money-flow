@@ -35,7 +35,7 @@ export async function eligiblePreview(
   if (
     pr.state !== 'open' ||
     pr.head.repo?.full_name !== `${owner}/${repo}` ||
-    ['main', 'dev'].includes(pr.head.ref) ||
+    pr.head.ref === 'main' ||
     (expectedSha && pr.head.sha !== expectedSha)
   )
     return null;

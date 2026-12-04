@@ -58,7 +58,6 @@ jobs:
     name: 개발 및 리뷰
     if: >-
       github.repository == 'han41858/money-flow' &&
-      github.event.repository.default_branch == 'main' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'issues' && contains(fromJSON('["ai:develop","ai:develop:claude"]'), github.event.label.name)) ||
        (github.event_name == 'workflow_dispatch' && (inputs.phase == 'review' || inputs.phase == 'restart' || inputs.phase == 'dependency')))
@@ -101,7 +100,6 @@ jobs:
     if: >-
       always() && !cancelled() &&
       github.repository == 'han41858/money-flow' &&
-      github.event.repository.default_branch == 'main' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && (inputs.phase == 'complete' || inputs.phase == 'refresh')) ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
@@ -142,7 +140,7 @@ jobs:
     needs: [develop, complete]
     if: >-
       always() && !cancelled() &&
-      github.repository == 'han41858/money-flow' && github.event.repository.default_branch == 'main' &&
+      github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || needs.develop.outputs.waiting_issue != '' ||
        needs.complete.outputs.completed_issue != '' ||
@@ -172,7 +170,7 @@ jobs:
   sync:
     name: 이슈 상태 동기화
     if: >-
-      github.repository == 'han41858/money-flow' && github.event.repository.default_branch == 'main' &&
+      github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.phase == 'sync') ||
        (github.event_name == 'issues' && (github.event.action == 'reopened' ||
@@ -200,7 +198,7 @@ jobs:
     needs: complete
     if: >-
       always() && !cancelled() &&
-      github.repository == 'han41858/money-flow' && github.event.repository.default_branch == 'main' &&
+      github.repository == 'han41858/money-flow' &&
       github.ref == 'refs/heads/main' &&
       (needs.complete.outputs.completed_issue != '' ||
        (github.event_name == 'issues' && github.event.action == 'closed' &&

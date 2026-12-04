@@ -62,7 +62,7 @@ pnpm dev
 
 - [캔버스 붙여넣기](docs/canvas-paste.md)
 - [초기 개발 명세서](docs/spec.md): 기능, 데이터 구조, 기술 스택, 구현 순서
-- [브랜치 전환 및 PROD 롤백 절차](docs/main-transition.md)
+- [PROD 롤백 절차](docs/main-transition.md#전환-완료-후-prod-복구)
 - [AGENTS.md](AGENTS.md): AI 개발 도구가 따를 작업 지침
 
 ## 브랜치

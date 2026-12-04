@@ -11,7 +11,7 @@ import { Conflict } from '../src/lib/storage/database';
 import * as cloudDocument from '../src/lib/storage/cloud';
 
 async function storedThumbnail(diagram: Diagram, revision: number) {
-  // The UI reproduction also runs this fixture against dev, before previews exist.
+  // Older baselines may not export prepareCloudDocument.
   const prepare = Reflect.get(cloudDocument, 'prepareCloudDocument') as
     | ((
         diagram: Diagram,

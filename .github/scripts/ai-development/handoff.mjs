@@ -24,7 +24,7 @@ export function developmentHandoff(plan, protectedPaths, published) {
   if (paths)
     return new ModelHandoff(
       'protected_paths_required',
-      `개발 중 보호 파일 수정이 필요합니다 (${paths}). 수동 PR로 dev에 반영하세요. ${action}`,
+      `개발 중 보호 파일 수정이 필요합니다 (${paths}). 수동 PR로 main에 반영하세요. ${action}`,
       plan.summary,
     );
   if (plan.candidateIncomplete || plan.status === 'completed')
@@ -57,7 +57,7 @@ export async function syncClosedIssue(gh, state, number) {
     await gh.record(
       state,
       'completed',
-      `수동 완료를 확인했습니다. ${link}의 병합 커밋이 현재 dev에 있습니다.`,
+      `수동 완료를 확인했습니다. ${link}의 병합 커밋이 현재 main에 있습니다.`,
       'manual_completed',
     );
   } else {

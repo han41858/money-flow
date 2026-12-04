@@ -174,7 +174,7 @@ export function createCompletion({
     if (!pull.merged || !sha.test(pull.merge_commit_sha ?? ''))
       throw new Stop('main 머지 커밋을 확인할 수 없습니다.');
     if (!(await mergedIntoMain(gh, pull.merge_commit_sha)))
-      throw new Stop('확인된 머지 커밋이 dev에 없습니다.');
+      throw new Stop('확인된 머지 커밋이 main에 없습니다.');
     await gh.record(
       state,
       'merged',
@@ -207,7 +207,7 @@ export function createCompletion({
     await gh.record(
       state,
       'completed',
-      `PR #${state.pr}를 dev에 squash merge했고 이슈 완료를 확인했습니다. ${cleanup}`,
+      `PR #${state.pr}를 main에 squash merge했고 이슈 완료를 확인했습니다. ${cleanup}`,
     );
     return issueNumber;
   }

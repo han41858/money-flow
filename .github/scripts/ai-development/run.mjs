@@ -150,7 +150,7 @@ async function assertApproval() {
 
 class BaseChanged extends Stop {
   constructor() {
-    super('dev가 바뀌었습니다. 최신 기준에서 검토가 필요합니다.');
+    super('main가 바뀌었습니다. 최신 기준에서 검토가 필요합니다.');
   }
 }
 
@@ -306,7 +306,7 @@ async function develop() {
   if (!sha.test(base ?? ''))
     throw new Stop('실행 기준 main 커밋을 확인할 수 없습니다.');
   if (dependencyResume && (await gh.ref(baseBranch)) !== base)
-    throw new DependencyBaseChanged('대기 중 dev가 갱신되었습니다.');
+    throw new DependencyBaseChanged('대기 중 main가 갱신되었습니다.');
   const branch = `ai/issue-${issueNumber}`;
   if (await gh.ref(branch))
     throw new Stop('기존 작업 브랜치가 있어 자동으로 덮어쓸 수 없습니다.');
@@ -1023,13 +1023,13 @@ async function completeMergeTurn() {
       if (Date.now() >= developmentDeadline - 12 * 60_000)
         throw new RepairLimit(
           'development_time_limit',
-          '최신 dev를 재검증할 시간이 부족합니다.',
+          '최신 main를 재검증할 시간이 부족합니다.',
         );
       await guard({ allowBaseChange: true });
       await gh.record(
         state,
         'reviewing',
-        '병합 차례에 최신 dev를 반영하고 재검증합니다.',
+        '병합 차례에 최신 main를 반영하고 재검증합니다.',
       );
       if (!(await resumeReview({ atMergeTurn: true }))) return false;
       ciDeadline = Math.min(developmentDeadline, Date.now() + 10 * 60_000);
@@ -1146,7 +1146,7 @@ try {
     );
     const next =
       status === 'waiting_dependency'
-        ? '다음 예약 실행에서 최신 dev를 기준으로 다시 시도합니다.'
+        ? '다음 예약 실행에서 최신 main를 기준으로 다시 시도합니다.'
         : '문제를 해결한 뒤 같은 개발 승인 라벨을 다시 붙여 승인하세요.';
     await gh.record(state, status, `${message} ${next}`, code).catch(() => {});
   } else if (

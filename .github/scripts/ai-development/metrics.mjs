@@ -94,7 +94,7 @@ const causeCategories = {
 // Entries written before `cause` existed only carry their message.
 const legacyMessages = [
   [
-    /전송 실패|API 응답을 확인할 수 없습니다|API HTTP \d+|dev가 바뀌었습니다/,
+    /전송 실패|API 응답을 확인할 수 없습니다|API HTTP \d+|(?:dev|main)가 바뀌었습니다/,
     'transient',
   ],
   [/보완 한도|격리 검사 실패/, 'validation'],

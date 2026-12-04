@@ -473,7 +473,7 @@ export function createGitHub({
         )
       )
         throw new Stop(
-          'dev의 verify 필수 검사에 최신 브랜치 요구 설정이 필요합니다.',
+          'main의 verify 필수 검사에 최신 브랜치 요구 설정이 필요합니다.',
         );
     },
   };

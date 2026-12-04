@@ -19,20 +19,20 @@ const run = {
 const pull = {
   number: 456,
   head: { ref: run.head_branch, sha: head, repo },
-  base: { ref: 'dev', repo },
+  base: { ref: 'main', repo },
   state: 'closed',
   merged_at: '2026-12-03T13:36:20Z',
   merge_commit_sha: merge,
 };
 
-test('PR 목록이 없는 종료 실행을 정확한 커밋과 dev 병합으로 확인한다', async () => {
+test('PR 목록이 없는 종료 실행을 정확한 커밋과 main 병합으로 확인한다', async () => {
   const gh = {
     async pages(path) {
       assert.equal(path, `/commits/${head}/pulls`);
       return [pull];
     },
     async repo(path) {
-      assert.equal(path, `/compare/${merge}...dev`);
+      assert.equal(path, `/compare/${merge}...main`);
       return { merge_base_commit: { sha: merge } };
     },
   };
@@ -58,7 +58,7 @@ test('관련 없는 이벤트와 검증되지 않은 PR은 쓰기 단계에 전�
     { state: 'open' },
     { merged_at: null },
     { merged_at: '2026-12-04T00:00:00Z' },
-    { base: { ...pull.base, ref: 'main' } },
+    { base: { ...pull.base, ref: 'dev' } },
     { head: { ...pull.head, sha: merge } },
     { head: { ...pull.head, repo: { full_name: 'fork/money-flow' } } },
   ]) {

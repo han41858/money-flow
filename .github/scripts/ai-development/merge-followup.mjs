@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createCompletion, mergedIntoDev } from './completion.mjs';
+import { createCompletion, mergedIntoMain } from './completion.mjs';
 import { dispatchReadyDependencies } from './dependencies.mjs';
 import { baseBranch, createGitHub, repository } from './github.mjs';
 import { runTrigger } from './metrics.mjs';
@@ -33,7 +33,7 @@ export async function mergedPullFromRun(gh, run) {
   );
   if (candidates.length !== 1) return null;
   const [pull] = candidates;
-  return (await mergedIntoDev(gh, pull.merge_commit_sha)) ? pull : null;
+  return (await mergedIntoMain(gh, pull.merge_commit_sha)) ? pull : null;
 }
 
 async function main(mode, env) {

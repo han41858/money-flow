@@ -2,7 +2,7 @@ import { issueClosingPull } from './dependencies.mjs';
 import { repository, safeText, Stop } from './github.mjs';
 
 export const verifiedPreflight =
-  '관리자 승인과 선행 작업의 dev 반영은 실행기가 확인했습니다. 이미 통과한 조건을 다시 확인하거나 사용자에게 요청하지 마세요.';
+  '관리자 승인과 선행 작업의 main 반영은 실행기가 확인했습니다. 이미 통과한 조건을 다시 확인하거나 사용자에게 요청하지 마세요.';
 
 export function capturePullDescription(previous, plan) {
   return previous ?? { title: plan.title, summary: safeText(plan.summary) };

@@ -56,7 +56,7 @@ pnpm dev
 
 `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`로 검사합니다. 빌드 후 `pnpm exec playwright install chromium`과 `pnpm test:e2e`로 브라우저 테스트를 실행합니다.
 
-Vercel Git 연동은 `dev`에 프리뷰를, `main`에 프로덕션을 배포합니다. 같은 저장소의 작업 브랜치는 PR이나 해당 PR이 닫는 이슈에 `preview` 라벨을 붙이면 프리뷰를 생성합니다. 링크는 PR의 배포 상태에서 확인합니다. 설정은 [개발 명세서](docs/spec.md#24-브랜치-전략)를 참고하세요.
+`main`에 PR이 머지되면 Vercel Git 연동이 프로덕션에 자동 배포합니다. 같은 저장소의 작업 브랜치는 PR이나 해당 PR이 닫는 이슈에 `preview` 라벨을 붙이면 프리뷰를 생성합니다. 링크는 PR의 배포 상태에서 확인합니다. 설정은 [개발 명세서](docs/spec.md#24-브랜치-전략)를 참고하세요.
 
 ## 문서
 
@@ -66,15 +66,12 @@ Vercel Git 연동은 `dev`에 프리뷰를, `main`에 프로덕션을 배포합�
 
 ## 브랜치
 
-| 브랜치 | 역할                                                 |
-| ------ | ---------------------------------------------------- |
-| `dev`  | 기본 브랜치. 기능 브랜치의 분기점이자 PR 기준 브랜치 |
-| `main` | 프로덕션 배포 브랜치. `dev`에서 병합                 |
+`main`은 기본 브랜치이자 PR 대상 및 PROD 배포 브랜치입니다.
 
 자세한 병합 방식과 룰셋은 [명세서 2.4절](docs/spec.md#24-브랜치-전략)을 참고합니다.
 
 ## 저장소 설정
 
-- [브랜치 룰셋](.github/rulesets): `dev`·`main` 룰셋. 저장소 설정에서 JSON을 가져와 적용합니다.
+- [브랜치 룰셋](.github/rulesets): `main` 룰셋. 저장소 설정에서 JSON을 가져와 적용합니다.
 - [PR 템플릿](.github/PULL_REQUEST_TEMPLATE.md): 변경 내용과 검증 결과를 정리하는 양식
 - [Prettier 설정](prettier.config.mjs)과 `pnpm format:check`로 저장소 포맷을 검사합니다.

@@ -11,13 +11,13 @@ import {
   Stop,
 } from './github.mjs';
 
-export async function mergedIntoDev(gh, commit) {
+export async function mergedIntoMain(gh, commit) {
   if (!/^[a-f0-9]{40}$/.test(commit ?? '')) return false;
   const result = await gh.repo(`/compare/${commit}...${baseBranch}`);
   return result.merge_base_commit?.sha === commit;
 }
 
-export async function isTrackedDevMerge(gh, pull, state) {
+export async function isTrackedMainMerge(gh, pull, state) {
   if (
     !pull.merged ||
     state.branch !== `ai/issue-${state.issue}` ||
@@ -25,7 +25,7 @@ export async function isTrackedDevMerge(gh, pull, state) {
   )
     return false;
   assertPull(pull, { ...state, head: pull.head.sha });
-  return mergedIntoDev(gh, pull.merge_commit_sha);
+  return mergedIntoMain(gh, pull.merge_commit_sha);
 }
 
 export function deleteBranchAtHead(branch, head, token) {
@@ -172,13 +172,13 @@ export function createCompletion({
   async function closeIssue(pull) {
     assertPull(pull, state);
     if (!pull.merged || !sha.test(pull.merge_commit_sha ?? ''))
-      throw new Stop('dev 머지 커밋을 확인할 수 없습니다.');
-    if (!(await mergedIntoDev(gh, pull.merge_commit_sha)))
+      throw new Stop('main 머지 커밋을 확인할 수 없습니다.');
+    if (!(await mergedIntoMain(gh, pull.merge_commit_sha)))
       throw new Stop('확인된 머지 커밋이 dev에 없습니다.');
     await gh.record(
       state,
       'merged',
-      `PR #${state.pr}의 dev 머지를 확인했습니다.`,
+      `PR #${state.pr}의 main 머지를 확인했습니다.`,
     );
     let issue = await gh.repo(issuePath);
     if (issue.state === 'open') {
@@ -248,6 +248,7 @@ export function createCompletion({
     try {
       await gh.repo(`${path}/merge`, {
         method: 'PUT',
+        publish: true,
         data: {
           sha: state.reviewedHead,
           merge_method: 'squash',
@@ -268,7 +269,7 @@ export function createCompletion({
   async function syncManualMerge() {
     if (!state?.pr || state.status === 'completed') return;
     const pull = await gh.repo(`/pulls/${state.pr}`);
-    if (!(await isTrackedDevMerge(gh, pull, state))) return;
+    if (!(await isTrackedMainMerge(gh, pull, state))) return;
     for (let attempt = 0; attempt < 5; attempt++) {
       const issue = await gh.repo(issuePath);
       if (issue.state === 'closed' && issue.state_reason === 'completed') {
@@ -276,7 +277,7 @@ export function createCompletion({
         await gh.record(
           completed,
           'completed',
-          `PR #${state.pr}의 dev 병합과 이슈 완료를 확인했습니다.`,
+          `PR #${state.pr}의 main 병합과 이슈 완료를 확인했습니다.`,
         );
         return;
       }

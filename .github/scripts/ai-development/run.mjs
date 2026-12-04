@@ -304,7 +304,7 @@ async function develop() {
     throw new Stop('ai-development 환경에 AI_AUTOMATION_TOKEN을 등록하세요.');
   const base = env.GITHUB_SHA;
   if (!sha.test(base ?? ''))
-    throw new Stop('실행 기준 dev 커밋을 확인할 수 없습니다.');
+    throw new Stop('실행 기준 main 커밋을 확인할 수 없습니다.');
   if (dependencyResume && (await gh.ref(baseBranch)) !== base)
     throw new DependencyBaseChanged('대기 중 dev가 갱신되었습니다.');
   const branch = `ai/issue-${issueNumber}`;
@@ -338,7 +338,7 @@ async function develop() {
     await gh.record(
       state,
       'waiting_dependency',
-      `선행 작업(${pending.map(({ kind, number }) => `${kind} #${number}`).join(', ')})의 dev 반영을 기다립니다.`,
+      `선행 작업(${pending.map(({ kind, number }) => `${kind} #${number}`).join(', ')})의 main 반영을 기다립니다.`,
     );
     appendFileSync(env.GITHUB_OUTPUT, `waiting_issue=${issueNumber}\n`);
     return;
@@ -419,7 +419,7 @@ async function develop() {
     state,
     'developing',
     dependencyResume
-      ? '선행 작업의 dev 반영을 확인하여 개발을 자동으로 재개합니다.'
+      ? '선행 작업의 main 반영을 확인하여 개발을 자동으로 재개합니다.'
       : '격리 검증 환경을 준비합니다.',
   );
   initializationStage = '격리 검사 환경 준비';
@@ -781,7 +781,7 @@ async function resumeReview({ atMergeTurn = false } = {}) {
   const base =
     atMergeTurn || expectedHead ? await gh.ref(baseBranch) : state.base;
   if (!sha.test(base ?? ''))
-    throw new Stop('검토할 dev 커밋을 확인할 수 없습니다.');
+    throw new Stop('검토할 main 커밋을 확인할 수 없습니다.');
   fetchCommit(base);
   if (atMergeTurn) {
     const checkout = gitText(['rev-parse', 'HEAD']);
@@ -1003,6 +1003,9 @@ async function completeMergeTurn() {
     throw new Stop('현재 HEAD에 자동 머지에 사용할 리뷰 승인이 없습니다.');
   }
 
+  if (!env.AI_AUTOMATION_TOKEN)
+    throw new Stop('main 자동 머지에는 AI_AUTOMATION_TOKEN이 필요합니다.');
+
   let ciDeadline = Math.min(developmentDeadline, Date.now() + 10 * 60_000);
   return runMergeTurn({
     legacyRefresh,
@@ -1049,7 +1052,7 @@ async function completeMergeTurn() {
 async function main() {
   if (
     env.GITHUB_REPOSITORY !== repository ||
-    env.GITHUB_REF !== 'refs/heads/dev'
+    env.GITHUB_REF !== 'refs/heads/main'
   )
     throw new Stop('실행 저장소 또는 브랜치가 잘못됐습니다.');
   if (mode === 'scan-dependencies') {

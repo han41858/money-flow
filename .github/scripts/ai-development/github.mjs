@@ -10,7 +10,7 @@ import {
 } from './progress.mjs';
 
 export const repository = 'han41858/money-flow';
-export const baseBranch = 'dev';
+export const baseBranch = 'main';
 const stateMarker = '<!-- money-flow-ai-state:';
 const bot = 'github-actions[bot]';
 const api = 'https://api.github.com';
@@ -453,10 +453,12 @@ export function createGitHub({
         policy.branch_policies[0]?.name !== baseBranch ||
         policy.branch_policies[0]?.type !== 'branch'
       )
-        throw new Stop('ai-development 환경은 dev 브랜치에만 허용해야 합니다.');
+        throw new Stop(
+          'ai-development 환경은 main 브랜치에만 허용해야 합니다.',
+        );
     },
     async assertProtection() {
-      const rules = await repo('/rules/branches/dev');
+      const rules = await repo('/rules/branches/main');
       const checks = rules
         .filter(({ type }) => type === 'required_status_checks')
         .map(({ parameters }) => parameters);

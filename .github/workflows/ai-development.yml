@@ -95,7 +95,7 @@ jobs:
   complete:
     name: CI 확인·머지·이슈 종료
     concurrency:
-      group: money-flow-ai-dev-merge
+      group: money-flow-ai-main-merge
       queue: max
     needs: develop
     if: >-

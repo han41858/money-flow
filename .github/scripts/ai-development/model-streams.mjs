@@ -148,8 +148,9 @@ export async function* serverEvents(body, touch, signal) {
 }
 
 // The terminal event of a Responses stream carries the same object a non-streaming call returns.
-export async function readCodexStream(events) {
+export async function readCodexStream(events, observe = () => {}) {
   for await (const event of events) {
+    if (event.response) observe(event.response);
     if (event.type === 'error')
       throw streamError(
         `공급자 오류 이벤트: ${providerReason(event.error ?? event)}`,
@@ -165,7 +166,7 @@ export async function readCodexStream(events) {
 }
 
 // Rebuilds the Message a non-streaming call returns from its incremental events.
-export async function readClaudeStream(events) {
+export async function readClaudeStream(events, observe = () => {}) {
   let message;
   const partialInputs = new Map();
   for await (const event of events) {
@@ -173,6 +174,7 @@ export async function readClaudeStream(events) {
       throw streamError(`공급자 오류 이벤트: ${providerReason(event.error)}`);
     if (event.type === 'message_start') {
       message = { ...event.message, content: [] };
+      observe(message);
     } else if (!message) {
       continue;
     } else if (event.type === 'content_block_start') {
@@ -202,6 +204,7 @@ export async function readClaudeStream(events) {
     } else if (event.type === 'message_delta') {
       Object.assign(message, event.delta);
       message.usage = { ...message.usage, ...event.usage };
+      observe(message);
     } else if (event.type === 'message_stop') {
       return message;
     }

@@ -1,3 +1,4 @@
+import { modelUsageFields } from './model-usage.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { CorrectableEditError } from './workspace.mjs';
 import { diagnosticPath } from './diagnostics.mjs';
@@ -39,6 +40,7 @@ export function createModels({
   beforeRequest = async () => {},
   sleep = wait,
   log = console.log,
+  usageTracker,
 }) {
   function verify() {
     if (!keys.codex || !keys.claude)
@@ -75,6 +77,12 @@ export function createModels({
       };
       let response;
       let rejectionReason;
+      const observed = {};
+      let complete = false;
+      const observe = (data) => {
+        if (typeof data?.model === 'string') observed.model = data.model;
+        if (data?.usage) observed.usage = modelUsageFields(data.usage);
+      };
       let thinkingRejection;
       const timeout = AbortSignal.timeout(requestTimeout);
       try {
@@ -87,16 +95,23 @@ export function createModels({
           signal,
         });
         if (response.ok) {
+          let data;
           if (
             !response.headers.get('content-type')?.includes('text/event-stream')
-          )
-            return await response.json();
-          const events = serverEvents(response.body, touch, signal);
-          return await (isCodex
-            ? readCodexStream(events)
-            : readClaudeStream(events));
+          ) {
+            data = await response.json();
+          } else {
+            const events = serverEvents(response.body, touch, signal);
+            data = await (isCodex
+              ? readCodexStream(events, observe)
+              : readClaudeStream(events, observe));
+          }
+          observe(data);
+          complete = true;
+          return data;
         }
         const payload = await response.json().catch(() => null);
+        observe(payload);
         const reason = providerReason(payload?.error);
         thinkingRejection =
           !isCodex &&
@@ -117,6 +132,19 @@ export function createModels({
         );
       } finally {
         clearTimeout(timer);
+        usageTracker?.record({
+          agent,
+          mode,
+          requestedModel: body.model,
+          responseModel: observed.model,
+          usage: observed.usage,
+          complete,
+          httpStatus: response?.status,
+          turn,
+          requireResult:
+            body.tool_choice === 'none' || body.tool_choice?.type === 'none',
+          attempt: attempt + 1,
+        });
       }
       const id = response.headers.get(isCodex ? 'x-request-id' : 'request-id');
       const requestId =
@@ -396,11 +424,7 @@ export function createModels({
             data.incomplete_details?.reason === 'max_output_tokens')
         )
           return unexplainedStop;
-        const usage = Object.fromEntries(
-          Object.entries(data.usage ?? {}).filter(
-            ([, count]) => typeof count === 'number',
-          ),
-        );
+        const usage = modelUsageFields(data.usage);
         log(
           JSON.stringify({
             agent,

@@ -1,3 +1,4 @@
+import { createModelUsageTracker } from './model-usage.mjs';
 import { workflowSummary } from './progress.mjs';
 import { reviewFindingSections } from './model-results.mjs';
 import { cleanMergeTree, gitText, updatePullBranch } from './base-refresh.mjs';
@@ -66,6 +67,7 @@ import {
 } from './github.mjs';
 
 const env = process.env;
+const usageTracker = createModelUsageTracker();
 const mode = process.argv[2];
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
 const ciEvent = env.GITHUB_EVENT_NAME === 'workflow_run';
@@ -405,6 +407,7 @@ async function develop() {
     initialState.developer,
   );
   const models = createModels({
+    usageTracker,
     keys: { codex: env.OPENAI_API_KEY, claude: env.ANTHROPIC_API_KEY },
     modelNames,
     beforeRequest: async ({ agent }) => {
@@ -878,6 +881,7 @@ async function resumeReview({ atMergeTurn = false } = {}) {
     state.developer,
   );
   const models = createModels({
+    usageTracker,
     keys,
     modelNames,
     beforeRequest: async ({ agent }) => {
@@ -1214,7 +1218,8 @@ try {
     try {
       appendFileSync(
         env.GITHUB_STEP_SUMMARY,
-        workflowSummary(repository, issueNumber, state, workflowOutcome),
+        workflowSummary(repository, issueNumber, state, workflowOutcome) +
+          usageTracker.summary(),
       );
     } catch {
       console.warn('Actions 실행 요약을 작성하지 못했습니다.');

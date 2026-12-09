@@ -678,15 +678,20 @@ test('소유자가 이메일 초대를 만들고 역할을 변경한 뒤 취소�
   await page.getByRole('button', { name: '새로 만들기' }).click();
   await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '내 자금 흐름' });
+  const header = dialog.locator('.library-top');
+  await expect(
+    header.getByRole('heading', { name: '내 자금 흐름' }),
+  ).toBeVisible();
+  await expect(header.getByRole('button', { name: '로그아웃' })).toBeVisible();
   const layout = dialog.locator('button, h3').filter({
     hasText:
       /^(로그아웃|현재 흐름 관리|사용자 초대|클라우드 저장 목록|새로 만들기|JSON 가져오기)$/,
   });
   await expect(layout).toHaveText([
     '로그아웃',
+    '클라우드 저장 목록',
     '현재 흐름 관리',
     '사용자 초대',
-    '클라우드 저장 목록',
     '새로 만들기',
     'JSON 가져오기',
   ]);

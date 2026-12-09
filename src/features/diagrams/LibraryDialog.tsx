@@ -114,13 +114,12 @@ export function LibraryDialog({
         <h2 id="library-title">
           <FolderOpen size={20} /> 내 자금 흐름
         </h2>
+        {cloudUid && accountAction}
         <button aria-label="목록 닫기" onClick={close}>
           <X size={18} />
         </button>
       </div>
-      {cloudUid ? (
-        accountAction
-      ) : (
+      {!cloudUid && (
         <>
           <p className="backup-note">
             데이터는 이 브라우저에만 저장됩니다. JSON 파일을 다운로드해 백업할
@@ -129,6 +128,38 @@ export function LibraryDialog({
           <CloudEntry />
         </>
       )}
+      <section className="library-saved">
+        {cloudUid && <h3>클라우드 저장 목록</h3>}
+        <div
+          className="library-list"
+          aria-label={cloudUid ? '클라우드 저장 목록' : '저장된 자금 흐름'}
+        >
+          {entries.map((item) => (
+            <button
+              key={item.id}
+              disabled={busy}
+              aria-current={flowKey === item.id ? 'true' : undefined}
+              onClick={() => {
+                if (item.id === flowKey) close();
+                else void library.open(item.id);
+              }}
+            >
+              <span>{item.name}</span>
+              {flowKey === item.id ? (
+                <Check size={16} aria-label="현재 흐름" />
+              ) : (
+                <span>
+                  {item.role === 'viewer'
+                    ? '읽기 전용'
+                    : item.role === 'editor'
+                      ? '편집 가능'
+                      : '열기'}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </section>
       <StorageNotice showStatus={!cloudUid} />
       {cloudRole !== 'viewer' && (
         <section className="document-actions">
@@ -183,38 +214,6 @@ export function LibraryDialog({
       {cloudUid && cloudRole === 'owner' && flowKey && (
         <InvitationPanel key={flowKey} id={flowKey} owner={cloudUid} />
       )}
-      <section className="document-actions">
-        {cloudUid && <h3>클라우드 저장 목록</h3>}
-        <div
-          className="library-list"
-          aria-label={cloudUid ? '클라우드 저장 목록' : '저장된 자금 흐름'}
-        >
-          {entries.map((item) => (
-            <button
-              key={item.id}
-              disabled={busy}
-              aria-current={flowKey === item.id ? 'true' : undefined}
-              onClick={() => {
-                if (item.id === flowKey) close();
-                else void library.open(item.id);
-              }}
-            >
-              <span>{item.name}</span>
-              {flowKey === item.id ? (
-                <Check size={16} aria-label="현재 흐름" />
-              ) : (
-                <span>
-                  {item.role === 'viewer'
-                    ? '읽기 전용'
-                    : item.role === 'editor'
-                      ? '편집 가능'
-                      : '열기'}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </section>
       <div className="library-actions">
         <button disabled={busy} onClick={() => void library.createBlank()}>
           <FilePlus2 />

@@ -30,6 +30,19 @@
 .library-top h2 {
   font-size: 21px;
   font-weight: 700;
+  flex: 1;
+}
+.library-top h2 svg,
+.library-top > button {
+  flex-shrink: 0;
+}
+.library-saved {
+  margin-top: 14px;
+}
+.library-saved h3 {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 650;
 }
 .backup-note {
   font-size: 13px;
@@ -427,21 +440,27 @@
   background: #1a3d84;
 }
 
-.library-dialog .cloud-account-actions button {
+.library-top .cloud-account-actions {
+  margin: 0;
+  font-size: 12px;
+}
+
+.library-top .cloud-account-actions button {
   border: 1px solid #caced8;
   border-radius: 6px;
   background: white;
-  padding: 8px 12px;
+  padding: 4px 8px;
   color: #203463;
-  font-size: 13px;
+  font-size: 12px;
+  white-space: nowrap;
   font-weight: 600;
 }
 
-.library-dialog .cloud-account-actions button:hover:not(:disabled) {
+.library-top .cloud-account-actions button:hover:not(:disabled) {
   background: #eef2f8;
 }
 
-.library-dialog .cloud-account-actions button:disabled {
+.library-top .cloud-account-actions button:disabled {
   opacity: 0.45;
 }
 

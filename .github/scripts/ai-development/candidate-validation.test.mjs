@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   checkpoint,
@@ -44,6 +47,36 @@ const failed = {
     'Error: expect(received).toBe(expected) failed\nExpected: 20\nReceived: 10',
   ],
 };
+
+test('패키지 설치 전에도 재시작 참고 자료를 읽을 수 있다', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'money-flow-restart-test-'));
+  try {
+    cpSync(
+      new URL('./', import.meta.url),
+      join(directory, '.github/scripts/ai-development'),
+      { recursive: true },
+    );
+    cpSync(
+      new URL('../../../prettier.config.mjs', import.meta.url),
+      join(directory, 'prettier.config.mjs'),
+    );
+    const output = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { restartEvidence } from './.github/scripts/ai-development/workspace.mjs';
+       const path = 'src/example.ts';
+       const work = { files: new Map([[path, '100644']]), read: () => 'export const value = 1;' };
+       process.stdout.write(restartEvidence(work, path)[0].excerpt);`,
+      ],
+      { cwd: directory, encoding: 'utf8' },
+    );
+    assert.equal(output, '1: export const value = 1;');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test('재시작 참고 자료는 지정한 추적 파일의 줄을 읽고 UI 테스트 확인을 대체하지 않는다', () => {
   const head = git('rev-parse', 'HEAD').trim();

@@ -166,7 +166,12 @@ function deactivate() {
   });
 }
 
-export function selectCloud(next: CloudStorage | null) {
+// initialFailure receives a list subscription error that arrives before the
+// first list snapshot; later errors are shown in the editor as before.
+export function selectCloud(
+  next: CloudStorage | null,
+  initialFailure?: (error: unknown) => void,
+) {
   listen();
   return enqueue(async () => {
     if (cloud?.uid === next?.uid) return;
@@ -184,7 +189,7 @@ export function selectCloud(next: CloudStorage | null) {
       offline: !navigator.onLine,
     });
     if (next) {
-      watchCloud(next);
+      watchCloud(next, initialFailure);
       try {
         await restoreDraft(next);
       } catch (error) {
@@ -220,16 +225,25 @@ export function saveBeforeLeaving() {
   });
 }
 
-function watchCloud(current: CloudStorage) {
+function watchCloud(
+  current: CloudStorage,
+  initialFailure?: (error: unknown) => void,
+) {
   unwatch?.();
+  let listed = false;
   unwatch = current.watch(
-    (value) =>
+    (value) => {
+      listed = true;
       void enqueue(async () => {
         if (cloud !== current) return;
         await checkCloudUpdate(current, value);
-      }).catch(report),
-    (error) => {
-      if (cloud === current) report(error);
+      }).catch(report);
+    },
+    (error, source) => {
+      if (cloud !== current) return;
+      if (!listed && source !== 'shared' && initialFailure) {
+        initialFailure(error);
+      } else report(error);
     },
     (online) => {
       if (cloud !== current) return;

@@ -53,6 +53,26 @@ function GoogleGlyph() {
 
 type Session = { auth: Auth; user: User | null };
 type CloudAccess = 'checking' | 'approved' | 'denied' | 'failed';
+type CloudStage = 'module' | 'access-check' | 'storage';
+type CloudFailure = { stage: CloudStage; code?: string };
+
+const failureText: Record<CloudStage, string> = {
+  module:
+    '개인 클라우드 기능을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.',
+  'access-check':
+    '개인 클라우드 사용 권한을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.',
+  storage:
+    '개인 클라우드 저장소를 준비하지 못했습니다. 새로고침 후 다시 시도하세요.',
+};
+
+// Only a Firebase-style error code is kept: messages and stacks can hold
+// paths, UIDs or e-mail addresses.
+function safeErrorCode(error: unknown) {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^[a-z]+(?:[-/][a-z]+)*$/.test(code)
+    ? code.slice(0, 64)
+    : undefined;
+}
 
 type CloudPageProps = {
   home?: boolean;
@@ -70,6 +90,7 @@ function CloudSession({
   const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
   const [access, setAccess] = useState<CloudAccess>('checking');
+  const [failure, setFailure] = useState<CloudFailure | null>(null);
   const cloudUid = useLibrary((s) => s.cloudUid);
   const busy = useLibrary((s) => s.busy);
   const [pending, setPending] = useState<'login' | 'logout' | null>(null);
@@ -93,6 +114,7 @@ function CloudSession({
             const version = ++authVersion;
             unwatchAccess?.();
             setAccess('checking');
+            setFailure(null);
             setSession({ auth, user });
             const uid = user?.uid;
             void selectCloud(null);
@@ -103,28 +125,52 @@ function CloudSession({
               active &&
               authVersion === version &&
               auth.currentUser?.uid === uid;
-            const accessFailed = () => {
+            const fail = (stage: CloudStage) => (error: unknown) => {
               if (!current()) return;
+              const next: CloudFailure = { stage, code: safeErrorCode(error) };
+              console.warn('Money Flow personal cloud failed', next);
+              setFailure(next);
               setAccess('failed');
               void selectCloud(null);
             };
-            void import('../../lib/storage/cloud')
-              .then(({ cloudStorage, watchCloudAccess }) => {
-                if (!current()) return;
+            // Keep the module namespace whole. Destructuring it in a then()
+            // that also takes a rejection handler left watchCloudAccess
+            // undefined in the cloud session test bundle.
+            void import('../../lib/storage/cloud').then((cloud) => {
+              if (!current()) return;
+              const { cloudStorage, watchCloudAccess } = cloud;
+              const approve = () => {
+                let storage;
+                try {
+                  storage = cloudStorage(auth.app, uid);
+                } catch (error) {
+                  fail('storage')(error);
+                  return;
+                }
+                setAccess('approved');
+                void selectCloud(storage, fail('storage')).catch(
+                  fail('storage'),
+                );
+              };
+              try {
                 unwatchAccess = watchCloudAccess(
                   auth.app,
                   uid,
                   (approved) => {
                     if (!current()) return;
-                    setAccess(approved ? 'approved' : 'denied');
-                    void selectCloud(
-                      approved ? cloudStorage(auth.app, uid) : null,
-                    ).catch(accessFailed);
+                    if (approved) {
+                      approve();
+                      return;
+                    }
+                    setAccess('denied');
+                    void selectCloud(null);
                   },
-                  accessFailed,
+                  fail('access-check'),
                 );
-              })
-              .catch(accessFailed);
+              } catch (error) {
+                fail('access-check')(error);
+              }
+            }, fail('module'));
           },
           () => {
             if (active) setFailed(true);
@@ -197,10 +243,20 @@ function CloudSession({
       <GoogleGlyph /> Google로 로그인
     </button>
   );
-  const accessIssue =
-    access === 'denied'
-      ? '이 계정은 개인 클라우드 사용 승인이 필요합니다.'
-      : '개인 클라우드 사용 권한을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.';
+  const shownFailure =
+    access === 'failed' ? (failure ?? { stage: 'access-check' }) : null;
+  const accessIssue = shownFailure ? (
+    <p
+      role="alert"
+      data-cloud-stage={shownFailure.stage}
+      data-firebase-code={shownFailure.code}
+    >
+      {failureText[shownFailure.stage]}
+      {shownFailure.code && ` (오류 코드: ${shownFailure.code})`}
+    </p>
+  ) : (
+    <p role="alert">이 계정은 개인 클라우드 사용 승인이 필요합니다.</p>
+  );
 
   if (sharedUrl) {
     return (
@@ -219,7 +275,7 @@ function CloudSession({
                 user &&
                 (access === 'denied' || access === 'failed') ? (
                 <>
-                  <p role="alert">{accessIssue}</p>
+                  {accessIssue}
                   <button
                     disabled={busy || pending !== null}
                     onClick={() => void changeSession(session)}
@@ -343,7 +399,7 @@ function CloudSession({
         </>
       ) : session && user && (access === 'denied' || access === 'failed') ? (
         <>
-          <p role="alert">{accessIssue}</p>
+          {accessIssue}
           <button
             disabled={busy || pending !== null}
             onClick={() => void changeSession(session)}

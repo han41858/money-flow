@@ -330,9 +330,11 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
       const row = await getDocFromServer(reference(id));
       return row.exists() ? (row.data().revision as number) : null;
     },
+    // error's source is 'shared' when one shared flow failed and the rest of
+    // the list stays usable; list subscription errors have no source.
     watch(
       next: (snapshot: CloudSnapshot) => void,
-      error: (failure: Error) => void,
+      error: (failure: Error, source?: 'shared') => void,
       connection?: (online: boolean) => void,
     ) {
       let active = true;
@@ -412,7 +414,7 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
               },
               (failure) => {
                 listener.row = null;
-                if (!isDenied(failure)) error(failure);
+                if (!isDenied(failure)) error(failure, 'shared');
                 publish();
               },
             );

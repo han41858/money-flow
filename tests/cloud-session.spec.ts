@@ -372,9 +372,12 @@ for (const outcome of ['ready', 'login', 'error'] as const) {
           page.getByRole('heading', { name: '내 자금 흐름' }),
         ).toBeVisible();
       } else {
-        await expect(page.getByRole('alert')).toContainText(
-          '클라우드 작업을 완료할 수 없습니다.',
+        // A failure before the first list is a storage startup failure.
+        const alert = page.getByRole('alert');
+        await expect(alert).toHaveText(
+          '개인 클라우드 저장소를 준비하지 못했습니다. 새로고침 후 다시 시도하세요.',
         );
+        await expect(alert).toHaveAttribute('data-cloud-stage', 'storage');
         await expect(
           page.getByRole('button', { name: '로그아웃' }),
         ).toBeEnabled();
@@ -610,6 +613,135 @@ test('승인된 계정만 개인 흐름을 열고 승인 취소를 반영한다'
   await authEvent(page, 'test-auth-success');
   await expect(login).toBeVisible();
 });
+
+type StartupScenario = {
+  name: string;
+  access?: string;
+  storage?: string;
+  blockModule?: boolean;
+  stage?: 'module' | 'access-check' | 'storage';
+  code?: string;
+};
+
+for (const scenario of [
+  { name: 'approved' },
+  { name: 'denied', access: 'denied' },
+  { name: 'access-error', access: 'failed', stage: 'access-check' },
+  {
+    name: 'firebase-error',
+    access: 'firebase-failed',
+    stage: 'access-check',
+    code: 'permission-denied',
+  },
+  { name: 'subscribe-throw', access: 'throw', stage: 'access-check' },
+  {
+    name: 'storage-error',
+    storage: 'failed',
+    stage: 'storage',
+    code: 'failed-precondition',
+  },
+  {
+    name: 'list-error',
+    storage: 'list-failed',
+    stage: 'storage',
+    code: 'permission-denied',
+  },
+  { name: 'shared-error', storage: 'shared-failed' },
+  { name: 'module-error', blockModule: true, stage: 'module' },
+] satisfies StartupScenario[]) {
+  test(`개인 클라우드 시작 실패 단계를 구분해 안내한다 (${scenario.name})`, async ({
+    page,
+  }) => {
+    const logs: string[] = [];
+    page.on('console', (message) => logs.push(message.text()));
+    await simulateOnline(page);
+    await page.addInitScript((scenario) => {
+      localStorage.setItem('test-cloud-session', 'test-user');
+      if (scenario.access) {
+        localStorage.setItem('test-cloud-access', scenario.access);
+      }
+      if (scenario.storage) {
+        localStorage.setItem('test-cloud-storage', scenario.storage);
+      }
+    }, scenario);
+    await openConfiguredApp(page);
+    if (scenario.blockModule) {
+      const cloudModule = [...assets].find(
+        ([name, code]) =>
+          !name.startsWith('CloudPage-') && code.includes('test-cloud-access'),
+      )?.[0];
+      expect(cloudModule).toBeTruthy();
+      await page.route(`**${assetPath}${cloudModule}`, (route) =>
+        route.fulfill({ status: 404 }),
+      );
+    }
+    await restoreSession(page);
+
+    const account = page.getByRole('region', { name: '개인 클라우드 계정' });
+    const alert = page.getByRole('alert');
+    if (scenario.name === 'approved') {
+      await expect(account).toBeVisible();
+      await expect(alert).toHaveCount(0);
+      return;
+    }
+    if (scenario.name === 'shared-error') {
+      // A failed shared flow is reported in the app, not as a startup failure.
+      await expect(account).toBeVisible();
+      await expect(page.locator('[data-cloud-stage]')).toHaveCount(0);
+      await expect(
+        page.getByRole('heading', { name: '내 자금 흐름' }),
+      ).toBeVisible();
+      return;
+    }
+    await expect(account).toHaveCount(0);
+    if (!scenario.stage) {
+      await expect(alert).toHaveText(
+        '이 계정은 개인 클라우드 사용 승인이 필요합니다.',
+      );
+      await expect(alert).not.toHaveAttribute('data-cloud-stage');
+    } else {
+      const messages = {
+        module:
+          '개인 클라우드 기능을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.',
+        'access-check':
+          '개인 클라우드 사용 권한을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.',
+        storage:
+          '개인 클라우드 저장소를 준비하지 못했습니다. 새로고침 후 다시 시도하세요.',
+      };
+      await expect(alert).toHaveAttribute('data-cloud-stage', scenario.stage);
+      if (scenario.code) {
+        await expect(alert).toHaveAttribute(
+          'data-firebase-code',
+          scenario.code,
+        );
+        await expect(alert).toHaveText(
+          `${messages[scenario.stage]} (오류 코드: ${scenario.code})`,
+        );
+      } else {
+        await expect(alert).not.toHaveAttribute('data-firebase-code');
+        await expect(alert).toHaveText(messages[scenario.stage]);
+      }
+      await expect
+        .poll(() =>
+          logs.some((text) =>
+            text.includes('Money Flow personal cloud failed'),
+          ),
+        )
+        .toBe(true);
+    }
+    await expect(page.getByRole('button', { name: '로그아웃' })).toBeEnabled();
+
+    const shown = [await page.locator('main').innerText(), ...logs].join('\n');
+    for (const secret of [
+      'test-user',
+      'test@example.test',
+      'cloudAccess/',
+      'users/',
+    ]) {
+      expect(shown).not.toContain(secret);
+    }
+  });
+}
 
 test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시한다', async ({
   page,

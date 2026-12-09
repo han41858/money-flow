@@ -48,8 +48,12 @@ export function StorageNotice({
       )}
       {error && (
         <>
-          <p>{errorMessage ?? error}</p>
-          {(dirty || cloudUid) && !conflict && (
+          <p>
+            {error.requiresUpdate
+              ? error.message
+              : (errorMessage ?? error.message)}
+          </p>
+          {(dirty || cloudUid) && !conflict && !error.requiresUpdate && (
             <button disabled={busy} onClick={() => void library.retrySave()}>
               {dirty ? '저장 다시 시도' : '연결 다시 시도'}
             </button>

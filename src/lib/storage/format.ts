@@ -20,6 +20,12 @@ const migrations: Partial<Record<number, (input: object) => object>> = {
   },
 };
 
+export class NewerDiagramVersionError extends Error {
+  constructor() {
+    super('더 최신 버전의 다이어그램입니다. 앱을 업데이트한 뒤 다시 여세요.');
+  }
+}
+
 export function decodeDiagram(input: unknown): Diagram {
   if (
     !input ||
@@ -30,10 +36,7 @@ export function decodeDiagram(input: unknown): Diagram {
     throw new Error('다이어그램의 스키마 버전을 확인할 수 없습니다.');
   }
   const version = input.schemaVersion as number;
-  if (version > currentVersion)
-    throw new Error(
-      '더 최신 버전의 다이어그램입니다. 앱을 업데이트한 뒤 다시 여세요.',
-    );
+  if (version > currentVersion) throw new NewerDiagramVersionError();
   let data: object = input;
   for (let v = version; v < currentVersion; v++) {
     const migrate = migrations[v];

@@ -63,7 +63,7 @@ function Viewer({ diagram, copyEnabled, headerAction }: SharedDiagramProps) {
             </button>
           ) : null)}
       </header>
-      {copyEnabled && error && <p role="alert">{error}</p>}
+      {copyEnabled && error && <p role="alert">{error.message}</p>}
       {copyEnabled && conflict && (
         <p role="alert">
           열려 있는 내 자금 흐름의 저장 충돌을 먼저 해결하세요.{' '}

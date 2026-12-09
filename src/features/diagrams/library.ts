@@ -19,6 +19,7 @@ import type { InviteLink } from '../sharing/inviteLink';
 import {
   blankDiagram,
   copyDiagram,
+  NewerDiagramVersionError,
   parseFile,
   serializeDiagram,
 } from '../../lib/storage/format';
@@ -37,7 +38,7 @@ type LibraryState = {
   busy: boolean;
   dirty: boolean;
   conflict: { revision: number | null } | null;
-  error: string;
+  error: { message: string; requiresUpdate?: true } | null;
 };
 export const useLibrary = create<LibraryState>(() => ({
   session: 0,
@@ -52,7 +53,7 @@ export const useLibrary = create<LibraryState>(() => ({
   busy: false,
   dirty: false,
   conflict: null,
-  error: '',
+  error: null,
 }));
 export function cloudSaveMessage({
   offline,
@@ -99,7 +100,9 @@ function enqueue<T>(work: () => Promise<T>) {
 
 function report(error: unknown) {
   if (error instanceof Conflict) {
-    update({ conflict: { revision: error.revision }, error: '' });
+    update({ conflict: { revision: error.revision }, error: null });
+  } else if (error instanceof NewerDiagramVersionError) {
+    update({ error: { message: error.message, requiresUpdate: true } });
   } else {
     const message =
       error instanceof DOMException && error.name === 'QuotaExceededError'
@@ -107,7 +110,7 @@ function report(error: unknown) {
         : error instanceof Error
           ? error.message
           : '알 수 없는 오류';
-    update({ error: '작업을 완료할 수 없습니다. ' + message });
+    update({ error: { message: '작업을 완료할 수 없습니다. ' + message } });
   }
 }
 
@@ -121,7 +124,10 @@ function retainDraft() {
     });
   } catch {
     update({
-      error: '임시 저장 공간이 부족합니다. 현재 흐름을 JSON 파일로 백업하세요.',
+      error: {
+        message:
+          '임시 저장 공간이 부족합니다. 현재 흐름을 JSON 파일로 백업하세요.',
+      },
     });
   }
 }
@@ -164,7 +170,7 @@ function deactivate() {
     fit: false,
     dirty: false,
     conflict: null,
-    error: '',
+    error: null,
   });
 }
 
@@ -264,7 +270,7 @@ async function checkCloudUpdate(
     if (!role) {
       retainDraft();
       deactivate();
-      update({ error: '이 흐름의 접근 권한이 회수됐습니다.' });
+      update({ error: { message: '이 흐름의 접근 권한이 회수됐습니다.' } });
       return;
     }
     if (role === 'viewer' && state().cloudRole === 'editor') {
@@ -331,7 +337,7 @@ async function flush() {
     revision = await storage().save(diagram, revision, flowKey ?? diagram.id);
     if (tick === change) {
       clearDraft();
-      update({ dirty: false, error: '' });
+      update({ dirty: false, error: null });
     } else retainDraft();
   } finally {
     update({ saving: false });
@@ -373,13 +379,13 @@ function activate(row: {
     dirty: false,
     fit: row.fit,
     conflict: null,
-    error: '',
+    error: null,
   });
 }
 
 async function action(work: () => Promise<void>) {
   if (state().busy) return false;
-  update({ busy: true, error: '' });
+  update({ busy: true, error: null });
   try {
     await enqueue(work);
     return true;

@@ -334,7 +334,13 @@ test('지원하지 않는 클라우드 흐름 버전을 보존하고 다른 흐�
   });
   await page.reload();
   await chooseSavedFlow(page, '새 자금 흐름');
-  await expect(page.getByRole('alert')).toBeVisible();
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(
+    '더 최신 버전의 다이어그램입니다. 앱을 업데이트한 뒤 다시 여세요.',
+  );
+  await expect(
+    alert.getByRole('button', { name: '연결 다시 시도' }),
+  ).toHaveCount(0);
   await page.getByRole('button', { name: example.name }).click();
   await expect(page.getByRole('main', { name: example.name })).toBeVisible();
   const d = await library(page);

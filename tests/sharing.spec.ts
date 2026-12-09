@@ -3,6 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 import { example } from '../src/app/example';
 import { v2Link } from './shareV2Fixture';
+import {
+  authEvent,
+  openConfiguredApp,
+  restoreSession,
+} from './cloudAppFixture';
+import { encodeShare } from '../src/features/sharing/codec';
 
 async function share(page: Page) {
   await page.getByRole('button', { name: '공유', exact: true }).click();
@@ -12,7 +18,7 @@ async function share(page: Page) {
   await expect(dialog.getByText(/3,200,000원/)).toBeVisible();
   await dialog.getByRole('button', { name: '공유 링크 만들기' }).click();
   const output = dialog.getByLabel('읽기 전용 주소');
-  await expect(output).toHaveValue(/#share=\d+\.[\w-]+$/);
+  await expect(output).toHaveValue(/#d=test-user\/[^/]+$/);
   return output.inputValue();
 }
 
@@ -149,9 +155,11 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
     dialog.getByRole('button', { name: 'JSON 파일 다운로드', exact: true }),
   ).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
-  const guest = await browser.newContext();
+  const guest = await browser.newContext({ baseURL: new URL(url).origin });
   const viewer = await guest.newPage();
-  await viewer.goto(url);
+  const snapshot = v2Link(example, new URL('/cloud-session-test', url).href);
+  await openConfiguredApp(viewer, new URL(snapshot).hash, { styles: true });
+  await restoreSession(viewer);
   await expect(viewer.getByText('Money Flow · 읽기 전용')).toBeVisible();
   await expect(viewer.getByRole('button', { name: '자동 정렬' })).toHaveCount(
     0,
@@ -183,6 +191,16 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
   await expect(viewer.locator('.react-flow__edge')).toHaveCount(6);
   await viewer.getByRole('button', { name: '확대', exact: true }).click();
   expect(await viewer.evaluate(() => indexedDB.databases())).toEqual([]);
+  await expect(
+    viewer.getByRole('button', { name: '내 다이어그램으로 복사' }),
+  ).toHaveCount(0);
+  expect(
+    await viewer.evaluate(() =>
+      localStorage.getItem('test-cloud-documents:test-user'),
+    ),
+  ).toBeNull();
+  await viewer.getByRole('button', { name: 'Google로 로그인' }).click();
+  await authEvent(viewer, 'test-auth-success');
   await viewer.getByRole('button', { name: '내 다이어그램으로 복사' }).click();
   await expect(
     viewer.getByRole('main', { name: '우리 집 자금 흐름 복사본' }),
@@ -194,7 +212,7 @@ test('링크 열람·선택·확대는 저장소를 생성하지 않고 명시�
   await guest.close();
   await page.goto(url);
   await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
-  await page.goto('/');
+  await page.goto(new URL(url).pathname);
   await page.reload();
   await chooseSavedFlow(page, '우리 집 자금 흐름');
   await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
@@ -207,7 +225,7 @@ test('같은 흐름의 v3 주소는 v2보다 짧고 읽기 전용 화면의 내�
   page,
 }) => {
   await openExample(page);
-  const current = await share(page);
+  const current = await encodeShare(example, new URL('/', page.url()).href);
   const previous = v2Link(example, current.split('#')[0]);
 
   async function readSharedView(url: string) {
@@ -242,16 +260,13 @@ test('공유 주소가 길이 제한을 넘으면 JSON 파일 다운로드를 �
   page,
 }) => {
   await openExample(page);
-  await page.evaluate(() => {
-    // 페이지를 다시 로드하지 않고 공유 주소의 경로를 길게 만든다.
-    history.replaceState(history.state, '', `/${'a'.repeat(8000)}`);
-  });
-  await page.locator('.share-trigger').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: '공유 링크 만들기' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText(
+  await expect(
+    encodeShare(example, new URL('/' + 'a'.repeat(8000), page.url()).href),
+  ).rejects.toThrow(
     '공유 주소가 8,000자를 넘습니다. ‘JSON 파일 다운로드’를 선택해 공유하세요.',
   );
+  await page.locator('.share-trigger').click();
+  const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('읽기 전용 주소')).toHaveCount(0);
   const download = page.waitForEvent('download');
   await dialog

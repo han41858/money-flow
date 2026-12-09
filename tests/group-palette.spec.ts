@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { example } from '../src/app/example';
-import { openExample } from './exampleFixture';
+import { openAuthenticated, openExample } from './exampleFixture';
 
 const region = (page: Page, name: string) =>
   page.locator('.group-region').filter({ hasText: name });
@@ -18,7 +18,7 @@ test.use({ viewport: { width: 1280, height: 800 } });
 test('새 그룹을 연속 추가하면 서로 다른 파스텔 배경을 사용한다', async ({
   page,
 }) => {
-  await page.goto('/');
+  await openAuthenticated(page);
   await page.getByRole('button', { name: '새로 만들기' }).click();
   const palette = ['#e4f2e7', '#e4effa', '#f7e5ee', '#f8f2e4'];
   for (const [index, fill] of palette.entries()) {
@@ -143,7 +143,7 @@ test('기존 중첩 그룹의 배경이 편집·공유 화면과 SVG·PNG에서 
 
   await dialog.getByRole('button', { name: '공유 링크 만들기' }).click();
   const url = dialog.getByLabel('읽기 전용 주소');
-  await expect(url).toHaveValue(/#share=\d+\.[\w-]+$/);
+  await expect(url).toHaveValue(/#d=test-user\/[^/]+$/);
   await page.goto(await url.inputValue());
   await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
   for (const [index, { name }] of groups.entries()) {

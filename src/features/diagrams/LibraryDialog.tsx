@@ -14,27 +14,6 @@ import * as library from './library';
 import { InvitationPanel } from '../sharing/InvitationPanel';
 import { useModalDialog } from '../../lib/editing';
 
-export function CloudEntry() {
-  const busy = library.useLibrary((s) => s.busy);
-  return (
-    <a
-      className="cloud-link"
-      href="#cloud"
-      aria-disabled={busy}
-      onClick={async (event) => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
-          return;
-        event.preventDefault();
-        const destination = event.currentTarget.href;
-        if (!busy && (await library.saveBeforeLeaving()))
-          location.assign(destination);
-      }}
-    >
-      개인 클라우드
-    </a>
-  );
-}
-
 export function StorageNotice({
   showStatus = true,
   errorMessage,
@@ -56,29 +35,25 @@ export function StorageNotice({
       {conflict && (
         <>
           <p>
-            {cloudUid
-              ? '다른 기기에서 이 흐름이 변경되었거나 삭제되었습니다. 최신 내용을 열거나 현재 내용을 새 흐름으로 보관하세요.'
-              : conflict.revision === null
-                ? '다른 탭에서 이 흐름을 삭제했습니다. 현재 내용을 새 흐름으로 보관할 수 있습니다.'
-                : '다른 탭에서 이 흐름을 수정했습니다. 어떤 내용을 유지할지 선택하세요.'}
+            다른 기기에서 이 흐름이 변경되었거나 삭제되었습니다. 최신 내용을
+            열거나 현재 내용을 새 흐름으로 보관하세요.
           </p>
           <button disabled={busy} onClick={() => void library.reloadLatest()}>
             최신 내용 불러오기
           </button>
-          <button
-            disabled={busy}
-            onClick={() => void library.keepLocal(conflict)}
-          >
-            {cloudUid || conflict.revision === null
-              ? '새 흐름으로 보관'
-              : '현재 탭 내용으로 계속'}
+          <button disabled={busy} onClick={() => void library.keepLocal()}>
+            새 흐름으로 보관
           </button>
         </>
       )}
       {error && (
         <>
-          <p>{errorMessage ?? error}</p>
-          {(dirty || cloudUid) && !conflict && (
+          <p>
+            {error.requiresUpdate
+              ? error.message
+              : (errorMessage ?? error.message)}
+          </p>
+          {(dirty || cloudUid) && !conflict && !error.requiresUpdate && (
             <button disabled={busy} onClick={() => void library.retrySave()}>
               {dirty ? '저장 다시 시도' : '연결 다시 시도'}
             </button>
@@ -102,7 +77,7 @@ export function LibraryDialog({
   const file = useRef<HTMLInputElement>(null);
   const diagram = editor.useDiagram((s) => s.diagram);
   const { entries, busy, cloudUid, flowKey, cloudRole } = library.useLibrary();
-  const isOwner = cloudRole === null || cloudRole === 'owner';
+  const isOwner = cloudRole === 'owner';
   const [name, setName] = useState(diagram.name);
   useModalDialog(ref);
   return (
@@ -124,21 +99,9 @@ export function LibraryDialog({
         </button>
       </div>
       {cloudUid && accountFeedback}
-      {!cloudUid && (
-        <>
-          <p className="backup-note">
-            데이터는 이 브라우저에만 저장됩니다. JSON 파일을 다운로드해 백업할
-            수 있습니다.
-          </p>
-          <CloudEntry />
-        </>
-      )}
       <section className="library-saved">
-        {cloudUid && <h3>클라우드 저장 목록</h3>}
-        <div
-          className="library-list"
-          aria-label={cloudUid ? '클라우드 저장 목록' : '저장된 자금 흐름'}
-        >
+        <h3>클라우드 저장 목록</h3>
+        <div className="library-list" aria-label="클라우드 저장 목록">
           {entries.map((item) => (
             <button
               key={item.id}
@@ -165,7 +128,7 @@ export function LibraryDialog({
           ))}
         </div>
       </section>
-      <StorageNotice showStatus={!cloudUid} />
+      <StorageNotice showStatus={false} />
       {cloudRole !== 'viewer' && (
         <section className="document-actions">
           <h3>현재 흐름 관리</h3>

@@ -9,10 +9,9 @@ import {
 import { HomeLoading, HomeStartupContext } from './app/HomeStartup';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
-import { cloudSyncEnabled } from './features/auth/firebaseConfig';
+import { firebaseConfigured } from './features/auth/firebaseConfig';
 import { isDiagramHash } from './features/sharing/diagramLink';
 
-const App = lazy(() => import('./app/App').then((m) => ({ default: m.App })));
 const CloudPage = lazy(() => import('./features/auth/CloudPage'));
 const SharedPage = lazy(() =>
   import('./features/sharing/SharedPage').then((m) => ({
@@ -45,7 +44,7 @@ function Root() {
           startingHome ? null : <main role="status">화면을 여는 중…</main>
         }
       >
-        {diagram || cloudSyncEnabled ? (
+        {diagram || firebaseConfigured ? (
           <CloudPage
             home={home}
             sharedUrl={shared ? url : undefined}
@@ -54,10 +53,11 @@ function Root() {
           />
         ) : shared ? (
           <SharedPage key={url} url={url} />
-        ) : hash === '#cloud' ? (
-          <CloudPage />
         ) : (
-          <App />
+          <CloudPage
+            home={home}
+            invitationHash={invitation ? hash : undefined}
+          />
         )}
       </Suspense>
     </HomeStartupContext.Provider>

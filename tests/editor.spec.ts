@@ -1,5 +1,5 @@
 import { addNode } from './addNode';
-import { openExample } from './exampleFixture';
+import { openBlank, openExample } from './exampleFixture';
 import { test, expect, type Locator } from '@playwright/test';
 import { connect, point, port, selectNode } from './gestures';
 import { example } from '../src/app/example';
@@ -60,7 +60,7 @@ test('빈 캔버스에서 급여 → 계좌 → 생활비를 그리고 금액·�
   page,
 }) => {
   await page.setViewportSize({ width: 1536, height: 960 });
-  await page.goto('/');
+  await openBlank(page);
   await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
   await expect(page.locator('.react-flow__node-money')).toHaveCount(0);
   await expect(page.locator('.react-flow__node-region')).toHaveCount(0);
@@ -129,7 +129,7 @@ test('사이드바의 긴 노드 이름은 한 줄로 줄여도 전체 이름으
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/');
+  await openBlank(page);
   const sidebar = page.getByRole('complementary', { name: '다이어그램 탐색' });
   const list = sidebar.locator('.side-content');
   const nameInput = page.getByLabel('이름', { exact: true });

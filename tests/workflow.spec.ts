@@ -1,5 +1,10 @@
 import { addNode } from './addNode';
-import { chooseSavedFlow, openExample } from './exampleFixture';
+import {
+  chooseSavedFlow,
+  openAuthenticated,
+  openBlank,
+  openExample,
+} from './exampleFixture';
 import { test, expect } from '@playwright/test';
 import { connect, point, selectNode } from './gestures';
 test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 전용 링크와 이미지로 전달한다', async ({
@@ -7,7 +12,7 @@ test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 �
   context,
 }) => {
   await page.setViewportSize({ width: 1680, height: 1000 });
-  await page.goto('/');
+  await openBlank(page);
   for (const [kind, name] of [
     ['수입', '급여 A'],
     ['계좌', '공동 통장'],
@@ -72,7 +77,7 @@ test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 �
   await expect(path).not.toHaveAttribute('d', oldPath!);
   await page
     .getByRole('status')
-    .filter({ hasText: '이 브라우저에 저장됨' })
+    .filter({ hasText: '클라우드에 저장됨' })
     .waitFor();
   await page.reload();
   await chooseSavedFlow(page, '새 자금 흐름');
@@ -86,7 +91,7 @@ test('새 가계 흐름을 작성하고 그룹·금액을 복원한 뒤 읽기 �
   await page.getByRole('button', { name: '공유 링크 만들기' }).click();
   const url = await page.getByLabel('읽기 전용 주소').inputValue();
   const shared = await context.newPage();
-  await shared.goto(url);
+  await openAuthenticated(shared, new URL(url).hash);
   await expect(shared.getByText('Money Flow · 읽기 전용')).toBeVisible();
   await shared
     .getByLabel('항목 찾기')

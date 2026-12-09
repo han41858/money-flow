@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { example } from '../src/app/example';
-import { openExample } from './exampleFixture';
+import { openBlank, openExample } from './exampleFixture';
 
 async function openConnectedPair(page: Page, distant = false) {
   await openExample(
@@ -235,7 +235,7 @@ test('확대 비율을 직접 입력하고 잘못된 값이나 Esc는 무시한�
 
 test('빈 다이어그램의 전체 보기는 배율을 변경하지 않는다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/');
+  await openBlank(page);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const emptyCanvas = page.locator('.empty-canvas');

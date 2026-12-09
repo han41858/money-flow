@@ -1,6 +1,6 @@
 import { example } from '../src/app/example';
 import { addNode } from './addNode';
-import { openExample } from './exampleFixture';
+import { openBlank, openExample } from './exampleFixture';
 import { test, expect, type Locator } from '@playwright/test';
 import { connect } from './gestures';
 
@@ -10,7 +10,7 @@ test('새 흐름에서 수입 두 개를 자동 정렬하면 화면 중앙에 �
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
+  await openBlank(page);
   const nodes = page.locator('.react-flow__node-money');
   const zoom = page.getByLabel('확대 비율');
   await expect(zoom).toHaveText('100%');

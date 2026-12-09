@@ -1,7 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { example } from '../src/app/example';
 import { amountLabel } from '../src/features/edges/money';
-import { chooseSavedFlow, openExample, seedExample } from './exampleFixture';
+import {
+  chooseSavedFlow,
+  openAuthenticated,
+  openExample,
+  seedExample,
+} from './exampleFixture';
 import { selectNode } from './gestures';
 
 // Keep the fixture's negative coordinates visible on the 1280 × 800 page.
@@ -431,7 +436,7 @@ test('다른 흐름에서는 같은 항목 ID가 있어도 대상 화면의 빈�
     ],
   };
   await seedExample(page, source, [target], { [target.id]: pasteViewport });
-  await page.goto('/');
+  await openAuthenticated(page);
   await chooseSavedFlow(page, source.name);
   const sourceRegion = regions(page).filter({ hasText: group.name });
   await sourceRegion.locator('.group-title svg').click();

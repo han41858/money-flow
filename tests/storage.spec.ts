@@ -1,5 +1,10 @@
 import { addNode } from './addNode';
-import { chooseSavedFlow, openExample } from './exampleFixture';
+import {
+  chooseSavedFlow,
+  openAuthenticated,
+  openBlank,
+  openExample,
+} from './exampleFixture';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { example } from '../src/app/example';
@@ -12,7 +17,7 @@ async function library(p: Page) {
 }
 async function saved(p: Page) {
   await expect(
-    p.getByRole('status').filter({ hasText: '이 브라우저에 저장됨' }),
+    p.getByRole('status').filter({ hasText: '클라우드에 저장됨' }),
   ).toBeVisible();
 }
 async function rename(p: Page, name: string) {
@@ -27,7 +32,7 @@ test('좁은 화면에서도 헤더에서 현재 흐름 이름을 수정하고 �
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto('/');
+  await openBlank(page);
   const title = page.locator('.workspace-title');
   await title.getByRole('button').click();
   const input = title.getByRole('textbox', { name: '현재 흐름 이름' });
@@ -95,7 +100,7 @@ test('브라우저를 닫고 다시 열면 편집 내용과 뷰포트가 복원�
     await context.close();
     context = await launch();
     const next = await context.newPage();
-    await next.goto('/');
+    await openAuthenticated(next);
     await chooseSavedFlow(next, '새 자금 흐름');
     await expect(
       next.getByRole('main', { name: '새 자금 흐름' }),
@@ -149,7 +154,16 @@ test('목록에서 열기·복제·삭제하고 JSON을 독립된 흐름으로 �
   await d.getByLabel('JSON 파일 선택').setInputFiles({
     name: 'backup.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ ...json, name: '가져온 계획' })),
+    buffer: Buffer.from(
+      JSON.stringify({
+        ...json,
+        name: '가져온 계획',
+        nodes: json.nodes.map((node: (typeof example.nodes)[number]) => ({
+          ...node,
+          owner: '이전 소유자',
+        })),
+      }),
+    ),
   });
   await expect(page.getByRole('main', { name: '가져온 계획' })).toBeVisible();
   d = await library(page);
@@ -175,40 +189,48 @@ test('목록에서 열기·복제·삭제하고 JSON을 독립된 흐름으로 �
   page.once('dialog', (e) => e.accept());
   await d.getByRole('button', { name: '삭제', exact: true }).click();
   await expect(d).toBeHidden();
+  await chooseSavedFlow(page, '11월 계획');
   d = await library(page);
   await expect(d.getByRole('button', { name: /가져온 계획/ })).toHaveCount(0);
   await expect(d.getByRole('button', { name: /11월 계획/ })).toHaveCount(2);
 });
-test('두 탭에서 같은 흐름을 편집하면 최신 내용 또는 현재 탭 내용을 선택한다', async ({
+test('두 탭에서 같은 흐름을 편집하면 최신 내용 또는 현재 내용을 새 흐름으로 보관한다', async ({
   page,
   context,
 }) => {
   await openExample(page);
-  await saved(page);
   const other = await context.newPage();
-  await other.goto('/');
+  await openAuthenticated(other);
   await chooseSavedFlow(other, example.name);
-  await saved(other);
   await addNode(page, '카드');
   await saved(page);
-  await expect(other.getByRole('alert')).toContainText('다른 탭');
-  await other.getByRole('button', { name: '최신 내용 불러오기' }).click();
   await expect(other.locator('.react-flow__node-money')).toHaveCount(8);
+
+  await other.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await addNode(other, '수입');
   await addNode(page, '지출');
   await saved(page);
-  await expect(other.getByRole('alert')).toBeVisible();
-  await addNode(other, '수입');
-  await other.getByRole('button', { name: '현재 탭 내용으로 계속' }).click();
-  await saved(other);
-  await expect(page.getByRole('alert')).toBeVisible();
-  await page.getByRole('button', { name: '최신 내용 불러오기' }).click();
+  await expect(other.getByRole('alert')).toContainText('다른 기기');
+  await other.evaluate(() => window.dispatchEvent(new Event('online')));
+  await other.getByRole('button', { name: '새 흐름으로 보관' }).click();
   await expect(
-    page.locator('.react-flow__node-money').filter({ hasText: '새 수입' }),
+    other.locator('.react-flow__node-money').filter({ hasText: '새 수입' }),
   ).toHaveCount(1);
   await expect(
-    page.locator('.react-flow__node-money').filter({ hasText: '새 지출' }),
+    other.locator('.react-flow__node-money').filter({ hasText: '새 지출' }),
   ).toHaveCount(0);
+  await rename(other, '충돌 복사본');
+  await page.reload();
+  await expect(
+    page.locator('.startup-flow-grid').getByRole('button'),
+  ).toHaveCount(2);
+  await chooseSavedFlow(page, example.name);
+  await expect(page.locator('.react-flow__node-money')).toHaveCount(9);
+  await expect(
+    page.locator('.react-flow__node-money').filter({ hasText: '새 지출' }),
+  ).toHaveCount(1);
 });
+
 test('파일 손상 시 열려 있는 흐름을 유지한다', async ({ page }) => {
   await openExample(page);
   const d = await library(page);
@@ -227,16 +249,9 @@ test('저장 공간 부족 시 편집을 유지하고 재시도하면 복원된�
 }) => {
   await openExample(page);
   await saved(page);
-  await page.evaluate(() => {
-    const original = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (...args) {
-      if (this.name === 'diagrams') {
-        IDBObjectStore.prototype.put = original;
-        throw new DOMException('Test quota', 'QuotaExceededError');
-      }
-      return original.apply(this, args);
-    };
-  });
+  await page.evaluate(() =>
+    sessionStorage.setItem('test-cloud-save-quota', 'true'),
+  );
   await addNode(page, '지출');
   await expect(page.getByRole('alert')).toContainText('저장 공간이 부족');
   await expect(page.locator('.react-flow__node-money')).toHaveCount(8);
@@ -254,14 +269,16 @@ test('삭제한 흐름을 다른 탭이 덮어쓰지 않고 새 흐름으로 보
   await openExample(page);
   await saved(page);
   const other = await context.newPage();
-  await other.goto('/');
+  await openAuthenticated(other);
   await chooseSavedFlow(other, example.name);
   await saved(other);
   const d = await library(page);
   page.once('dialog', (e) => e.accept());
   await d.getByRole('button', { name: '삭제', exact: true }).click();
-  await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
-  await expect(other.getByRole('alert')).toContainText('삭제했습니다');
+  await expect(
+    page.getByRole('heading', { name: '내 자금 흐름' }),
+  ).toBeVisible();
+  await expect(other.getByRole('alert')).toContainText('삭제되었습니다');
   await other.getByRole('button', { name: '새 흐름으로 보관' }).click();
   await saved(other);
   const copy = await library(other);
@@ -272,9 +289,7 @@ test('삭제한 흐름을 다른 탭이 덮어쓰지 않고 새 흐름으로 보
   );
   expect(exported.id).not.toBe(example.id);
   expect(exported.nodes).toEqual(example.nodes);
-  await expect(
-    copy.getByRole('button', { name: '새 자금 흐름 열기' }),
-  ).toBeVisible();
+  await expect(copy.locator('.library-list button')).toHaveCount(1);
 });
 
 test('알림을 받기 전의 쓰기도 저장 트랜잭션에서 충돌을 감지한다', async ({
@@ -282,34 +297,18 @@ test('알림을 받기 전의 쓰기도 저장 트랜잭션에서 충돌을 감�
 }) => {
   await openExample(page);
   await saved(page);
-  await page.evaluate(
-    (id) =>
-      new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open('money-flow');
-        req.onsuccess = () => {
-          const db = req.result;
-          const tx = db.transaction('diagrams', 'readwrite');
-          const store = tx.objectStore('diagrams');
-          const read = store.get(id);
-          read.onsuccess = () => {
-            const row = read.result;
-            store.put({
-              ...row,
-              revision: row.revision + 1,
-              diagram: { ...row.diagram, name: '다른 탭에서 저장한 이름' },
-            });
-          };
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onabort = () => reject(tx.error);
-        };
-      }),
-    example.id,
-  );
+  await page.evaluate((id) => {
+    const key = 'test-cloud-documents:test-user';
+    const rows = JSON.parse(localStorage.getItem(key)!);
+    const row = rows.find(
+      (entry: { diagram: { id: string } }) => entry.diagram.id === id,
+    );
+    row.revision++;
+    row.diagram.name = '다른 탭에서 저장한 이름';
+    localStorage.setItem(key, JSON.stringify(rows));
+  }, example.id);
   await addNode(page, '계좌');
-  await expect(page.getByRole('alert')).toContainText('다른 탭');
+  await expect(page.getByRole('alert')).toContainText('다른 기기');
   await page.getByRole('button', { name: '최신 내용 불러오기' }).click();
   await expect(
     page.getByRole('main', { name: '다른 탭에서 저장한 이름' }),
@@ -317,40 +316,31 @@ test('알림을 받기 전의 쓰기도 저장 트랜잭션에서 충돌을 감�
   await expect(page.locator('.react-flow__node-money')).toHaveCount(7);
 });
 
-test('지원하지 않는 로컬 버전을 보존하고 다른 흐름을 열 수 있다', async ({
+test('지원하지 않는 클라우드 흐름 버전을 보존하고 다른 흐름을 열 수 있다', async ({
   page,
 }) => {
   await openExample(page);
   await page.getByRole('button', { name: '새로 만들기', exact: true }).click();
   await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open('money-flow');
-        req.onsuccess = () => {
-          const db = req.result;
-          const tx = db.transaction(['settings', 'diagrams'], 'readwrite');
-          const active = tx.objectStore('settings').get('last');
-          active.onsuccess = () => {
-            const store = tx.objectStore('diagrams');
-            const r = store.get(active.result);
-            r.onsuccess = () =>
-              store.put({
-                ...r.result,
-                diagram: { ...r.result.diagram, schemaVersion: 99 },
-              });
-          };
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onabort = () => reject(tx.error);
-        };
-      }),
-  );
+  await page.evaluate(() => {
+    const key = 'test-cloud-documents:test-user';
+    const rows = JSON.parse(localStorage.getItem(key)!);
+    const row = rows.find(
+      (entry: { diagram: { name: string } }) =>
+        entry.diagram.name === '새 자금 흐름',
+    );
+    row.diagram.schemaVersion = 99;
+    localStorage.setItem(key, JSON.stringify(rows));
+  });
   await page.reload();
   await chooseSavedFlow(page, '새 자금 흐름');
-  await expect(page.getByText(/더 최신 버전의 다이어그램/)).toBeVisible();
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(
+    '더 최신 버전의 다이어그램입니다. 앱을 업데이트한 뒤 다시 여세요.',
+  );
+  await expect(
+    alert.getByRole('button', { name: '연결 다시 시도' }),
+  ).toHaveCount(0);
   await page.getByRole('button', { name: example.name }).click();
   await expect(page.getByRole('main', { name: example.name })).toBeVisible();
   const d = await library(page);
@@ -359,7 +349,7 @@ test('지원하지 않는 로컬 버전을 보존하고 다른 흐름을 열 수
   await expect(d.getByLabel('흐름 이름')).toHaveValue(example.name);
 });
 
-test('IndexedDB 버전 1의 모든 흐름에서 소유자 값만 제거한다', async ({
+test('기존 IndexedDB 버전 1의 흐름을 자동 삭제하거나 이전하지 않는다', async ({
   page,
 }) => {
   await page.route('**/legacy-db', (route) =>
@@ -397,13 +387,13 @@ test('IndexedDB 버전 1의 모든 흐름에서 소유자 값만 제거한다', 
       };
     });
   }, rows);
-  await page.goto('/');
-  await chooseSavedFlow(page, example.name);
-  await expect(page.getByRole('main', { name: example.name })).toBeVisible();
+  await openAuthenticated(page);
+  await expect(page.getByText('저장된 자금 흐름이 없습니다.')).toBeVisible();
+  await expect(page.locator('.startup-flow-grid button')).toHaveCount(0);
   const stored = await page.evaluate(
     async () =>
       new Promise<unknown>((resolve, reject) => {
-        const request = indexedDB.open('money-flow', 2);
+        const request = indexedDB.open('money-flow', 1);
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const db = request.result;
@@ -417,7 +407,21 @@ test('IndexedDB 버전 1의 모든 흐름에서 소유자 값만 제거한다', 
         };
       }),
   );
-  expect(stored).toEqual(expect.arrayContaining(rows));
+  expect(stored).toHaveLength(rows.length);
+  expect(stored).toEqual(
+    expect.arrayContaining(
+      rows.map((row) => ({
+        ...row,
+        diagram: {
+          ...row.diagram,
+          nodes: row.diagram.nodes.map((node) => ({
+            ...node,
+            owner: '이전 소유자',
+          })),
+        },
+      })),
+    ),
+  );
 });
 
 test('새로고침 후 저장된 여러 흐름 중 하나를 고르거나 빈 흐름을 시작한다', async ({
@@ -428,9 +432,9 @@ test('새로고침 후 저장된 여러 흐름 중 하나를 고르거나 빈 �
   await rename(page, '두 번째 흐름');
   await page.reload();
 
-  const choices = page.locator('.startup-flow-list');
+  const choices = page.locator('.startup-flow-grid');
   await expect(
-    page.getByRole('heading', { name: '저장된 자금 흐름 이어서 편집' }),
+    page.getByRole('heading', { name: '내 자금 흐름' }),
   ).toBeVisible();
   await expect(choices.getByRole('button')).toHaveCount(2);
   await expect(choices.locator('time')).toHaveCount(2);
@@ -439,7 +443,7 @@ test('새로고침 후 저장된 여러 흐름 중 하나를 고르거나 빈 �
   await expect(page.locator('.react-flow__node-money')).toHaveCount(7);
 
   await page.reload();
-  await page.getByRole('button', { name: '새 흐름 시작' }).click();
+  await page.getByRole('button', { name: '새로 만들기' }).click();
   await expect(page.locator('#editor-main')).toBeVisible();
   await expect(page.locator('.react-flow__node-money')).toHaveCount(0);
   const dialog = await library(page);

@@ -269,7 +269,7 @@ test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미�
   await expect(metrics).toHaveText(monthlyAmounts);
 
   await expect(
-    page.getByRole('status').filter({ hasText: '이 브라우저에 저장됨' }),
+    page.getByRole('status').filter({ hasText: '클라우드에 저장됨' }),
   ).toBeVisible();
   await page.reload();
   await chooseSavedFlow(page, example.name);

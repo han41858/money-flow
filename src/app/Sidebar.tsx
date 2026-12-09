@@ -40,13 +40,7 @@ export function Sidebar({
   select: (s: Selection) => void;
 }) {
   const { nodes, edges } = diagram;
-  const saveMessage = useLibrary((state) => {
-    if (state.cloudUid) return cloudSaveMessage(state);
-    const { dirty, conflict, error } = state;
-    if (conflict) return '자동 저장 일시 중지';
-    if (!dirty) return '이 브라우저에 저장됨';
-    return error ? '저장되지 않은 변경 사항' : '저장 중…';
-  });
+  const saveMessage = useLibrary(cloudSaveMessage);
   return (
     <aside
       className={'sidebar' + (mobile === 'tools' ? ' open' : '')}

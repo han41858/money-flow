@@ -26,6 +26,8 @@ export function initializeAuth(
     throw new Error(
       'Expected locally persisted Firebase popup authentication.',
     );
+  if (sessionStorage.getItem('test-auth-init-failure') === 'true')
+    throw new Error('Test authentication initialization failed.');
   auth.app = app;
   return auth;
 }
@@ -36,6 +38,11 @@ export function onAuthStateChanged(
 ) {
   observer = callback;
   document.documentElement.dataset.testAuthSubscribed = 'true';
+  if (sessionStorage.getItem('test-auth-auto-restore') === 'true') {
+    queueMicrotask(() => {
+      if (observer === callback) restore();
+    });
+  }
   return () => {
     observer = undefined;
     delete document.documentElement.dataset.testAuthSubscribed;
@@ -68,12 +75,14 @@ export function signOut() {
   return changeSession(null);
 }
 
+function restore() {
+  auth.currentUser =
+    localStorage.getItem(storageKey) === user.uid ? user : null;
+  observer?.(auth.currentUser);
+}
+
 if (typeof window !== 'undefined') {
-  document.addEventListener('test-auth-restore', () => {
-    auth.currentUser =
-      localStorage.getItem(storageKey) === user.uid ? user : null;
-    observer?.(auth.currentUser);
-  });
+  document.addEventListener('test-auth-restore', restore);
   document.addEventListener('test-auth-success', () => {
     if (!request) throw new Error('No authentication request is pending.');
     request.resolve();

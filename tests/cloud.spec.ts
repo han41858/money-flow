@@ -1,6 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { openExample } from './exampleFixture';
-import { example } from '../src/app/example';
 
 // CI builds without Firebase settings or external Google credentials.
 test('Firebase 미설정 환경에서는 개인 클라우드 계정 영역을 열지 않는다', async ({
@@ -21,21 +19,18 @@ test('Firebase 미설정 환경에서는 개인 클라우드 계정 영역을 �
   ).toHaveCount(0);
 });
 
-test('개인 클라우드 화면에서 돌아와 로컬 흐름을 계속 편집한다', async ({
+test('Firebase 미설정 홈과 예전 편집 주소에서 편집기가 열리지 않는다', async ({
   page,
 }) => {
-  await openExample(page);
-  await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
-  const library = page.getByRole('dialog', { name: '내 자금 흐름' });
-  await expect(
-    library.getByRole('link', { name: '개인 클라우드' }),
-  ).toBeVisible();
-  await library.getByRole('link', { name: '개인 클라우드' }).click();
-  await page.getByRole('link', { name: '로컬 편집으로 돌아가기' }).click();
-  await expect(
-    page.getByRole('main', { name: example.name, exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: '내 자금 흐름', exact: true }),
-  ).toBeEnabled();
+  for (const path of ['/', '/#local']) {
+    await page.goto(path);
+    await expect(page.getByRole('alert')).toContainText(
+      'Google 로그인이 설정되지 않았습니다',
+    );
+    await expect(page.locator('#editor-main')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '새로 만들기' })).toHaveCount(
+      0,
+    );
+    await expect(page.getByLabel('JSON 파일 선택')).toHaveCount(0);
+  }
 });

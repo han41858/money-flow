@@ -1,7 +1,16 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { example } from '../src/app/example';
+import { openConfiguredApp } from './cloudAppFixture';
 
 type Viewport = typeof example.viewport;
+
+export async function openAuthenticated(page: Page, hash = '') {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('test-auth-auto-restore', 'true');
+    localStorage.setItem('test-cloud-session', 'test-user');
+  });
+  await openConfiguredApp(page, hash, { styles: true });
+}
 
 export async function seedExample(
   page: Page,
@@ -15,32 +24,23 @@ export async function seedExample(
   );
   await page.goto('/__example-fixture');
   await page.evaluate(
-    ({ diagram, additional, viewports }) =>
-      new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open('money-flow', 2);
-        request.onerror = () => reject(request.error);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          const store = db.createObjectStore('diagrams', { keyPath: 'id' });
-          for (const flow of [diagram, ...additional]) {
-            const viewport = Object.hasOwn(viewports, flow.id)
-              ? viewports[flow.id]
-              : undefined;
-            store.add({
-              id: flow.id,
-              diagram: viewport ? { ...flow, viewport } : flow,
-              revision: 1,
-              fit: !viewport,
-            });
-          }
-          db.createObjectStore('settings').put(diagram.id, 'last');
+    ({ flows, viewports }) => {
+      const rows = flows.map((diagram) => {
+        const viewport = Object.hasOwn(viewports, diagram.id)
+          ? viewports[diagram.id]
+          : undefined;
+        return {
+          diagram: viewport ? { ...diagram, viewport } : diagram,
+          revision: 1,
+          fit: !viewport,
         };
-        request.onsuccess = () => {
-          request.result.close();
-          resolve();
-        };
-      }),
-    { diagram, additional, viewports },
+      });
+      localStorage.setItem(
+        'test-cloud-documents:test-user',
+        JSON.stringify(rows),
+      );
+    },
+    { flows: [diagram, ...additional], viewports },
   );
   await page.unroute(fixture);
 }
@@ -56,13 +56,20 @@ export async function openExample(
     [],
     viewport ? { [diagram.id]: viewport } : {},
   );
-  await page.goto('/');
-  await chooseSavedFlow(page, example.name);
+  await openAuthenticated(page);
+  await chooseSavedFlow(page, diagram.name);
+}
+
+export async function openBlank(page: Page) {
+  await openAuthenticated(page);
+  await page.getByRole('button', { name: '새로 만들기', exact: true }).click();
+  await expect(page.locator('#editor-main')).toBeVisible();
 }
 
 export async function chooseSavedFlow(page: Page, name: string) {
   await page
-    .locator('.startup-flow-list')
-    .getByRole('button', { name })
+    .locator('.startup-flow-grid')
+    .getByRole('button')
+    .filter({ has: page.getByText(name, { exact: true }) })
     .click();
 }

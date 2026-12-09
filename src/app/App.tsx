@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { PanelLeft, Plus } from 'lucide-react';
 import { useHomeStartup } from './HomeStartup';
@@ -31,14 +31,12 @@ import { insertionPoint } from '../features/editor/placement';
 import { newNodeName } from '../features/nodes/presentation';
 
 import {
-  CloudEntry,
   LibraryDialog,
   StorageNotice,
 } from '../features/diagrams/LibraryDialog';
 import {
   useLibrary,
   createBlank,
-  start,
   open as openDiagram,
 } from '../features/diagrams/library';
 
@@ -360,33 +358,28 @@ export function App({
 }) {
   const [clipboard, setClipboard] = useState<NodeClipboard | null>(null);
   const [previewQueue] = useState(createCloudPreviewQueue);
-  useEffect(() => {
-    void start({ retryCloudError: false });
-  }, []);
   const session = useLibrary((s) => s.session);
   const error = useLibrary((s) => s.error);
   const busy = useLibrary((s) => s.busy);
   const entries = useLibrary((s) => s.entries);
-  const cloud = useLibrary((s) => s.cloudUid !== null);
   const ready = useLibrary((s) => s.ready);
-  // Local start may still be creating the first flow after its first list read.
-  const prepared = Boolean(session || error || (ready && (cloud || !busy)));
+  const prepared = Boolean(session || error || ready);
   const startingHome = useHomeStartup(prepared);
   if (startingHome && !prepared) return null;
 
   const newFlow = (
     <button
       className="startup-new-flow"
-      disabled={busy || (cloud && Boolean(error))}
+      disabled={busy || Boolean(error)}
       onClick={() => void createBlank()}
     >
-      {cloud && <Plus size={16} aria-hidden="true" />}
-      {cloud ? '새로 만들기' : '새 흐름 시작'}
+      <Plus size={16} aria-hidden="true" />
+      새로 만들기
     </button>
   );
   if (!session)
     return (
-      <main className={cloud ? 'library-start cloud-home' : 'library-start'}>
+      <main className="library-start cloud-home">
         <header className="startup-header">
           <h1 className="start-brand">
             <span className="logo-tile">
@@ -394,31 +387,19 @@ export function App({
             </span>
             Money Flow
           </h1>
-          {cloud && (
-            <div className="cloud-account-actions">
-              {accountAction}
-              {accountFeedback}
-            </div>
-          )}
+          <div className="cloud-account-actions">
+            {accountAction}
+            {accountFeedback}
+          </div>
         </header>
-        {cloud ? (
-          <>
-            <StorageNotice errorMessage="클라우드 작업을 완료할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요." />
-            <div className="startup-list-heading">
-              <h2>내 자금 흐름</h2>
-              {ready && newFlow}
-            </div>
-          </>
-        ) : (
-          <>
-            <CloudEntry />
-            {error && <p role="alert">{error}</p>}
-          </>
-        )}
+        <StorageNotice errorMessage="클라우드 작업을 완료할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요." />
+        <div className="startup-list-heading">
+          <h2>내 자금 흐름</h2>
+          {ready && newFlow}
+        </div>
         {entries.length ? (
           <>
-            {!cloud && <h2>저장된 자금 흐름 이어서 편집</h2>}
-            <ul className={cloud ? 'startup-flow-grid' : 'startup-flow-list'}>
+            <ul className="startup-flow-grid">
               {entries.map((entry) => {
                 const timestamp = Date.parse(entry.updatedAt);
                 return (
@@ -427,21 +408,15 @@ export function App({
                       disabled={busy}
                       onClick={() => void openDiagram(entry.id)}
                     >
-                      {cloud && (
-                        <CloudFlowPreview
-                          key={JSON.stringify([
-                            entry.previewSource?.revision,
-                            entry.thumbnail,
-                          ])}
-                          entry={entry}
-                          queue={previewQueue}
-                        />
-                      )}
-                      <span
-                        className={cloud ? 'startup-card-title' : undefined}
-                      >
-                        {entry.name}
-                      </span>
+                      <CloudFlowPreview
+                        key={JSON.stringify([
+                          entry.previewSource?.revision,
+                          entry.thumbnail,
+                        ])}
+                        entry={entry}
+                        queue={previewQueue}
+                      />
+                      <span className="startup-card-title">{entry.name}</span>
                       {entry.role === 'editor' && <span>편집 가능</span>}
                       {entry.role === 'viewer' && <span>읽기 전용</span>}
                       {Number.isFinite(timestamp) && (
@@ -454,19 +429,12 @@ export function App({
                 );
               })}
             </ul>
-            {!cloud && newFlow}
           </>
-        ) : cloud && ready && !error ? (
+        ) : ready && !error ? (
           <p className="startup-empty">저장된 자금 흐름이 없습니다.</p>
-        ) : error ? (
-          !cloud && (
-            <button disabled={busy} onClick={() => void start()}>
-              다시 열기
-            </button>
-          )
-        ) : (
+        ) : !error ? (
           <p role="status">저장된 자금 흐름을 여는 중…</p>
-        )}
+        ) : null}
       </main>
     );
   return (

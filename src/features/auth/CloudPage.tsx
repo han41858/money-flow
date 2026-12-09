@@ -133,9 +133,9 @@ function CloudSession({
               setAccess('failed');
               void selectCloud(null);
             };
-            // Keep the module namespace whole: Rollup can drop destructured
-            // exports of a dynamic import whose then() also takes a rejection
-            // handler.
+            // Keep the module namespace whole. Destructuring it in a then()
+            // that also takes a rejection handler left watchCloudAccess
+            // undefined in the cloud session test bundle.
             void import('../../lib/storage/cloud').then((cloud) => {
               if (!current()) return;
               const { cloudStorage, watchCloudAccess } = cloud;

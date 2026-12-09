@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { checkpoint, resolveEdits, snapshot } from './workspace.mjs';
+import {
+  checkpoint,
+  resolveEdits,
+  restartEvidence,
+  snapshot,
+} from './workspace.mjs';
 import {
   browserResults,
   browserTargetsArgs,
@@ -39,6 +44,29 @@ const failed = {
     'Error: expect(received).toBe(expected) failed\nExpected: 20\nReceived: 10',
   ],
 };
+
+test('재시작 참고 자료는 지정한 추적 파일의 줄을 읽고 UI 테스트 확인을 대체하지 않는다', () => {
+  const head = git('rev-parse', 'HEAD').trim();
+  const work = snapshot(head, head);
+  const spec = 'tests/cloud-session.spec.ts';
+  const [entry] = restartEvidence(work, `${spec}:2,${spec}:2`);
+  assert.equal(entry.path, spec);
+  assert.equal(entry.line, 2);
+  assert.match(entry.excerpt, /^2: /);
+  assert(work.needsUiSpec([spec], [{ file: spec }]));
+  assert.equal(restartEvidence(work, ' '), undefined);
+  assert.throws(() => restartEvidence(work, '.env'), /읽기 허용/);
+  assert.throws(() => restartEvidence(work, 'src/no-such-file.ts'), /추적 중/);
+  assert.throws(() => restartEvidence(work, `${spec}:999999`), /범위/);
+  assert.throws(
+    () =>
+      restartEvidence(
+        work,
+        Array.from({ length: 7 }, (_, n) => `${spec}:${n + 1}`).join(','),
+      ),
+    /최대 6개/,
+  );
+});
 
 test('사용자 메시지 뒤에 Playwright 단언이 있으면 기준 실패로 인정한다', () => {
   for (const message of [

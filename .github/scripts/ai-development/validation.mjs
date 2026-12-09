@@ -93,7 +93,7 @@ export function createFeedback() {
   let reviewSuggestions;
   let validation;
   return {
-    context: (issue, uiBaseline) =>
+    context: (issue, uiBaseline, restartSources) =>
       JSON.stringify({
         title: issue.title,
         body: issue.body,
@@ -101,6 +101,7 @@ export function createFeedback() {
         reviewSuggestions,
         validation,
         uiBaseline,
+        restartSources,
       }),
     failed(failure) {
       validation = {

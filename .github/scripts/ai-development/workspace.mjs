@@ -214,6 +214,27 @@ export async function formatChanges(changes, work) {
   return result;
 }
 
+export function restartEvidence(work, input) {
+  if (!input?.trim()) return undefined;
+  const entries = [...new Set(input.split(',').map((entry) => entry.trim()))];
+  if (entries.length > 6)
+    throw new Error('재시작 참고 파일은 최대 6개까지 지정할 수 있습니다.');
+  return entries.map((entry) => {
+    const match = /^([^:]+)(?::([1-9]\d{0,5}))?$/.exec(entry);
+    const path = match?.[1];
+    if (!path || !isInspectable(path) || work.files.get(path) !== '100644')
+      throw new Error(
+        '재시작 참고 파일은 추적 중인 읽기 허용 파일이어야 합니다.',
+      );
+    const line = Number(match[2] ?? 1);
+    const source = work.read(path);
+    if (line > source.split('\n').length)
+      throw new Error('재시작 참고 파일의 줄 번호가 범위를 벗어났습니다.');
+    const excerpt = outputPage(source, line, 25);
+    return { path, line, excerpt: excerpt.slice(0, 1600) };
+  });
+}
+
 function isInspectable(path) {
   return (
     isEditable(path) ||

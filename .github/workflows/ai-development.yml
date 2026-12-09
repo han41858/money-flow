@@ -37,6 +37,9 @@ on:
       expected_run:
         description: '현재 중단 기록의 실행 ID (restart 또는 refresh)'
         type: string
+      restart_sources:
+        description: '재시작 참고 파일 (최대 6개, 쉼표로 구분한 경로 또는 경로:줄번호)'
+        type: string
       expected_head:
         description: '충돌을 수동 해결한 PR의 정확한 HEAD SHA (review 전용)'
         type: string

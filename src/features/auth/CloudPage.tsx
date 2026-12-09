@@ -338,18 +338,16 @@ function CloudSession({
     return (
       <section aria-label="개인 클라우드 계정">
         <App
-          key={user?.uid}
+          key={user.uid}
           accountAction={
-            <div className="cloud-account-actions">
-              <button
-                disabled={busy || pending !== null}
-                onClick={() => void changeSession(session)}
-              >
-                로그아웃
-              </button>
-              {feedback}
-            </div>
+            <button
+              disabled={busy || pending !== null}
+              onClick={() => void changeSession(session)}
+            >
+              로그아웃
+            </button>
           }
+          accountFeedback={feedback}
         />
       </section>
     );

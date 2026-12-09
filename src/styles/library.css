@@ -7,8 +7,15 @@
   border-radius: 14px;
   background: #fff;
   color: #202633;
+  font-size: 13px;
   padding: 22px;
   box-shadow: 0 16px 60px #0f193033;
+}
+.library-dialog :is(button, input, .field) {
+  font-size: 13px;
+}
+.library-dialog h3 {
+  font-size: 14px;
 }
 .library-dialog::backdrop {
   background: #111a2e5c;
@@ -30,6 +37,18 @@
 .library-top h2 {
   font-size: 21px;
   font-weight: 700;
+  flex: 1;
+}
+.library-top h2 svg,
+.library-top > button {
+  flex-shrink: 0;
+}
+.library-saved {
+  margin-top: 14px;
+}
+.library-saved h3 {
+  margin-bottom: 6px;
+  font-weight: 650;
 }
 .backup-note {
   font-size: 13px;
@@ -46,6 +65,8 @@
   width: 100%;
   padding: 10px 12px;
   text-align: left;
+}
+.library-dialog .library-list button {
   font-size: 14px;
 }
 .library-list button span:first-child {
@@ -84,7 +105,6 @@
 }
 .document-actions h3 {
   font-weight: 650;
-  font-size: 14px;
 }
 .document-actions form {
   align-items: flex-end;
@@ -275,6 +295,14 @@
   overflow-wrap: anywhere;
 }
 
+.invitation-list li > span {
+  font-size: 14px;
+}
+
+.invitation-list .invitation-status {
+  font-size: 12px;
+}
+
 .invitation-list input {
   width: 100%;
   min-width: 0;
@@ -425,4 +453,92 @@
 
 .startup-list-heading .startup-new-flow:not(:disabled):hover {
   background: #1a3d84;
+}
+
+.library-top .cloud-account-actions {
+  margin: 0;
+  font-size: 12px;
+}
+
+.library-top .cloud-account-actions button {
+  border: 1px solid #caced8;
+  border-radius: 6px;
+  background: white;
+  padding: 4px 8px;
+  color: #203463;
+  font-size: 12px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.library-top .cloud-account-actions button:hover:not(:disabled) {
+  background: #eef2f8;
+}
+
+.library-top .cloud-account-actions button:disabled {
+  opacity: 0.45;
+}
+
+.invitation-panel form {
+  flex-wrap: wrap;
+}
+
+.invitation-panel form label.field {
+  flex: 1 1 10rem;
+}
+
+.invitation-panel form .invite-role-field {
+  flex: 0 0 auto;
+}
+
+.invite-role-picker {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  margin-top: 4px;
+  border: 1px solid #a7acb7;
+  border-radius: 7px;
+  background: #f4f6fa;
+}
+
+.invite-role-picker label {
+  position: relative;
+}
+
+.invite-role-picker input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.invite-role-picker span {
+  display: block;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #414b60;
+  padding: 5px 8px;
+}
+
+.invite-role-picker input:checked + span {
+  border-color: #aab8d0;
+  background: #fff;
+  color: #203463;
+  font-weight: 650;
+}
+
+.invite-role-picker input:focus-visible + span {
+  outline: 2px solid #2864ba;
+  outline-offset: 1px;
+}
+
+.invite-role-field:disabled .invite-role-picker {
+  opacity: 0.45;
+}
+
+.invite-role-field:disabled input {
+  cursor: default;
 }

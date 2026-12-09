@@ -48,10 +48,12 @@ function Workspace({
   clipboard,
   setClipboard,
   accountAction,
+  accountFeedback,
 }: {
   clipboard: NodeClipboard | null;
   setClipboard: (value: NodeClipboard) => void;
   accountAction?: ReactNode;
+  accountFeedback?: ReactNode;
 }) {
   const diagram = editor.useDiagram((s) => s.diagram);
   const { nodes, edges } = diagram;
@@ -263,6 +265,7 @@ function Workspace({
         <LibraryDialog
           close={() => setLibraryOpen(false)}
           accountAction={accountAction}
+          accountFeedback={accountFeedback}
         />
       ) : (
         <StorageNotice showStatus={false} />
@@ -348,7 +351,13 @@ const savedAt = new Intl.DateTimeFormat('ko-KR', {
   timeStyle: 'short',
 });
 
-export function App({ accountAction }: { accountAction?: ReactNode }) {
+export function App({
+  accountAction,
+  accountFeedback,
+}: {
+  accountAction?: ReactNode;
+  accountFeedback?: ReactNode;
+}) {
   const [clipboard, setClipboard] = useState<NodeClipboard | null>(null);
   const [previewQueue] = useState(createCloudPreviewQueue);
   useEffect(() => {
@@ -385,7 +394,12 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
             </span>
             Money Flow
           </h1>
-          {cloud && accountAction}
+          {cloud && (
+            <div className="cloud-account-actions">
+              {accountAction}
+              {accountFeedback}
+            </div>
+          )}
         </header>
         {cloud ? (
           <>
@@ -461,6 +475,7 @@ export function App({ accountAction }: { accountAction?: ReactNode }) {
         clipboard={clipboard}
         setClipboard={setClipboard}
         accountAction={accountAction}
+        accountFeedback={accountFeedback}
       />
     </ReactFlowProvider>
   );

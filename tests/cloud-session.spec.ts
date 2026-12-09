@@ -313,9 +313,10 @@ for (const outcome of ['ready', 'login', 'error'] as const) {
 for (const viewport of [
   { width: 320, height: 568 },
   { width: 390, height: 844 },
-  { width: 1280, height: 800 },
+  { width: 720, height: 800 },
+  { width: 1440, height: 900 },
 ]) {
-  test(`기본 진입에서 Google 로그인 버튼에 접근할 수 있다 (${viewport.width}px)`, async ({
+  test(`기본 진입에서 Google 로그인 배치와 버튼 접근성을 유지한다 (${viewport.width}px)`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -342,20 +343,22 @@ for (const viewport of [
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
 
-      const gap = loginBox.y - brandBox.y - brandBox.height;
-      if (width <= 720) {
-        for (const box of [brandBox, loginBox]) {
-          expect(
-            Math.abs(box.x + box.width / 2 - width / 2),
-          ).toBeLessThanOrEqual(1);
-        }
-        expect(gap).toBeGreaterThanOrEqual(8);
-        expect(gap).toBeLessThanOrEqual(24);
+      for (const box of [brandBox, loginBox]) {
+        expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(
+          1,
+        );
       }
+      expect(loginBox.width).toBe(Math.min(width - 32, 300));
+      const gap = loginBox.y - brandBox.y - brandBox.height;
+      expect(gap).toBeCloseTo(width <= 720 ? 16 : 24, 0);
       return gap;
     }
 
     const initialGap = await expectLoginLayout(viewport.width);
+    const brandBox = (await brand.boundingBox())!;
+    const loginBox = (await login.boundingBox())!;
+    const groupCenterY = (brandBox.y + loginBox.y + loginBox.height) / 2;
+    expect(Math.abs(groupCenterY - viewport.height / 2)).toBeLessThanOrEqual(1);
     await login.click();
     await expect(page.getByRole('status')).toHaveText(
       'Google 로그인 창에서 계속하세요.',

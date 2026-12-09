@@ -707,15 +707,47 @@ test('소유자가 이메일 초대를 만들고 역할을 변경한 뒤 취소�
   await expect(link).toHaveValue(/#invite=test-user\/[^/]+\/[0-9a-f-]{36}$/);
   expect(await link.inputValue()).not.toContain('invite@example.test');
   const roles = dialog.getByRole('group', { name: 'invite@example.test 역할' });
-  await expect(
-    roles.getByRole('button', { name: '열람자', pressed: true }),
-  ).toBeVisible();
-  const editorRole = roles.getByRole('button', { name: '편집자' });
-  await editorRole.press('Space');
-  await expect(editorRole).toHaveAttribute('aria-pressed', 'true');
+  const viewerRole = roles.getByRole('radio', { name: '열람자' });
+  await expect(viewerRole).toBeChecked();
+  await viewerRole.press('ArrowRight');
+  await expect(roles.getByRole('radio', { name: '편집자' })).toBeChecked();
   await dialog.getByRole('button', { name: '초대 취소' }).click();
   await expect(link).toHaveCount(0);
 });
+
+for (const width of [390, 1280]) {
+  test(`로그아웃 실패 안내를 팝업 제목 줄 아래에 표시한다 (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openCloud(page);
+    await restoreSession(page);
+    await page.getByRole('button', { name: 'Google로 로그인' }).click();
+    await authEvent(page, 'test-auth-success');
+    await page.getByRole('button', { name: '새로 만들기' }).click();
+    await page
+      .getByRole('button', { name: '내 자금 흐름', exact: true })
+      .click();
+    const dialog = page.getByRole('dialog', { name: '내 자금 흐름' });
+    const header = dialog.locator('.library-top');
+    const logout = header.getByRole('button', { name: '로그아웃' });
+    await expect(logout).toBeEnabled();
+    const before = (await header.boundingBox())!;
+    await logout.click();
+    await expect(dialog.getByText('로그아웃 중…')).toBeVisible();
+    await authEvent(page, 'test-auth-failure', 'auth/network-request-failed');
+    const alert = dialog
+      .getByRole('alert')
+      .filter({ hasText: '로그아웃에 실패했습니다' });
+    await expect(alert).toBeVisible();
+    await expect(logout).toBeEnabled();
+    const after = (await header.boundingBox())!;
+    const feedback = (await alert.boundingBox())!;
+    expect(after.height).toBe(before.height);
+    expect(feedback.y).toBeGreaterThanOrEqual(after.y + after.height);
+    expect(feedback.width).toBeCloseTo(after.width);
+  });
+}
 
 test('로그인 전의 초대 링크가 수락 화면까지 유지된다', async ({ page }) => {
   await openCloud(page);

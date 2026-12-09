@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { Invitation, InviteRole } from '../../lib/storage/cloudInvites';
 import {
   changeCloudInvitation,
@@ -20,25 +20,25 @@ function RolePicker({
   disabled: boolean;
   onChange: (role: InviteRole) => void;
 }) {
+  const name = useId();
   return (
-    <div className="field" role="group" aria-label={label}>
-      {label}
+    <fieldset className="field invite-role-field" disabled={disabled}>
+      <legend>{label}</legend>
       <div className="invite-role-picker">
         {(['viewer', 'editor'] as const).map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={role === option}
-            disabled={disabled}
-            onClick={() => {
-              if (option !== role) onChange(option);
-            }}
-          >
-            {roleOptions[option]}
-          </button>
+          <label key={option}>
+            <input
+              type="radio"
+              name={name}
+              value={option}
+              checked={role === option}
+              onChange={() => onChange(option)}
+            />
+            <span>{roleOptions[option]}</span>
+          </label>
         ))}
       </div>
-    </div>
+    </fieldset>
   );
 }
 

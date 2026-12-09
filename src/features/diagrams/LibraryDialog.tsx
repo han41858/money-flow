@@ -92,9 +92,11 @@ export function StorageNotice({
 export function LibraryDialog({
   close,
   accountAction,
+  accountFeedback,
 }: {
   close: () => void;
   accountAction?: ReactNode;
+  accountFeedback?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -114,11 +116,14 @@ export function LibraryDialog({
         <h2 id="library-title">
           <FolderOpen size={20} /> 내 자금 흐름
         </h2>
-        {cloudUid && accountAction}
+        {cloudUid && accountAction && (
+          <div className="cloud-account-actions">{accountAction}</div>
+        )}
         <button aria-label="목록 닫기" onClick={close}>
           <X size={18} />
         </button>
       </div>
+      {cloudUid && accountFeedback}
       {!cloudUid && (
         <>
           <p className="backup-note">

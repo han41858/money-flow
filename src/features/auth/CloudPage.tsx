@@ -148,7 +148,9 @@ function CloudSession({
                   return;
                 }
                 setAccess('approved');
-                void selectCloud(storage).catch(fail('storage'));
+                void selectCloud(storage, fail('storage')).catch(
+                  fail('storage'),
+                );
               };
               try {
                 unwatchAccess = watchCloudAccess(

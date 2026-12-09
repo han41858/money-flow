@@ -81,6 +81,18 @@ export function cloudStorage(app: FirebaseApp, uid: string): CloudStorage {
   return {
     ...store,
     watch(next, error, connection) {
+      if (localStorage.getItem('test-cloud-storage') === 'list-failed') {
+        // Approval succeeds, then the first list subscription is rejected.
+        const timer = setTimeout(() =>
+          error(
+            Object.assign(
+              new Error(`Missing permission for users/${uid}/diagrams.`),
+              { code: 'permission-denied' },
+            ),
+          ),
+        );
+        return () => clearTimeout(timer);
+      }
       let active = true;
       const stop = store.watch(next, error, connection);
       function onStorage(event: StorageEvent) {

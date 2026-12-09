@@ -372,9 +372,12 @@ for (const outcome of ['ready', 'login', 'error'] as const) {
           page.getByRole('heading', { name: '내 자금 흐름' }),
         ).toBeVisible();
       } else {
-        await expect(page.getByRole('alert')).toContainText(
-          '클라우드 작업을 완료할 수 없습니다.',
+        // A failure before the first list is a storage startup failure.
+        const alert = page.getByRole('alert');
+        await expect(alert).toHaveText(
+          '개인 클라우드 저장소를 준비하지 못했습니다. 새로고침 후 다시 시도하세요.',
         );
+        await expect(alert).toHaveAttribute('data-cloud-stage', 'storage');
         await expect(
           page.getByRole('button', { name: '로그아웃' }),
         ).toBeEnabled();
@@ -636,6 +639,12 @@ for (const scenario of [
     storage: 'failed',
     stage: 'storage',
     code: 'failed-precondition',
+  },
+  {
+    name: 'list-error',
+    storage: 'list-failed',
+    stage: 'storage',
+    code: 'permission-denied',
   },
   { name: 'module-error', blockModule: true, stage: 'module' },
 ] satisfies StartupScenario[]) {

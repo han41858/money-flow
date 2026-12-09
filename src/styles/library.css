@@ -426,3 +426,59 @@
 .startup-list-heading .startup-new-flow:not(:disabled):hover {
   background: #1a3d84;
 }
+
+.library-dialog .cloud-account-actions button {
+  border: 1px solid #caced8;
+  border-radius: 6px;
+  background: white;
+  padding: 8px 12px;
+  color: #203463;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.library-dialog .cloud-account-actions button:hover:not(:disabled) {
+  background: #eef2f8;
+}
+
+.library-dialog .cloud-account-actions button:disabled {
+  opacity: 0.45;
+}
+
+.invitation-panel form {
+  flex-wrap: wrap;
+}
+
+.invitation-panel form label.field {
+  flex: 1 1 10rem;
+}
+
+.invitation-panel form [role='group'] {
+  flex: 0 0 auto;
+}
+
+.invite-role-picker {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  margin-top: 4px;
+  border: 1px solid #a7acb7;
+  border-radius: 7px;
+  background: #f4f6fa;
+}
+
+.invitation-panel .invite-role-picker button {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #414b60;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.invitation-panel .invite-role-picker button[aria-pressed='true'] {
+  border-color: #aab8d0;
+  background: #fff;
+  color: #203463;
+  font-weight: 650;
+}

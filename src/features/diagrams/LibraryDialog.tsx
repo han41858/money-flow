@@ -119,13 +119,7 @@ export function LibraryDialog({
         </button>
       </div>
       {cloudUid ? (
-        <>
-          <p className="backup-note">
-            같은 Google 계정으로 로그인하면 다른 기기에서도 내 자금 흐름을 열 수
-            있습니다.
-          </p>
-          {accountAction}
-        </>
+        accountAction
       ) : (
         <>
           <p className="backup-note">
@@ -135,58 +129,7 @@ export function LibraryDialog({
           <CloudEntry />
         </>
       )}
-      <StorageNotice />
-      <div className="library-list" aria-label="저장된 자금 흐름">
-        {entries.map((item) => (
-          <button
-            key={item.id}
-            disabled={busy}
-            aria-current={flowKey === item.id ? 'true' : undefined}
-            onClick={() => {
-              if (item.id === flowKey) close();
-              else void library.open(item.id);
-            }}
-          >
-            <span>{item.name}</span>
-            {flowKey === item.id ? (
-              <Check size={16} aria-label="현재 흐름" />
-            ) : (
-              <span>
-                {item.role === 'viewer'
-                  ? '읽기 전용'
-                  : item.role === 'editor'
-                    ? '편집 가능'
-                    : '열기'}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-      <div className="library-actions">
-        <button disabled={busy} onClick={() => void library.createBlank()}>
-          <FilePlus2 />
-          새로 만들기
-        </button>
-        <button disabled={busy} onClick={() => file.current?.click()}>
-          <Upload />
-          JSON 가져오기
-        </button>
-        <input
-          ref={file}
-          type="file"
-          accept=".json,application/json"
-          aria-label="JSON 파일 선택"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) void library.importFile(f);
-          }}
-        />
-      </div>
-      {cloudUid && cloudRole === 'owner' && flowKey && (
-        <InvitationPanel key={flowKey} id={flowKey} owner={cloudUid} />
-      )}
+      <StorageNotice showStatus={!cloudUid} />
       {cloudRole !== 'viewer' && (
         <section className="document-actions">
           <h3>현재 흐름 관리</h3>
@@ -237,6 +180,63 @@ export function LibraryDialog({
           )}
         </section>
       )}
+      {cloudUid && cloudRole === 'owner' && flowKey && (
+        <InvitationPanel key={flowKey} id={flowKey} owner={cloudUid} />
+      )}
+      <section className="document-actions">
+        {cloudUid && <h3>클라우드 저장 목록</h3>}
+        <div
+          className="library-list"
+          aria-label={cloudUid ? '클라우드 저장 목록' : '저장된 자금 흐름'}
+        >
+          {entries.map((item) => (
+            <button
+              key={item.id}
+              disabled={busy}
+              aria-current={flowKey === item.id ? 'true' : undefined}
+              onClick={() => {
+                if (item.id === flowKey) close();
+                else void library.open(item.id);
+              }}
+            >
+              <span>{item.name}</span>
+              {flowKey === item.id ? (
+                <Check size={16} aria-label="현재 흐름" />
+              ) : (
+                <span>
+                  {item.role === 'viewer'
+                    ? '읽기 전용'
+                    : item.role === 'editor'
+                      ? '편집 가능'
+                      : '열기'}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </section>
+      <div className="library-actions">
+        <button disabled={busy} onClick={() => void library.createBlank()}>
+          <FilePlus2 />
+          새로 만들기
+        </button>
+        <button disabled={busy} onClick={() => file.current?.click()}>
+          <Upload />
+          JSON 가져오기
+        </button>
+        <input
+          ref={file}
+          type="file"
+          accept=".json,application/json"
+          aria-label="JSON 파일 선택"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void library.importFile(f);
+          }}
+        />
+      </div>
     </dialog>
   );
 }

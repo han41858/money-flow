@@ -7,6 +7,41 @@ import {
 } from '../diagrams/library';
 import { invitationHref } from './inviteLink';
 
+const roleOptions = { viewer: '열람자', editor: '편집자' } as const;
+
+function RolePicker({
+  label,
+  role,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  role: InviteRole;
+  disabled: boolean;
+  onChange: (role: InviteRole) => void;
+}) {
+  return (
+    <div className="field" role="group" aria-label={label}>
+      {label}
+      <div className="invite-role-picker">
+        {(['viewer', 'editor'] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={role === option}
+            disabled={disabled}
+            onClick={() => {
+              if (option !== role) onChange(option);
+            }}
+          >
+            {roleOptions[option]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function InvitationPanel({ id, owner }: { id: string; owner: string }) {
   const [rows, setRows] = useState<Invitation[] | null>(null);
   const [email, setEmail] = useState('');
@@ -70,16 +105,12 @@ export function InvitationPanel({ id, owner }: { id: string; owner: string }) {
             onChange={(event) => setEmail(event.target.value)}
           />
         </label>
-        <label className="field">
-          역할
-          <select
-            value={role}
-            onChange={(event) => setRole(event.target.value as InviteRole)}
-          >
-            <option value="viewer">열람자</option>
-            <option value="editor">편집자</option>
-          </select>
-        </label>
+        <RolePicker
+          label="역할"
+          role={role}
+          disabled={busy}
+          onChange={setRole}
+        />
         <button disabled={busy || rows === null}>초대 만들기</button>
       </form>
       {error && <p role="alert">{error}</p>}
@@ -96,22 +127,14 @@ export function InvitationPanel({ id, owner }: { id: string; owner: string }) {
                 <span>
                   {invite.email} · {invite.memberId ? '수락됨' : '수락 대기'}
                 </span>
-                <label className="field">
-                  {invite.email} 역할
-                  <select
-                    disabled={busy}
-                    value={invite.role}
-                    onChange={(event) => {
-                      const next = event.target.value as InviteRole;
-                      void update(() =>
-                        changeCloudInvitation(id, invite, next),
-                      );
-                    }}
-                  >
-                    <option value="viewer">열람자</option>
-                    <option value="editor">편집자</option>
-                  </select>
-                </label>
+                <RolePicker
+                  label={invite.email + ' 역할'}
+                  role={invite.role}
+                  disabled={busy}
+                  onChange={(next) =>
+                    void update(() => changeCloudInvitation(id, invite, next))
+                  }
+                />
                 {!invite.memberId && (
                   <button
                     type="button"

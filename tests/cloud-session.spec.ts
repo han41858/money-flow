@@ -678,6 +678,21 @@ test('소유자가 이메일 초대를 만들고 역할을 변경한 뒤 취소�
   await page.getByRole('button', { name: '새로 만들기' }).click();
   await page.getByRole('button', { name: '내 자금 흐름', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '내 자금 흐름' });
+  const layout = dialog.locator('button, h3').filter({
+    hasText:
+      /^(로그아웃|현재 흐름 관리|사용자 초대|클라우드 저장 목록|새로 만들기|JSON 가져오기)$/,
+  });
+  await expect(layout).toHaveText([
+    '로그아웃',
+    '현재 흐름 관리',
+    '사용자 초대',
+    '클라우드 저장 목록',
+    '새로 만들기',
+    'JSON 가져오기',
+  ]);
+  await expect(
+    dialog.getByText(/같은 Google 계정으로 로그인하면|클라우드에 저장됨/),
+  ).toHaveCount(0);
   await dialog.getByLabel('Google 계정 이메일').fill('invite@example.test');
   await dialog.getByRole('button', { name: '초대 만들기' }).click();
   await expect(
@@ -686,9 +701,13 @@ test('소유자가 이메일 초대를 만들고 역할을 변경한 뒤 취소�
   const link = dialog.getByLabel('invite@example.test 초대 링크');
   await expect(link).toHaveValue(/#invite=test-user\/[^/]+\/[0-9a-f-]{36}$/);
   expect(await link.inputValue()).not.toContain('invite@example.test');
-  const role = dialog.getByLabel('invite@example.test 역할');
-  await role.selectOption('editor');
-  await expect(role).toHaveValue('editor');
+  const roles = dialog.getByRole('group', { name: 'invite@example.test 역할' });
+  await expect(
+    roles.getByRole('button', { name: '열람자', pressed: true }),
+  ).toBeVisible();
+  const editorRole = roles.getByRole('button', { name: '편집자' });
+  await editorRole.press('Space');
+  await expect(editorRole).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByRole('button', { name: '초대 취소' }).click();
   await expect(link).toHaveCount(0);
 });

@@ -48,18 +48,68 @@ export function watchCloudAccess(
       error(new Error('Test cloud access check failed.'));
       return;
     }
+    if (access === 'firebase-failed') {
+      // The message holds private details that must not be shown or logged.
+      error(
+        Object.assign(
+          new Error(
+            'Missing permission for cloudAccess/test-user test@example.test',
+          ),
+          { code: 'permission-denied' },
+        ),
+      );
+      return;
+    }
     next(access !== 'denied');
   };
+  if (localStorage.getItem('test-cloud-access') === 'throw') {
+    throw new Error('Test cloud access subscription failed for test-user.');
+  }
   document.addEventListener('test-cloud-access', update);
   update();
   return () => document.removeEventListener('test-cloud-access', update);
 }
 
 export function cloudStorage(app: FirebaseApp, uid: string): CloudStorage {
+  if (localStorage.getItem('test-cloud-storage') === 'failed') {
+    throw Object.assign(
+      new Error(`Test cloud storage failed for users/${uid}.`),
+      { code: 'failed-precondition' },
+    );
+  }
   const store = fixtureStorage(app, uid);
   return {
     ...store,
     watch(next, error, connection) {
+      if (localStorage.getItem('test-cloud-storage') === 'list-failed') {
+        // Approval succeeds, then the first list subscription is rejected.
+        const timer = setTimeout(() =>
+          error(
+            Object.assign(
+              new Error(`Missing permission for users/${uid}/diagrams.`),
+              { code: 'permission-denied' },
+            ),
+          ),
+        );
+        return () => clearTimeout(timer);
+      }
+      if (localStorage.getItem('test-cloud-storage') === 'shared-failed') {
+        // One shared flow fails before the owned list arrives.
+        error(
+          Object.assign(new Error('Test shared flow failure.'), {
+            code: 'unavailable',
+          }),
+          'shared',
+        );
+        let stopList = () => {};
+        const timer = setTimeout(() => {
+          stopList = store.watch(next, error, connection);
+        });
+        return () => {
+          clearTimeout(timer);
+          stopList();
+        };
+      }
       let active = true;
       const stop = store.watch(next, error, connection);
       function onStorage(event: StorageEvent) {

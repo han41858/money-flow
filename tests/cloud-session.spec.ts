@@ -720,7 +720,7 @@ for (const width of [390, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
-    await openCloud(page);
+    await openConfiguredApp(page, '', { styles: true });
     await restoreSession(page);
     await page.getByRole('button', { name: 'Google로 로그인' }).click();
     await authEvent(page, 'test-auth-success');

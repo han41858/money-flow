@@ -1,4 +1,3 @@
-import { format } from 'prettier';
 import formatterOptions from '../../../prettier.config.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -190,6 +189,7 @@ export function resolveEdits(edits, { files, read }) {
 }
 
 export async function formatChanges(changes, work) {
+  const { format } = await import('prettier');
   const result = [];
   for (const { path, text } of changes) {
     let formatted = null;

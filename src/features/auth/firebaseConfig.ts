@@ -15,6 +15,4 @@ export const firebaseConfigured = Boolean(
   apiKey && authDomain && projectId && appId,
 );
 
-export const cloudSyncEnabled = firebaseConfigured;
-
 export const firebaseConfig = { apiKey, authDomain, projectId, appId };

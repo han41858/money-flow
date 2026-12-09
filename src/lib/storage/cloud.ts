@@ -12,7 +12,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import type { Diagram } from '../../types/diagram';
-import { Conflict, type Summary } from './database';
+import { Conflict } from './conflict';
 import { decodeDiagram } from './format';
 import { cloudInvites } from './cloudInvites';
 import { readThumbnail } from '../../features/export/thumbnail';
@@ -26,7 +26,7 @@ export type CloudPreviewSource = {
   revision: number;
   readDiagram: () => Diagram;
 };
-export type CloudSummary = Summary & {
+export type CloudSummary = Pick<Diagram, 'id' | 'name' | 'updatedAt'> & {
   role?: CloudRole;
   thumbnail?: string;
   previewSource?: CloudPreviewSource;

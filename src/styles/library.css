@@ -50,11 +50,6 @@
   margin-bottom: 6px;
   font-weight: 650;
 }
-.backup-note {
-  font-size: 13px;
-  color: #575c68;
-  margin: 12px 0 16px;
-}
 .library-list {
   border: 1px solid #dcdee4;
   border-radius: 8px;
@@ -149,27 +144,6 @@
 }
 .cloud-page button:disabled {
   opacity: 0.6;
-}
-.startup-flow-list {
-  align-self: stretch;
-  display: grid;
-  gap: 6px;
-}
-.startup-flow-list button {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 4px 12px;
-  padding: 10px 12px;
-  text-align: left;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.startup-flow-list time {
-  color: #525865;
-  font-size: 12px;
 }
 .library-start .startup-new-flow {
   color: white;

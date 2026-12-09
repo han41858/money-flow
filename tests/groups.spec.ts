@@ -1,5 +1,9 @@
 import { addNode } from './addNode';
-import { chooseSavedFlow, openExample } from './exampleFixture';
+import {
+  chooseSavedFlow,
+  openAuthenticated,
+  openExample,
+} from './exampleFixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { point, selectNode } from './gestures';
 import { example } from '../src/app/example';
@@ -120,7 +124,7 @@ test('그룹 편집·드래그·리사이즈·삭제 뒤 노드와 그룹 간 �
   await page.getByRole('button', { name: '다시 실행' }).click();
   await page
     .getByRole('status')
-    .filter({ hasText: '이 브라우저에 저장됨' })
+    .filter({ hasText: '클라우드에 저장됨' })
     .waitFor();
   await page.reload();
   await chooseSavedFlow(page, '우리 집 자금 흐름');
@@ -479,7 +483,7 @@ test('그룹 안에 만든 계좌가 즉시 함께 이동하고 금융사 선택
   page,
 }) => {
   await page.setViewportSize({ width: 1536, height: 960 });
-  await page.goto('/');
+  await openAuthenticated(page);
   await page.getByRole('button', { name: '새로 만들기' }).click();
   await page.getByRole('button', { name: '그룹 추가' }).click();
   await page.getByRole('button', { name: '속성 닫기' }).click();
@@ -641,7 +645,7 @@ test('그룹을 일부 겹치거나 완전히 넣고 놓으면 소속에 따라 
   }
   await page
     .getByRole('status')
-    .filter({ hasText: '이 브라우저에 저장됨' })
+    .filter({ hasText: '클라우드에 저장됨' })
     .waitFor();
   await page.reload();
   await chooseSavedFlow(page, example.name);

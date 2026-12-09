@@ -1,130 +1,16 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { build } from 'vite';
 import { addNode } from './addNode';
-import { seedExample } from './exampleFixture';
 import { example } from '../src/app/example';
 import { encodeShare } from '../src/features/sharing/codec';
 import { exactAmount } from '../src/features/edges/money';
 
-let entryFile: string;
-const assets = new Map<string, string>();
-const assetPath = '/cloud-session-assets/';
-
-test.beforeAll(async () => {
-  const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-  const result = await build({
-    configFile: false,
-    envFile: false,
-    logLevel: 'error',
-    esbuild: { jsx: 'automatic' },
-    resolve: {
-      alias: {
-        'firebase/auth': file('./cloudAuthFixture.ts'),
-        '../../lib/storage/cloud': file('./cloudStorageFixture.ts'),
-      },
-    },
-    define: {
-      'process.env.NODE_ENV': JSON.stringify('production'),
-      'import.meta.env.VITE_FIREBASE_API_KEY': JSON.stringify('test-key'),
-      'import.meta.env.VITE_FIREBASE_AUTH_DOMAIN':
-        JSON.stringify('test.invalid'),
-      'import.meta.env.VITE_FIREBASE_PROJECT_ID':
-        JSON.stringify('test-project'),
-      'import.meta.env.VITE_FIREBASE_APP_ID': JSON.stringify('test-app'),
-    },
-    build: {
-      write: false,
-      lib: {
-        entry: file('../src/main.tsx'),
-        name: 'MoneyFlow',
-        formats: ['es'],
-        fileName: () => 'cloud-session-test.js',
-      },
-      rollupOptions: { output: { chunkFileNames: '[name]-[hash].js' } },
-    },
-  });
-  const files = (Array.isArray(result) ? result : [result]).flatMap((output) =>
-    'output' in output ? output.output : [],
-  );
-  for (const file of files) {
-    if (file.type === 'chunk') {
-      assets.set(file.fileName, file.code);
-      if (file.isEntry) entryFile = file.fileName;
-    } else if (typeof file.source === 'string') {
-      assets.set(file.fileName, file.source);
-    }
-  }
-  if (!entryFile) {
-    throw new Error('Cloud authentication test bundle is missing.');
-  }
-});
-
-async function authEvent(page: Page, event: string, errorCode?: string) {
-  await page.evaluate(
-    ({ event, errorCode }) => {
-      document.dispatchEvent(new CustomEvent(event, { detail: errorCode }));
-    },
-    { event, errorCode },
-  );
-}
-
-async function restoreSession(page: Page) {
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-test-auth-subscribed',
-    'true',
-  );
-  await authEvent(page, 'test-auth-restore');
-}
-
-async function openConfiguredApp(
-  page: Page,
-  hash = '',
-  {
-    cloudModuleGate,
-    styles = false,
-  }: {
-    cloudModuleGate?: Promise<void>;
-    styles?: boolean;
-  } = {},
-) {
-  await page.route('**/cloud-session-assets/*', async (route) => {
-    const path = new URL(route.request().url()).pathname.slice(
-      assetPath.length,
-    );
-    const body = assets.get(path);
-    if (body === undefined) return route.fulfill({ status: 404 });
-    if (cloudModuleGate && /^CloudPage-.*\.js$/.test(path)) {
-      await cloudModuleGate;
-    }
-    return route.fulfill({
-      contentType: path.endsWith('.css')
-        ? 'text/css'
-        : 'application/javascript',
-      body,
-    });
-  });
-  const stylesheetLinks = styles
-    ? [...assets.keys()]
-        .filter((name) => name.endsWith('.css'))
-        .map((name) => `<link rel="stylesheet" href="${assetPath}${name}">`)
-        .join('')
-    : '';
-  await page.route(
-    (url) => url.pathname === '/cloud-session-test',
-    (route) =>
-      route.fulfill({
-        contentType: 'text/html',
-        body: `<!doctype html><meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          ${stylesheetLinks}<div id="root"></div>
-          <script type="module" src="${assetPath}${entryFile}"></script>`,
-      }),
-  );
-  await page.goto('/cloud-session-test' + hash, {
-    waitUntil: 'domcontentloaded',
-  });
-}
+import {
+  assetPath,
+  assets,
+  authEvent,
+  openConfiguredApp,
+  restoreSession,
+} from './cloudAppFixture';
 
 async function openCloud(page: Page, hash = '') {
   await openConfiguredApp(page, hash);
@@ -466,11 +352,38 @@ for (const viewport of [
   });
 }
 
+test('인증 초기화 실패 시 편집이나 가져오기를 열지 않는다', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem('test-auth-init-failure', 'true'),
+  );
+  await openConfiguredApp(page);
+  await expect(page.getByRole('alert')).toContainText(
+    '인증을 시작할 수 없습니다',
+  );
+  await expect(page.locator('#editor-main')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '새로 만들기' })).toHaveCount(
+    0,
+  );
+  await expect(page.getByLabel('JSON 파일 선택')).toHaveCount(0);
+});
+
 test('설정된 클라우드는 시작 시 기존 로컬 흐름 DB 삭제를 요청하지 않는다', async ({
   page,
 }) => {
-  await seedExample(page);
+  await page.goto('/');
   await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('money-flow', 1);
+      request.onupgradeneeded = () =>
+        request.result.createObjectStore('diagrams');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+    });
     sessionStorage.setItem('money-flow:cloud-draft:test-user', '기존 임시본');
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open('firebaseLocalStorageDb');

@@ -1,3 +1,4 @@
+import { openBlank } from './exampleFixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { addNode } from './addNode';
 
@@ -6,7 +7,7 @@ const nodeCount = 24;
 
 async function createLongList(page: Page) {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/');
+  await openBlank(page);
   const sidebar = page.getByRole('complementary', { name: '다이어그램 탐색' });
   const add = sidebar.getByRole('button', { name: '노드 추가', exact: true });
   const list = sidebar.locator('.side-content');

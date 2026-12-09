@@ -8,7 +8,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { cloudAuth, loginIssue } from './firebase';
-import { cloudSyncEnabled, firebaseConfigured } from './firebaseConfig';
+import { firebaseConfigured } from './firebaseConfig';
 import {
   saveBeforeLeaving,
   selectCloud,
@@ -118,7 +118,7 @@ function CloudSession({
             setSession({ auth, user });
             const uid = user?.uid;
             void selectCloud(null);
-            if (!uid || !cloudSyncEnabled) {
+            if (!uid) {
               return;
             }
             const current = () =>
@@ -214,11 +214,7 @@ function CloudSession({
     !failed && access === 'approved' && Boolean(user && user.uid === cloudUid);
   const showSessionNotice =
     failed ||
-    (session !== null &&
-      (!user ||
-        !cloudSyncEnabled ||
-        access === 'denied' ||
-        access === 'failed'));
+    (session !== null && (!user || access === 'denied' || access === 'failed'));
   // A connected home is ready only when App has a list, an editor, or an error.
   const startingHome = useHomeStartup(showSessionNotice);
   const feedback = (
@@ -356,12 +352,7 @@ function CloudSession({
   if (startingHome && !showSessionNotice) return null;
 
   const openingPersonalCloud =
-    !failed &&
-    user &&
-    cloudSyncEnabled &&
-    !diagramHash &&
-    !invitationHash &&
-    access !== 'denied';
+    !failed && user && !diagramHash && !invitationHash && access !== 'denied';
   let pageClass = 'library-start cloud-page';
   if (home && !failed && signIn) {
     pageClass += ' home-sign-in';
@@ -384,17 +375,6 @@ function CloudSession({
         <p role="alert">
           인증을 시작할 수 없습니다. 새로고침 후 다시 시도하세요.
         </p>
-      ) : session && user && !cloudSyncEnabled ? (
-        <>
-          <p>이 환경에서는 클라우드 동기화가 아직 활성화되지 않았습니다.</p>
-          <button
-            disabled={pending !== null}
-            onClick={() => void changeSession(session)}
-          >
-            로그아웃
-          </button>
-          {feedback}
-        </>
       ) : session && user && (access === 'denied' || access === 'failed') ? (
         <>
           {accessIssue}
@@ -420,11 +400,21 @@ function CloudSession({
   );
 }
 
+function CloudUnavailable() {
+  useHomeStartup(true);
+  return (
+    <main className="library-start cloud-page">
+      <h1>개인 클라우드</h1>
+      <p role="alert">이 환경에서는 Google 로그인이 설정되지 않았습니다.</p>
+    </main>
+  );
+}
+
 export default function CloudPage(props: CloudPageProps) {
   if (props.diagramHash) {
     const message = !parseDiagramHash(props.diagramHash)
       ? '공유 링크 형식이 올바르지 않습니다.'
-      : !cloudSyncEnabled || !firebaseConfigured
+      : !firebaseConfigured
         ? '이 환경에서는 클라우드 공유 링크를 열 수 없습니다.'
         : null;
     if (message) {
@@ -439,14 +429,9 @@ export default function CloudPage(props: CloudPageProps) {
       );
     }
   }
-  if (firebaseConfigured) return <CloudSession {...props} />;
-  return (
-    <main className="library-start cloud-page">
-      <h1>개인 클라우드</h1>
-      <p>이 환경에서는 Google 로그인이 설정되지 않았습니다.</p>
-      <a className="cloud-link" href="#">
-        로컬 편집으로 돌아가기
-      </a>
-    </main>
+  return firebaseConfigured ? (
+    <CloudSession {...props} />
+  ) : (
+    <CloudUnavailable />
   );
 }

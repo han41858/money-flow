@@ -153,7 +153,7 @@ function Viewer({ diagram, copyEnabled, headerAction }: SharedDiagramProps) {
 
 export function SharedPage({
   url,
-  copyEnabled = true,
+  copyEnabled = false,
   headerAction,
 }: {
   url: string;

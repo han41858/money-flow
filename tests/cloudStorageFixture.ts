@@ -6,7 +6,8 @@ import type {
   CloudStorage,
 } from '../src/lib/storage/cloud';
 import type { Invitation } from '../src/lib/storage/cloudInvites';
-import { Conflict } from '../src/lib/storage/database';
+import { Conflict } from '../src/lib/storage/conflict';
+import { decodeDiagram } from '../src/lib/storage/format';
 
 import * as cloudDocument from '../src/lib/storage/cloud';
 
@@ -29,7 +30,7 @@ async function storedThumbnail(diagram: Diagram, revision: number) {
 type TestRow = {
   diagram: Diagram;
   revision: number;
-  fit: false;
+  fit: boolean;
   key?: string;
   role?: CloudRole;
   thumbnail?: string;
@@ -185,6 +186,7 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
       }
       return {
         ...row,
+        diagram: decodeDiagram(row.diagram),
         key: row.key ?? row.diagram.id,
         role: row.role ?? 'owner',
       };
@@ -202,6 +204,10 @@ function fixtureStorage(_app: FirebaseApp, uid: string): CloudStorage {
       return row;
     },
     async save(diagram, expected, key = diagram.id) {
+      if (sessionStorage.getItem('test-cloud-save-quota') === 'true') {
+        sessionStorage.removeItem('test-cloud-save-quota');
+        throw new DOMException('Test quota', 'QuotaExceededError');
+      }
       const revision = expected + 1;
       const thumbnail = await storedThumbnail(diagram, revision);
       const actual = await revisionOf(key);

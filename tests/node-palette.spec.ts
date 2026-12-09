@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { example } from '../src/app/example';
 import { contrast } from '../src/lib/brands/palette';
 import type { MoneyNode } from '../src/types/diagram';
-import { openExample } from './exampleFixture';
+import { openBlank, openExample } from './exampleFixture';
 
 type PaletteCase = {
   name: string;
@@ -73,7 +73,7 @@ test('모바일 빈 캔버스 안내에서 편집 도구를 열어 수입을 추
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await openBlank(page);
   const emptyCanvas = page.locator('.empty-canvas');
   await expect(emptyCanvas).toBeVisible();
   const openTools = emptyCanvas.getByRole('button', {
@@ -184,7 +184,7 @@ test('파스텔 노드 배경이 편집·공유 화면과 SVG·PNG에서 일치�
 
   await dialog.getByRole('button', { name: '공유 링크 만들기' }).click();
   const url = dialog.getByLabel('읽기 전용 주소');
-  await expect(url).toHaveValue(/#share=\d+\.[\w-]+$/);
+  await expect(url).toHaveValue(/#d=test-user\/[^/]+$/);
   await page.goto(await url.inputValue());
   await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
   // 공유 링크는 노드 ID를 재생성하므로 카드 이름으로 대응시킨다.

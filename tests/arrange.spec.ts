@@ -248,24 +248,12 @@ for (const blocked of [false, true]) {
 
       await expect
         .poll(async () => {
-          const saved = await page.evaluate(
-            (id) =>
-              new Promise<typeof example | undefined>((resolve, reject) => {
-                const open = indexedDB.open('money-flow', 2);
-                open.onerror = () => reject(open.error);
-                open.onsuccess = () => {
-                  const db = open.result;
-                  const read = db
-                    .transaction('diagrams')
-                    .objectStore('diagrams')
-                    .get(id);
-                  read.onerror = () => reject(read.error);
-                  read.onsuccess = () => resolve(read.result?.diagram);
-                  db.close();
-                };
-              }),
-            example.id,
-          );
+          const saved = await page.evaluate((id) => {
+            const rows: { diagram: typeof example }[] = JSON.parse(
+              localStorage.getItem('test-cloud-documents:test-user') ?? '[]',
+            );
+            return rows.find(({ diagram }) => diagram.id === id)?.diagram;
+          }, example.id);
           const byId = new Map(saved?.nodes.map((node) => [node.id, node]));
           const expense = byId.get('target-expense');
           return {

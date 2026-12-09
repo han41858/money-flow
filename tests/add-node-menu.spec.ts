@@ -1,3 +1,4 @@
+import { openBlank } from './exampleFixture';
 import { expect, test, type Locator } from '@playwright/test';
 
 for (const width of [1280, 390]) {
@@ -8,7 +9,7 @@ for (const width of [1280, 390]) {
     test('단일 메뉴에서 지출 분류를 선택하고 한 번에 실행 취소한다', async ({
       page,
     }) => {
-      await page.goto('/');
+      await openBlank(page);
       const activate = (target: Locator) =>
         mobile ? target.tap() : target.click();
       const openTools = async () => {

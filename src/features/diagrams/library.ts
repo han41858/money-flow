@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { editor } from '../editor/store';
 import type { Diagram } from '../../types/diagram';
-import * as db from '../../lib/storage/database';
+import { Conflict } from '../../lib/storage/conflict';
 import type {
   CloudRole,
   CloudSnapshot,
@@ -77,13 +77,15 @@ let cloud: CloudStorage | null = null;
 let unwatch: (() => void) | undefined;
 let sessionCounter = 0;
 let revision = 0;
-const storage = () => cloud ?? db;
+function storage() {
+  if (!cloud) throw new Error('개인 클라우드에 연결되지 않았습니다.');
+  return cloud;
+}
 let change = 0;
 let view: View = editor.current().viewport;
 let modifiedAt = editor.current().updatedAt;
 let loading = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
-let channel: BroadcastChannel | undefined;
 let queue = Promise.resolve();
 
 function enqueue<T>(work: () => Promise<T>) {
@@ -96,7 +98,7 @@ function enqueue<T>(work: () => Promise<T>) {
 }
 
 function report(error: unknown) {
-  if (error instanceof db.Conflict) {
+  if (error instanceof Conflict) {
     update({ conflict: { revision: error.revision }, error: '' });
   } else {
     const message =
@@ -202,11 +204,6 @@ export function selectCloud(
 export function saveBeforeLeaving() {
   return action(async () => {
     if (!state().dirty) return;
-    if (!cloud) {
-      await flush();
-      return;
-    }
-
     if (!state().offline && !state().conflict) {
       try {
         await flush();
@@ -216,7 +213,7 @@ export function saveBeforeLeaving() {
     }
     if (state().dirty) {
       // Do not leave if neither the server nor the browser retained the edit.
-      retainCloudDraft(cloud.uid, {
+      retainCloudDraft(storage().uid, {
         diagram: snapshot(),
         revision,
         key: state().flowKey ?? undefined,
@@ -305,22 +302,18 @@ function changed() {
   change++;
   update({ dirty: true });
   clearTimeout(timer);
-  timer = setTimeout(saveSoon, cloud ? 450 : 250);
+  timer = setTimeout(saveSoon, 450);
 }
 
 function saveSoon() {
   clearTimeout(timer);
   retainDraft();
-  if (state().dirty && !state().conflict && (!cloud || !state().offline))
+  if (state().dirty && !state().conflict && cloud && !state().offline)
     void enqueue(flush).catch(report);
 }
 
 export function snapshot(): Diagram {
   return { ...editor.current(), updatedAt: modifiedAt, viewport: { ...view } };
-}
-
-function advertise(id: string) {
-  if (!cloud) channel?.postMessage(id);
 }
 
 async function refresh() {
@@ -329,15 +322,13 @@ async function refresh() {
 
 async function flush() {
   const { dirty, conflict, flowKey, cloudRole } = state();
-  if (conflict) throw new db.Conflict(conflict.revision);
+  if (conflict) throw new Conflict(conflict.revision);
   if (!dirty) return;
   const tick = change;
   const diagram = snapshot();
   update({ saving: true });
   try {
-    revision = cloud
-      ? await cloud.save(diagram, revision, flowKey ?? diagram.id)
-      : await db.save(diagram, revision);
+    revision = await storage().save(diagram, revision, flowKey ?? diagram.id);
     if (tick === change) {
       clearDraft();
       update({ dirty: false, error: '' });
@@ -345,7 +336,6 @@ async function flush() {
   } finally {
     update({ saving: false });
   }
-  advertise(diagram.id);
   update((s) => ({
     entries: [
       {
@@ -379,29 +369,12 @@ function activate(row: {
   update({
     session: ++sessionCounter,
     flowKey: row.key ?? row.diagram.id,
-    cloudRole: cloud ? (row.role ?? 'owner') : null,
+    cloudRole: row.role ?? 'owner',
     dirty: false,
     fit: row.fit,
     conflict: null,
     error: '',
   });
-}
-
-async function checkRemote(id?: string) {
-  if (cloud) return;
-  if (!state().session) {
-    await refresh();
-    return;
-  }
-  const active = editor.current().id;
-  if (!id || active === id) {
-    const actual = await db.revisionOf(active);
-    if (actual !== revision) {
-      clearTimeout(timer);
-      update({ conflict: { revision: actual } });
-    }
-  }
-  await refresh();
 }
 
 async function action(work: () => Promise<void>) {
@@ -424,20 +397,8 @@ function listen() {
   if (listening) return;
   listening = true;
   editor.useDiagram.subscribe(changed);
-  if (typeof BroadcastChannel !== 'undefined') {
-    channel = new BroadcastChannel('money-flow-diagrams');
-    channel.onmessage = (e) => {
-      if (typeof e.data === 'string')
-        void enqueue(() => checkRemote(e.data)).catch(report);
-    };
-  }
-  window.addEventListener(
-    'focus',
-    () => void enqueue(() => checkRemote()).catch(report),
-  );
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saveSoon();
-    else void enqueue(() => checkRemote()).catch(report);
   });
   window.addEventListener('online', () => {
     update({ offline: false });
@@ -456,24 +417,6 @@ function listen() {
       saveSoon();
       e.preventDefault();
       e.returnValue = '';
-    }
-  });
-}
-
-export async function start({ retryCloudError = true } = {}) {
-  if (state().session) return true;
-  listen();
-  // The home must show a watch failure that arrived before its module loaded.
-  if (cloud) return retryCloudError && state().error ? retrySave() : true;
-  return action(async () => {
-    await refresh();
-    if (state().entries.length) return;
-    const { row, first } = await db.restore(blankDiagram);
-    await refresh();
-    if (first) {
-      activate(row);
-      if (navigator.storage?.persist)
-        void navigator.storage.persist().catch(() => {});
     }
   });
 }
@@ -536,8 +479,6 @@ export function acceptCloudInvitation(invite: InviteLink, email: string) {
 
 async function createFrom(diagram: Diagram) {
   activate(await storage().insert(diagram));
-  advertise(diagram.id);
-  if (!cloud) await refresh();
 }
 
 export function createBlank() {
@@ -548,7 +489,6 @@ export function createBlank() {
 }
 
 export function copyShared(diagram: Diagram) {
-  listen();
   return action(async () => {
     await flush();
     await createFrom(copyDiagram(diagram, diagram.name + ' 복사본'));
@@ -580,7 +520,7 @@ export function rename(name: string) {
     if (state().cloudRole === 'viewer')
       throw new Error('이 흐름은 읽기 전용입니다.');
     if (!name.trim()) throw new Error('다이어그램 이름을 입력하세요.');
-    if (state().conflict) throw new db.Conflict(state().conflict!.revision);
+    if (state().conflict) throw new Conflict(state().conflict!.revision);
     editor.rename(name);
     await flush();
   });
@@ -591,14 +531,11 @@ export function remove() {
     const { cloudRole } = state();
     if (cloudRole && cloudRole !== 'owner')
       throw new Error('소유자만 흐름을 삭제할 수 있습니다.');
-    if (!cloud) await flush();
     const id = editor.current().id;
     const next = await storage().removeDiagram(id, revision);
-    if (cloud && state().dirty) clearDraft();
+    if (state().dirty) clearDraft();
     if (next) activate(next);
     else deactivate();
-    advertise(id);
-    if (!cloud) await refresh();
   });
 }
 
@@ -607,8 +544,7 @@ export function reloadLatest() {
     const id = state().flowKey ?? editor.current().id;
     if ((await storage().revisionOf(id)) === null) {
       clearDraft();
-      if (cloud) deactivate();
-      else activate((await db.restore(blankDiagram)).row);
+      deactivate();
     } else {
       const latest = await storage().openDiagram(id);
       clearDraft();
@@ -618,17 +554,10 @@ export function reloadLatest() {
   });
 }
 
-export function keepLocal(conflict: NonNullable<LibraryState['conflict']>) {
+export function keepLocal() {
   return action(async () => {
-    if (cloud || conflict.revision === null) {
-      await createFrom(copyDiagram(snapshot()));
-      clearDraft();
-      return;
-    }
-    // Acknowledge only the displayed revision. A newer concurrent write triggers another conflict.
-    revision = conflict.revision;
-    update({ conflict: null, dirty: true });
-    await flush();
+    await createFrom(copyDiagram(snapshot()));
+    clearDraft();
   });
 }
 

@@ -646,6 +646,7 @@ for (const scenario of [
     stage: 'storage',
     code: 'permission-denied',
   },
+  { name: 'shared-error', storage: 'shared-failed' },
   { name: 'module-error', blockModule: true, stage: 'module' },
 ] satisfies StartupScenario[]) {
   test(`개인 클라우드 시작 실패 단계를 구분해 안내한다 (${scenario.name})`, async ({
@@ -681,6 +682,15 @@ for (const scenario of [
     if (scenario.name === 'approved') {
       await expect(account).toBeVisible();
       await expect(alert).toHaveCount(0);
+      return;
+    }
+    if (scenario.name === 'shared-error') {
+      // A failed shared flow is reported in the app, not as a startup failure.
+      await expect(account).toBeVisible();
+      await expect(page.locator('[data-cloud-stage]')).toHaveCount(0);
+      await expect(
+        page.getByRole('heading', { name: '내 자금 흐름' }),
+      ).toBeVisible();
       return;
     }
     await expect(account).toHaveCount(0);

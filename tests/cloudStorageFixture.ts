@@ -93,6 +93,23 @@ export function cloudStorage(app: FirebaseApp, uid: string): CloudStorage {
         );
         return () => clearTimeout(timer);
       }
+      if (localStorage.getItem('test-cloud-storage') === 'shared-failed') {
+        // One shared flow fails before the owned list arrives.
+        error(
+          Object.assign(new Error('Test shared flow failure.'), {
+            code: 'unavailable',
+          }),
+          'shared',
+        );
+        let stopList = () => {};
+        const timer = setTimeout(() => {
+          stopList = store.watch(next, error, connection);
+        });
+        return () => {
+          clearTimeout(timer);
+          stopList();
+        };
+      }
       let active = true;
       const stop = store.watch(next, error, connection);
       function onStorage(event: StorageEvent) {

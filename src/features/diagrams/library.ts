@@ -239,10 +239,11 @@ function watchCloud(
         await checkCloudUpdate(current, value);
       }).catch(report);
     },
-    (error) => {
+    (error, source) => {
       if (cloud !== current) return;
-      if (!listed && initialFailure) initialFailure(error);
-      else report(error);
+      if (!listed && source !== 'shared' && initialFailure) {
+        initialFailure(error);
+      } else report(error);
     },
     (online) => {
       if (cloud !== current) return;

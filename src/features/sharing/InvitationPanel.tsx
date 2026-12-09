@@ -125,7 +125,10 @@ export function InvitationPanel({ id, owner }: { id: string; owner: string }) {
             return (
               <li key={invite.token}>
                 <span>
-                  {invite.email} · {invite.memberId ? '수락됨' : '수락 대기'}
+                  {invite.email} ·{' '}
+                  <span className="invitation-status">
+                    {invite.memberId ? '수락됨' : '수락 대기'}
+                  </span>
                 </span>
                 <RolePicker
                   label={invite.email + ' 역할'}

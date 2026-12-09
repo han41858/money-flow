@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { build } from 'vite';
 import { addNode } from './addNode';
 import { seedExample } from './exampleFixture';
@@ -260,6 +260,82 @@ for (const viewport of [
     expect(initialBox).not.toBeNull();
     expect(authBox).toEqual(initialBox);
     expect(listBox).toEqual(initialBox);
+  });
+}
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 720, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`로그인 후 개인 클라우드 로딩과 권한 확인 오류를 배치한다 (${viewport.width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await simulateOnline(page);
+    await openConfiguredApp(page, '', { styles: true });
+    await restoreSession(page);
+    await expect(
+      page.getByRole('button', { name: 'Google로 로그인' }),
+    ).toBeEnabled();
+
+    await page.evaluate(() => {
+      localStorage.setItem('test-cloud-access', 'pending');
+      localStorage.setItem('test-cloud-session', 'test-user');
+    });
+    await restoreSession(page);
+
+    async function expectStatusLayout(elements: Locator[]) {
+      const boxes = await Promise.all(
+        elements.map(async (element) => {
+          await expect(element).toBeVisible();
+          return (await element.boundingBox())!;
+        }),
+      );
+      const top = Math.min(...boxes.map((box) => box.y));
+      const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+      expect.soft(top).toBeGreaterThanOrEqual(0);
+      expect.soft(bottom).toBeLessThanOrEqual(viewport.height);
+      for (const box of boxes) {
+        expect.soft(box.x).toBeGreaterThanOrEqual(0);
+        expect.soft(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+        if (viewport.width > 720) {
+          expect
+            .soft(Math.abs(box.x + box.width / 2 - viewport.width / 2))
+            .toBeLessThanOrEqual(1);
+        } else {
+          expect.soft(box.x).toBeCloseTo(boxes[0].x, 0);
+        }
+      }
+      if (viewport.width > 720) {
+        expect
+          .soft(Math.abs((top + bottom) / 2 - viewport.height / 2))
+          .toBeLessThanOrEqual(1);
+      } else {
+        expect.soft((top + bottom) / 2).toBeLessThan(viewport.height / 2);
+      }
+      expect
+        .soft(await page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(viewport.width);
+    }
+
+    const brand = page.getByRole('heading', { name: 'Money Flow' });
+    const loading = page.getByRole('status');
+    await expect(loading).toHaveText('개인 클라우드를 여는 중…');
+    await expectStatusLayout([brand, loading]);
+
+    await page.evaluate(() => {
+      localStorage.setItem('test-cloud-access', 'failed');
+      document.dispatchEvent(new Event('test-cloud-access'));
+    });
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveText(
+      '개인 클라우드 사용 권한을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.',
+    );
+    await expect(loading).toHaveCount(0);
+    const logout = page.getByRole('button', { name: '로그아웃' });
+    await expect(logout).toBeEnabled();
+    await expectStatusLayout([brand, alert, logout]);
   });
 }
 

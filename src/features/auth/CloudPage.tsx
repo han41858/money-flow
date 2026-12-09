@@ -301,10 +301,19 @@ function CloudSession({
 
   if (startingHome && !showSessionNotice) return null;
 
-  const pageClass =
-    home && !failed && signIn
-      ? 'library-start cloud-page home-sign-in'
-      : 'library-start cloud-page';
+  const openingPersonalCloud =
+    !failed &&
+    user &&
+    cloudSyncEnabled &&
+    !diagramHash &&
+    !invitationHash &&
+    access !== 'denied';
+  let pageClass = 'library-start cloud-page';
+  if (home && !failed && signIn) {
+    pageClass += ' home-sign-in';
+  } else if (openingPersonalCloud) {
+    pageClass += ' personal-cloud-status';
+  }
   return (
     <main className={pageClass}>
       <h1 className="start-brand">

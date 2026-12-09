@@ -39,9 +39,17 @@ export function watchCloudAccess(
   _app: FirebaseApp,
   _uid: string,
   next: (approved: boolean) => void,
+  error: (failure: Error) => void,
 ) {
-  const update = () =>
-    next(localStorage.getItem('test-cloud-access') !== 'denied');
+  const update = () => {
+    const access = localStorage.getItem('test-cloud-access');
+    if (access === 'pending') return;
+    if (access === 'failed') {
+      error(new Error('Test cloud access check failed.'));
+      return;
+    }
+    next(access !== 'denied');
+  };
   document.addEventListener('test-cloud-access', update);
   update();
   return () => document.removeEventListener('test-cloud-access', update);

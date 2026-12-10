@@ -5,8 +5,6 @@ import { encodeShare } from '../src/features/sharing/codec';
 import { exactAmount } from '../src/features/edges/money';
 
 import {
-  assetPath,
-  assets,
   authEvent,
   openConfiguredApp,
   restoreSession,
@@ -568,17 +566,9 @@ for (const scenario of [
         localStorage.setItem('test-cloud-storage', scenario.storage);
       }
     }, scenario);
-    await openConfiguredApp(page);
-    if (scenario.blockModule) {
-      const cloudModule = [...assets].find(
-        ([name, code]) =>
-          !name.startsWith('CloudPage-') && code.includes('test-cloud-access'),
-      )?.[0];
-      expect(cloudModule).toBeTruthy();
-      await page.route(`**${assetPath}${cloudModule}`, (route) =>
-        route.fulfill({ status: 404 }),
-      );
-    }
+    await openConfiguredApp(page, '', {
+      blockStorageModule: scenario.blockModule,
+    });
     await restoreSession(page);
 
     const account = page.getByRole('region', { name: '개인 클라우드 계정' });

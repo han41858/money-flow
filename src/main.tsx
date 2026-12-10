@@ -30,7 +30,9 @@ function Root() {
   const shared = hash.startsWith('#share');
   const invitation = hash.startsWith('#invite=');
   const diagram = isDiagramHash(hash);
-  const home = !shared && !invitation && !diagram && hash !== '#cloud';
+  const manageUsers = hash === '#users';
+  const home =
+    !shared && !invitation && !diagram && !manageUsers && hash !== '#cloud';
   const [homeReady, setHomeReady] = useState(false);
   const finishHome = useCallback(() => setHomeReady(true), []);
   const startingHome = home && !homeReady;
@@ -47,6 +49,7 @@ function Root() {
         {diagram || firebaseConfigured ? (
           <CloudPage
             home={home}
+            manageUsers={manageUsers}
             sharedUrl={shared ? url : undefined}
             invitationHash={invitation ? hash : undefined}
             diagramHash={diagram ? hash : undefined}

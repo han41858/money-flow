@@ -18,6 +18,13 @@ import { useHomeStartup } from '../../app/HomeStartup';
 import { Logo } from '../../app/Logo';
 import { InvitationPage } from '../sharing/InvitationPage';
 import { parseDiagramHash } from '../sharing/diagramLink';
+import {
+  normalizeServiceEmail,
+  watchServiceApproval,
+  type ServiceRole,
+} from '../../lib/storage/serviceUsers';
+
+const UserManagement = lazy(() => import('./UserManagement'));
 
 const CloudDiagramPage = lazy(() => import('../sharing/CloudDiagramPage'));
 
@@ -76,6 +83,7 @@ function safeErrorCode(error: unknown) {
 
 type CloudPageProps = {
   home?: boolean;
+  manageUsers?: boolean;
   sharedUrl?: string;
   invitationHash?: string;
   diagramHash?: string;
@@ -83,6 +91,7 @@ type CloudPageProps = {
 
 function CloudSession({
   home,
+  manageUsers,
   sharedUrl,
   invitationHash,
   diagramHash,
@@ -90,6 +99,8 @@ function CloudSession({
   const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
   const [access, setAccess] = useState<CloudAccess>('checking');
+  const [serviceRole, setServiceRole] = useState<ServiceRole | null>(null);
+  const [verifiedEmail, setVerifiedEmail] = useState('');
   const [failure, setFailure] = useState<CloudFailure | null>(null);
   const cloudUid = useLibrary((s) => s.cloudUid);
   const busy = useLibrary((s) => s.busy);
@@ -113,14 +124,16 @@ function CloudSession({
             if (!active) return;
             const version = ++authVersion;
             unwatchAccess?.();
+            unwatchAccess = undefined;
+            setServiceRole(null);
+            setVerifiedEmail('');
             setAccess('checking');
             setFailure(null);
             setSession({ auth, user });
             const uid = user?.uid;
             void selectCloud(null);
-            if (!uid) {
-              return;
-            }
+            if (!user || !uid) return;
+            let approved = false;
             const current = () =>
               active &&
               authVersion === version &&
@@ -129,16 +142,15 @@ function CloudSession({
               if (!current()) return;
               const next: CloudFailure = { stage, code: safeErrorCode(error) };
               console.warn('Money Flow personal cloud failed', next);
+              approved = false;
+              setServiceRole(null);
               setFailure(next);
               setAccess('failed');
               void selectCloud(null);
             };
-            // Keep the module namespace whole. Destructuring it in a then()
-            // that also takes a rejection handler left watchCloudAccess
-            // undefined in the cloud session test bundle.
-            void import('../../lib/storage/cloud').then((cloud) => {
+            void import('../../lib/storage/cloud').then(async (cloud) => {
               if (!current()) return;
-              const { cloudStorage, watchCloudAccess } = cloud;
+              const { cloudStorage } = cloud;
               const approve = () => {
                 let storage;
                 try {
@@ -147,23 +159,45 @@ function CloudSession({
                   fail('storage')(error);
                   return;
                 }
+                approved = true;
                 setAccess('approved');
                 void selectCloud(storage, fail('storage')).catch(
                   fail('storage'),
                 );
               };
               try {
-                unwatchAccess = watchCloudAccess(
+                const token = await user.getIdTokenResult();
+                if (!current()) return;
+                const email =
+                  typeof token.claims.email === 'string'
+                    ? normalizeServiceEmail(token.claims.email)
+                    : null;
+                if (
+                  !email ||
+                  token.claims.email_verified !== true ||
+                  token.signInProvider !== 'google.com'
+                ) {
+                  setAccess('denied');
+                  return;
+                }
+                setVerifiedEmail(email);
+                unwatchAccess = watchServiceApproval(
                   auth.app,
-                  uid,
-                  (approved) => {
+                  { email, uid },
+                  (approval) => {
                     if (!current()) return;
-                    if (approved) {
+                    setServiceRole(
+                      approval === 'admin' || approval === 'user'
+                        ? approval
+                        : null,
+                    );
+                    if (approval === 'checking' || approval === 'denied') {
+                      approved = false;
+                      setAccess(approval);
+                      void selectCloud(null);
+                    } else if (!approved) {
                       approve();
-                      return;
                     }
-                    setAccess('denied');
-                    void selectCloud(null);
                   },
                   fail('access-check'),
                 );
@@ -294,6 +328,57 @@ function CloudSession({
   }
 
   if (connected && session && user) {
+    const logout = (
+      <button
+        disabled={busy || pending !== null}
+        onClick={() => void changeSession(session)}
+      >
+        로그아웃
+      </button>
+    );
+    const accountAction =
+      serviceRole === 'admin' ? (
+        <details>
+          <summary>계정 메뉴</summary>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              className="cloud-link"
+              href="#users"
+              onClick={(event) => {
+                event.preventDefault();
+                void saveBeforeLeaving().then((saved) => {
+                  if (saved) location.hash = '#users';
+                });
+              }}
+            >
+              사용자 관리
+            </a>
+            {logout}
+          </div>
+        </details>
+      ) : (
+        logout
+      );
+    if (manageUsers) {
+      return serviceRole === 'admin' ? (
+        <UserManagement
+          key={JSON.stringify([user.uid, verifiedEmail])}
+          app={session.auth.app}
+          uid={user.uid}
+          email={verifiedEmail}
+          logout={logout}
+          feedback={feedback}
+        />
+      ) : (
+        <main className="library-start cloud-page">
+          <h1>사용자 관리</h1>
+          <p role="alert">관리자만 사용자 관리에 접근할 수 있습니다.</p>
+          <a className="cloud-link" href="#">
+            내 자금 흐름
+          </a>
+        </main>
+      );
+    }
     const target = diagramHash ? parseDiagramHash(diagramHash) : null;
     if (target) {
       return (
@@ -307,12 +392,7 @@ function CloudSession({
               <a className="cloud-link" href="#">
                 내 자금 흐름
               </a>
-              <button
-                disabled={busy || pending !== null}
-                onClick={() => void changeSession(session)}
-              >
-                로그아웃
-              </button>
+              {accountAction}
               {feedback}
             </div>
           }
@@ -324,7 +404,7 @@ function CloudSession({
         <InvitationPage
           key={user.uid + invitationHash}
           hash={invitationHash}
-          email={user.email ?? ''}
+          email={verifiedEmail}
           signOut={() => void changeSession(session)}
           signingOut={pending !== null}
           feedback={feedback}
@@ -335,14 +415,7 @@ function CloudSession({
       <section aria-label="개인 클라우드 계정">
         <App
           key={user.uid}
-          accountAction={
-            <button
-              disabled={busy || pending !== null}
-              onClick={() => void changeSession(session)}
-            >
-              로그아웃
-            </button>
-          }
+          accountAction={accountAction}
           accountFeedback={feedback}
         />
       </section>
@@ -352,7 +425,12 @@ function CloudSession({
   if (startingHome && !showSessionNotice) return null;
 
   const openingPersonalCloud =
-    !failed && user && !diagramHash && !invitationHash && access !== 'denied';
+    !failed &&
+    user &&
+    !manageUsers &&
+    !diagramHash &&
+    !invitationHash &&
+    access !== 'denied';
   let pageClass = 'library-start cloud-page';
   if (home && !failed && signIn) {
     pageClass += ' home-sign-in';
@@ -369,7 +447,9 @@ function CloudSession({
           ? '공유 흐름'
           : invitationHash
             ? '흐름 초대'
-            : 'Money Flow'}
+            : manageUsers
+              ? '사용자 관리'
+              : 'Money Flow'}
       </h1>
       {failed ? (
         <p role="alert">

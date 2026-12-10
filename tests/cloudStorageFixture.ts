@@ -36,41 +36,6 @@ type TestRow = {
   thumbnail?: string;
 };
 
-export function watchCloudAccess(
-  _app: FirebaseApp,
-  _uid: string,
-  next: (approved: boolean) => void,
-  error: (failure: Error) => void,
-) {
-  const update = () => {
-    const access = localStorage.getItem('test-cloud-access');
-    if (access === 'pending') return;
-    if (access === 'failed') {
-      error(new Error('Test cloud access check failed.'));
-      return;
-    }
-    if (access === 'firebase-failed') {
-      // The message holds private details that must not be shown or logged.
-      error(
-        Object.assign(
-          new Error(
-            'Missing permission for cloudAccess/test-user test@example.test',
-          ),
-          { code: 'permission-denied' },
-        ),
-      );
-      return;
-    }
-    next(access !== 'denied');
-  };
-  if (localStorage.getItem('test-cloud-access') === 'throw') {
-    throw new Error('Test cloud access subscription failed for test-user.');
-  }
-  document.addEventListener('test-cloud-access', update);
-  update();
-  return () => document.removeEventListener('test-cloud-access', update);
-}
-
 export function cloudStorage(app: FirebaseApp, uid: string): CloudStorage {
   if (localStorage.getItem('test-cloud-storage') === 'failed') {
     throw Object.assign(

@@ -19,7 +19,7 @@ export function InvitationPage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   return (
-    <main className="library-start cloud-page">
+    <main className="library-start cloud-page centered-cloud-page">
       <h1>흐름 초대</h1>
       <p>{email}</p>
       {(!invite || error) && (

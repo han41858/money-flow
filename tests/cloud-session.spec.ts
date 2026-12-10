@@ -998,7 +998,7 @@ test('로그인 취소와 오류, 로그아웃 실패를 구분하고 다시 시
   await expect(logout).toBeEnabled();
 });
 
-test('예전 로컬 편집 주소로도 로그인과 UID 승인을 우회할 수 없다', async ({
+test('예전 로컬 편집 주소로도 로그인과 이메일 승인을 우회할 수 없다', async ({
   page,
 }) => {
   await openCloud(page, '?mode=local');

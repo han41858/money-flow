@@ -28,13 +28,9 @@ service cloud.firestore {
       return data.enabled == true && data.role in ['admin', 'user'];
     }
 
-    // During the transition, an explicit email record always overrides UID approval.
     function signedInAndApproved() {
-      return verifiedGoogle() && (
-        exists(serviceUserPath(googleEmail()))
-          ? enabledServiceUser(get(serviceUserPath(googleEmail())).data)
-          : get(/databases/$(database)/documents/cloudAccess/$(request.auth.uid)).data.enabled == true
-      );
+      return verifiedGoogle()
+        && enabledServiceUser(get(serviceUserPath(googleEmail())).data);
     }
 
     function serviceAdmin() {
@@ -138,14 +134,6 @@ service cloud.firestore {
     function invitationIsCurrent(owner, id, invite) {
       let diagram = get(/databases/$(database)/documents/users/$(owner)/diagrams/$(id)).data;
       return !diagram.get('sharingClosed', false) && diagram.sharingKey == invite.sharingKey;
-    }
-
-    match /cloudAccess/{uid} {
-      // Older clients still read their own UID document, but an explicit
-      // disabled email must stop both that check and subsequent data access.
-      allow get: if owns(uid) && verifiedGoogle()
-        && (!exists(serviceUserPath(googleEmail()))
-          || enabledServiceUser(get(serviceUserPath(googleEmail())).data));
     }
 
     match /serviceUsers/{email} {

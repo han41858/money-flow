@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openConfiguredApp, restoreSession } from './cloudAppFixture';
 import { openAuthenticated } from './exampleFixture';
 
 async function updateApproval(page: Page, key: string, value: string) {
@@ -12,6 +13,25 @@ async function updateApproval(page: Page, key: string, value: string) {
 }
 
 for (const width of [390, 1440]) {
+  test(`사용자 관리 로그인 화면을 뷰포트 가운데에 표시한다 (${width}px)`, async ({
+    page,
+  }) => {
+    const height = 844;
+    await page.setViewportSize({ width, height });
+    await openConfiguredApp(page, '#users', { styles: true });
+    await restoreSession(page);
+    const heading = page.getByRole('heading', { name: '사용자 관리' });
+    const login = page.getByRole('button', { name: 'Google로 로그인' });
+    await expect(login).toBeVisible();
+    const headingBox = (await heading.boundingBox())!;
+    const loginBox = (await login.boundingBox())!;
+    expect(loginBox.x + loginBox.width / 2).toBeCloseTo(width / 2, 0);
+    expect((headingBox.y + loginBox.y + loginBox.height) / 2).toBeCloseTo(
+      height / 2,
+      0,
+    );
+  });
+
   test(`관리자 메뉴에서 계정을 관리하고 역할 회수 시 화면을 닫는다 (${width}px)`, async ({
     page,
   }) => {
@@ -29,7 +49,9 @@ for (const width of [390, 1440]) {
     await expect(page).toHaveURL(/#users$/);
     const list = page.getByRole('list', { name: '사용자 목록' });
     await expect(
-      list.getByRole('combobox', { name: 'test@example.test 역할' }),
+      list
+        .getByRole('group', { name: 'test@example.test 역할' })
+        .getByRole('radio', { name: '관리자', exact: true }),
     ).toBeDisabled();
     await expect(list.getByRole('button', { name: '비활성화' })).toBeDisabled();
 
@@ -45,8 +67,8 @@ for (const width of [390, 1440]) {
     const row = list
       .getByRole('listitem')
       .filter({ hasText: 'new@example.test' });
-    const role = row.getByRole('combobox');
-    await expect(role).toHaveValue('user');
+    const adminRole = row.getByRole('radio', { name: '관리자', exact: true });
+    await expect(row.getByRole('radio', { name: '일반 사용자' })).toBeChecked();
     await expect(row.getByText('활성', { exact: true })).toBeVisible();
     await email.fill('new@example.test');
     await add.click();
@@ -55,8 +77,8 @@ for (const width of [390, 1440]) {
     );
     await page.getByRole('searchbox', { name: '이메일 검색' }).fill('NEW@');
     await expect(list.getByRole('listitem')).toHaveCount(1);
-    await role.selectOption('admin');
-    await expect(role).toHaveValue('admin');
+    await adminRole.click();
+    await expect(adminRole).toBeChecked();
     await row.getByRole('button', { name: '비활성화' }).click();
     await expect(row.getByText('비활성', { exact: true })).toBeVisible();
     await row.getByRole('button', { name: '활성화', exact: true }).click();
@@ -115,4 +137,31 @@ test('검증되지 않은 Google 이메일은 승인 구독을 시작하지 않�
   await expect(
     page.getByRole('region', { name: '개인 클라우드 계정' }),
   ).toHaveCount(0);
+});
+
+test('내 자금 흐름 팝업 제목 줄에서 사용자 관리와 로그아웃에 접근한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() =>
+    localStorage.setItem('test-service-role', 'admin'),
+  );
+  await openAuthenticated(page);
+  await page.getByRole('button', { name: '새로 만들기' }).click();
+  await page.getByRole('button', { name: '내 자금 흐름' }).click();
+
+  const dialog = page.getByRole('dialog', { name: '내 자금 흐름' });
+  await expect(
+    dialog.getByRole('heading', { name: '클라우드 저장 목록' }),
+  ).toBeVisible();
+  const title = (await dialog
+    .getByRole('heading', { name: '내 자금 흐름' })
+    .boundingBox())!;
+  const logout = (await dialog
+    .getByRole('button', { name: '로그아웃' })
+    .boundingBox())!;
+  expect(title.y).toBeLessThan(logout.y + logout.height);
+  expect(logout.y).toBeLessThan(title.y + title.height);
+  await dialog.getByRole('link', { name: '사용자 관리' }).click();
+  await expect(page).toHaveURL(/#users$/);
 });

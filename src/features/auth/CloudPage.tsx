@@ -1,3 +1,4 @@
+import { ChevronDown, Settings, Users } from 'lucide-react';
 import { lazy, useEffect, useState } from 'react';
 import {
   GoogleAuthProvider,
@@ -330,29 +331,53 @@ function CloudSession({
   if (connected && session && user) {
     const logout = (
       <button
+        className="account-button"
         disabled={busy || pending !== null}
         onClick={() => void changeSession(session)}
       >
         로그아웃
       </button>
     );
+    const manageLink = serviceRole === 'admin' && (
+      <a
+        className="account-button manage-users-button"
+        href="#users"
+        onClick={(event) => {
+          event.preventDefault();
+          void saveBeforeLeaving().then((saved) => {
+            if (saved) location.hash = '#users';
+          });
+        }}
+      >
+        <Users size={14} aria-hidden="true" />
+        <span>사용자 관리</span>
+      </a>
+    );
     const accountAction =
       serviceRole === 'admin' ? (
-        <details>
-          <summary>계정 메뉴</summary>
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              className="cloud-link"
-              href="#users"
-              onClick={(event) => {
-                event.preventDefault();
-                void saveBeforeLeaving().then((saved) => {
-                  if (saved) location.hash = '#users';
-                });
-              }}
-            >
-              사용자 관리
-            </a>
+        <details
+          className="account-menu"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              event.currentTarget.open = false;
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}
+        >
+          <summary className="account-button">
+            <Settings size={14} aria-hidden="true" />
+            계정 메뉴
+            <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <div className="account-menu-panel">
+            {manageLink}
             {logout}
           </div>
         </details>
@@ -370,7 +395,7 @@ function CloudSession({
           feedback={feedback}
         />
       ) : (
-        <main className="library-start cloud-page">
+        <main className="library-start cloud-page home-sign-in">
           <h1>사용자 관리</h1>
           <p role="alert">관리자만 사용자 관리에 접근할 수 있습니다.</p>
           <a className="cloud-link" href="#">
@@ -416,6 +441,12 @@ function CloudSession({
         <App
           key={user.uid}
           accountAction={accountAction}
+          libraryAccountAction={
+            <>
+              {manageLink}
+              {logout}
+            </>
+          }
           accountFeedback={feedback}
         />
       </section>
@@ -432,7 +463,7 @@ function CloudSession({
     !invitationHash &&
     access !== 'denied';
   let pageClass = 'library-start cloud-page';
-  if (home && !failed && signIn) {
+  if (manageUsers || (home && !failed && signIn)) {
     pageClass += ' home-sign-in';
   } else if (openingPersonalCloud) {
     pageClass += ' personal-cloud-status';

@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { RolePicker } from '../../components/RolePicker';
 import type { Invitation, InviteRole } from '../../lib/storage/cloudInvites';
 import {
   changeCloudInvitation,
@@ -8,39 +9,6 @@ import {
 import { invitationHref } from './inviteLink';
 
 const roleOptions = { viewer: '열람자', editor: '편집자' } as const;
-
-function RolePicker({
-  label,
-  role,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  role: InviteRole;
-  disabled: boolean;
-  onChange: (role: InviteRole) => void;
-}) {
-  const name = useId();
-  return (
-    <fieldset className="field invite-role-field" disabled={disabled}>
-      <legend>{label}</legend>
-      <div className="invite-role-picker">
-        {(['viewer', 'editor'] as const).map((option) => (
-          <label key={option}>
-            <input
-              type="radio"
-              name={name}
-              value={option}
-              checked={role === option}
-              onChange={() => onChange(option)}
-            />
-            <span>{roleOptions[option]}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
 
 export function InvitationPanel({ id, owner }: { id: string; owner: string }) {
   const [rows, setRows] = useState<Invitation[] | null>(null);
@@ -106,6 +74,7 @@ export function InvitationPanel({ id, owner }: { id: string; owner: string }) {
           />
         </label>
         <RolePicker
+          options={roleOptions}
           label="역할"
           role={role}
           disabled={busy}
@@ -131,6 +100,7 @@ export function InvitationPanel({ id, owner }: { id: string; owner: string }) {
                   </span>
                 </span>
                 <RolePicker
+                  options={roleOptions}
                   label={invite.email + ' 역할'}
                   role={invite.role}
                   disabled={busy}

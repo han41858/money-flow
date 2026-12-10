@@ -351,9 +351,11 @@ const savedAt = new Intl.DateTimeFormat('ko-KR', {
 
 export function App({
   accountAction,
+  libraryAccountAction,
   accountFeedback,
 }: {
   accountAction?: ReactNode;
+  libraryAccountAction?: ReactNode;
   accountFeedback?: ReactNode;
 }) {
   const [clipboard, setClipboard] = useState<NodeClipboard | null>(null);
@@ -442,7 +444,7 @@ export function App({
       <Workspace
         clipboard={clipboard}
         setClipboard={setClipboard}
-        accountAction={accountAction}
+        accountAction={libraryAccountAction ?? accountAction}
         accountFeedback={accountFeedback}
       />
     </ReactFlowProvider>

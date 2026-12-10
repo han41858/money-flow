@@ -1,3 +1,6 @@
+import { ArrowLeft, UserPlus } from 'lucide-react';
+import { Logo } from '../../app/Logo';
+import { RolePicker } from '../../components/RolePicker';
 import type { FirebaseApp } from 'firebase/app';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -7,6 +10,8 @@ import {
   watchServiceUsers,
   type ServiceUser,
 } from '../../lib/storage/serviceUsers';
+
+const roleOptions = { user: '일반 사용자', admin: '관리자' } as const;
 
 const writeIssues = {
   invalid: '올바른 이메일 주소를 입력하세요.',
@@ -69,20 +74,25 @@ export default function UserManagement({
   }
 
   return (
-    <main className="library-start cloud-home">
+    <main className="library-start cloud-home user-management">
       <header className="startup-header">
-        <h1>사용자 관리</h1>
+        <h1 className="start-brand">
+          <span className="logo-tile">
+            <Logo size={30} />
+          </span>
+          사용자 관리
+        </h1>
         <div className="cloud-account-actions">
-          <a className="cloud-link" href="#">
-            내 자금 흐름
+          <a className="account-button" href="#">
+            <ArrowLeft size={14} aria-hidden="true" /> 내 자금 흐름
           </a>
           {logout}
           {feedback}
         </div>
       </header>
-      <div className="grid w-full min-w-0 max-w-3xl gap-4">
+      <section className="user-panel" aria-label="계정 등록">
         <form
-          className="flex flex-wrap items-end gap-2"
+          className="user-registration"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -92,20 +102,23 @@ export default function UserManagement({
             });
           }}
         >
-          <label className="grid gap-1">
+          <label className="user-field">
             등록할 이메일
             <input
-              className="rounded border px-2 py-1"
               type="email"
               value={input}
               disabled={pending}
               onChange={(event) => setInput(event.target.value)}
             />
           </label>
-          <button disabled={!rows || pending}>이메일 추가</button>
+          <button className="startup-new-flow" disabled={!rows || pending}>
+            <UserPlus size={16} aria-hidden="true" /> 이메일 추가
+          </button>
         </form>
         {pending && <p role="status">변경을 저장하는 중…</p>}
         {issue && <p role="alert">{issue}</p>}
+      </section>
+      <section className="user-panel" aria-label="등록된 계정">
         {listFailed ? (
           <div>
             <p role="alert">사용자 목록을 불러오지 못했습니다.</p>
@@ -122,48 +135,45 @@ export default function UserManagement({
           <p role="status">사용자 목록을 불러오는 중…</p>
         ) : (
           <>
-            <label className="grid gap-1">
+            <label className="user-field">
               이메일 검색
               <input
-                className="rounded border px-2 py-1"
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
             {matching.length ? (
-              <ul aria-label="사용자 목록" className="grid gap-2">
+              <ul aria-label="사용자 목록" className="user-list">
                 {matching.map((row) => {
                   const self = row.email === email;
                   return (
-                    <li
-                      key={row.email}
-                      className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded border p-3"
-                    >
-                      <span className="break-all">
+                    <li key={row.email} className="user-row">
+                      <span className="user-email">
                         {row.email}
                         {self && ' (본인)'}
                       </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          className="rounded border"
-                          aria-label={`${row.email} 역할`}
-                          value={row.role}
+                      <div className="user-controls">
+                        <RolePicker
+                          label={`${row.email} 역할`}
+                          role={row.role}
+                          options={roleOptions}
                           disabled={pending || self}
-                          onChange={(event) => {
-                            const role = event.target.value;
-                            if (!self && (role === 'admin' || role === 'user'))
+                          onChange={(role) => {
+                            if (!self)
                               void write(() =>
                                 changeServiceUser(app, actor, row.email, {
                                   role,
                                 }),
                               );
                           }}
+                        />
+                        <span
+                          className="user-status"
+                          data-enabled={row.enabled}
                         >
-                          <option value="user">일반 사용자</option>
-                          <option value="admin">관리자</option>
-                        </select>
-                        <span>{row.enabled ? '활성' : '비활성'}</span>
+                          {row.enabled ? '활성' : '비활성'}
+                        </span>
                         <button
                           type="button"
                           disabled={pending || self}
@@ -188,7 +198,7 @@ export default function UserManagement({
             )}
           </>
         )}
-      </div>
+      </section>
     </main>
   );
 }

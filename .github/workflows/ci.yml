@@ -70,7 +70,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: 릴리스 게시 및 이전 버전의 Git 태그 보존
+      - name: 릴리스 게시 및 이전 자동 릴리스·태그 정리
         shell: bash
         run: |
           main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
@@ -102,10 +102,75 @@ jobs:
             exit 1
           fi
 
-          jq -r --arg tag "$tag" --arg marker "$marker" '
+          # 자동 릴리스의 삭제가 이미 반영된 경우(재실행 등)는 오류로 보지 않습니다.
+          delete_if_present() {
+            local output
+            if output=$(gh api --method DELETE "$1" 2>&1); then
+              return 0
+            fi
+            if [[ "$output" == *"(HTTP 404)"* || "$output" == *"Reference does not exist"* ]]; then
+              echo "Already removed: $1"
+              return 0
+            fi
+            echo "$output" >&2
+            return 1
+          }
+
+          # 태그가 없으면 빈 값을, 있으면 태그가 가리키는 커밋을 출력합니다.
+          tag_commit() {
+            local ref
+            ref=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$1" \
+              --jq ".[] | select(.ref == \"refs/tags/$1\") | .ref")
+            if [[ -n "$ref" ]]; then
+              gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$1" --jq .sha
+            fi
+          }
+
+          # 태그를 먼저 지워, 릴리스 삭제가 실패해도 재실행에서 같은 릴리스를 다시 찾습니다.
+          remove_release() {
+            local tagged
+            tagged=$(tag_commit "$2")
+            if [[ -n "$tagged" && "$tagged" != "${2#main-}" ]]; then
+              echo "::warning::Kept $2 because the tag points to $tagged."
+              return 0
+            fi
+            if [[ -n "$tagged" ]]; then
+              delete_if_present "repos/$GITHUB_REPOSITORY/git/refs/tags/$2"
+            fi
+            delete_if_present "$release_api/$1"
+          }
+
+          # 최신 여부는 게시 완료 시각이 아니라 main의 커밋 순서로 판정합니다.
+          releases=$(gh api --paginate "$release_api" --jq '.[] | @json')
+          others=$(jq -r --arg tag "$tag" --arg marker "$marker" '
             select(.tag_name != $tag and (.tag_name | test("^main-[0-9a-f]{40}$")))
             | select((.body // "") | contains($marker))
-            | .id
-          ' <<< "$releases" | while IFS= read -r id; do
-            gh api --method DELETE "$release_api/$id"
-          done
+            | "\(.id) \(.tag_name)"
+          ' <<< "$releases")
+
+          newer_tag=''
+          while read -r id other_tag; do
+            if [[ -z "$id" ]]; then
+              continue
+            fi
+
+            order=$(gh api "repos/$GITHUB_REPOSITORY/compare/${other_tag#main-}...$GITHUB_SHA" \
+              --jq .status)
+            case "$order" in
+              ahead)
+                remove_release "$id" "$other_tag"
+                ;;
+              behind)
+                newer_tag=$other_tag
+                ;;
+              *)
+                echo "::warning::Kept $other_tag because its commit order is '$order'."
+                ;;
+            esac
+          done <<< "$others"
+
+          if [[ -n "$newer_tag" ]]; then
+            echo "A newer release exists: $newer_tag. Removing this run's release."
+            own_id=$(jq -r --arg tag "$tag" 'select(.tag_name == $tag) | .id' <<< "$releases")
+            remove_release "$own_id" "$tag"
+          fi

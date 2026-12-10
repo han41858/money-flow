@@ -200,7 +200,7 @@
   background: #f4f7fd;
 }
 
-.cloud-page.home-sign-in {
+.cloud-page.centered-cloud-page {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -215,39 +215,18 @@
   overflow-wrap: anywhere;
 }
 
-.home-sign-in .start-brand,
-.home-sign-in p {
+.centered-cloud-page .start-brand,
+.centered-cloud-page p {
   margin: 0;
 }
 
-.home-sign-in .google-sign-in {
+.centered-cloud-page .google-sign-in {
   box-sizing: border-box;
 }
 
 @media (max-width: 720px) {
-  .cloud-page.home-sign-in {
+  .cloud-page.centered-cloud-page {
     gap: 16px;
-  }
-}
-
-@media (width > 720px) {
-  .cloud-page.personal-cloud-status {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    min-height: 100dvh;
-    margin: 0 auto;
-    padding-block: 16px;
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
-
-  .personal-cloud-status .start-brand,
-  .personal-cloud-status p {
-    margin: 0;
   }
 }
 

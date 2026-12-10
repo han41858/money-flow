@@ -13,12 +13,30 @@ async function updateApproval(page: Page, key: string, value: string) {
 }
 
 for (const width of [390, 1440]) {
-  test(`사용자 관리 로그인 화면을 뷰포트 가운데에 표시한다 (${width}px)`, async ({
+  test(`사용자 관리 로딩과 로그인을 뷰포트 가운데에 표시한다 (${width}px)`, async ({
     page,
   }) => {
     const height = 844;
     await page.setViewportSize({ width, height });
-    await openConfiguredApp(page, '#users', { styles: true });
+    let releaseModule!: () => void;
+    const cloudModuleGate = new Promise<void>((resolve) => {
+      releaseModule = resolve;
+    });
+    try {
+      await openConfiguredApp(page, '#users', {
+        styles: true,
+        cloudModuleGate,
+      });
+      const loading = page
+        .getByRole('status')
+        .filter({ hasText: '화면을 여는 중…' });
+      await expect(loading).toBeVisible();
+      const box = (await loading.boundingBox())!;
+      expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0);
+      expect(box.y + box.height / 2).toBeCloseTo(height / 2, 0);
+    } finally {
+      releaseModule();
+    }
     await restoreSession(page);
     const heading = page.getByRole('heading', { name: '사용자 관리' });
     const login = page.getByRole('button', { name: 'Google로 로그인' });
@@ -30,6 +48,27 @@ for (const width of [390, 1440]) {
       height / 2,
       0,
     );
+  });
+
+  test(`개인 클라우드 승인 확인을 뷰포트 가운데에 표시한다 (${width}px)`, async ({
+    page,
+  }) => {
+    const height = 844;
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() =>
+      localStorage.setItem('test-cloud-access', 'pending'),
+    );
+    await openAuthenticated(page, '#cloud');
+    const status = page
+      .getByRole('status')
+      .filter({ hasText: '개인 클라우드를 여는 중…' });
+    await expect(status).toBeVisible();
+    const heading = (await page
+      .getByRole('heading', { name: 'Money Flow' })
+      .boundingBox())!;
+    const box = (await status.boundingBox())!;
+    expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0);
+    expect((heading.y + box.y + box.height) / 2).toBeCloseTo(height / 2, 0);
   });
 
   test(`관리자 메뉴에서 계정을 관리하고 역할 회수 시 화면을 닫는다 (${width}px)`, async ({

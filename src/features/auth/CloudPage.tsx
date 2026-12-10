@@ -1,5 +1,5 @@
 import { ChevronDown, Settings, Users } from 'lucide-react';
-import { lazy, useEffect, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -98,6 +98,22 @@ function CloudSession({
   diagramHash,
 }: CloudPageProps) {
   const [session, setSession] = useState<Session | null>(null);
+  const accountMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function closeAccountMenu(event: PointerEvent) {
+      const menu = accountMenu.current;
+      if (
+        menu?.open &&
+        event.target instanceof Node &&
+        !menu.contains(event.target)
+      ) {
+        menu.open = false;
+      }
+    }
+    document.addEventListener('pointerdown', closeAccountMenu);
+    return () => document.removeEventListener('pointerdown', closeAccountMenu);
+  }, []);
+
   const [failed, setFailed] = useState(false);
   const [access, setAccess] = useState<CloudAccess>('checking');
   const [serviceRole, setServiceRole] = useState<ServiceRole | null>(null);
@@ -341,6 +357,7 @@ function CloudSession({
     const manageLink = serviceRole === 'admin' && (
       <a
         className="account-button manage-users-button"
+        title="사용자 관리"
         href="#users"
         onClick={(event) => {
           event.preventDefault();
@@ -357,8 +374,12 @@ function CloudSession({
       serviceRole === 'admin' ? (
         <details
           className="account-menu"
+          ref={accountMenu}
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) {
+            if (
+              event.relatedTarget &&
+              !event.currentTarget.contains(event.relatedTarget)
+            ) {
               event.currentTarget.open = false;
             }
           }}
@@ -395,7 +416,7 @@ function CloudSession({
           feedback={feedback}
         />
       ) : (
-        <main className="library-start cloud-page home-sign-in">
+        <main className="library-start cloud-page centered-cloud-page">
           <h1>사용자 관리</h1>
           <p role="alert">관리자만 사용자 관리에 접근할 수 있습니다.</p>
           <a className="cloud-link" href="#">
@@ -414,7 +435,7 @@ function CloudSession({
           {...target}
           accountAction={
             <div className="cloud-account-actions">
-              <a className="cloud-link" href="#">
+              <a className="account-button" href="#">
                 내 자금 흐름
               </a>
               {accountAction}
@@ -455,19 +476,13 @@ function CloudSession({
 
   if (startingHome && !showSessionNotice) return null;
 
-  const openingPersonalCloud =
+  const openingCloud =
     !failed &&
-    user &&
-    !manageUsers &&
-    !diagramHash &&
-    !invitationHash &&
-    access !== 'denied';
-  let pageClass = 'library-start cloud-page';
-  if (manageUsers || (home && !failed && signIn)) {
-    pageClass += ' home-sign-in';
-  } else if (openingPersonalCloud) {
-    pageClass += ' personal-cloud-status';
-  }
+    (!session || (user && access !== 'denied' && access !== 'failed'));
+  const pageClass =
+    manageUsers || openingCloud || (home && !failed && signIn)
+      ? 'library-start cloud-page centered-cloud-page'
+      : 'library-start cloud-page';
   return (
     <main className={pageClass}>
       <h1 className="start-brand">

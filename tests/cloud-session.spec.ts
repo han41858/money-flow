@@ -10,6 +10,7 @@ import {
   authEvent,
   openConfiguredApp,
   restoreSession,
+  simulateOnline,
 } from './cloudAppFixture';
 
 async function openCloud(page: Page, hash = '') {
@@ -26,16 +27,6 @@ async function databaseNames(page: Page) {
   return page.evaluate(async () =>
     (await indexedDB.databases()).map(({ name }) => name),
   );
-}
-
-async function simulateOnline(page: Page) {
-  // Isolated browsers can report offline even when loopback is reachable.
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'onLine', {
-      value: true,
-      configurable: true,
-    });
-  });
 }
 
 const startupMessage = '내 자금 흐름을 불러오는 중…';

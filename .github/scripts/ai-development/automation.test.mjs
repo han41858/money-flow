@@ -690,6 +690,16 @@ test('게시 전 일반 중단은 정확한 실행 번호와 유지된 승인으
   const run = String(state.run);
   assert(canRestartAfterHuman(state, issue, approval, run));
   assert(!canRestartAfterHuman(state, issue, approval, '46349180031'));
+  const baselineFailure = { ...state, code: 'validation_baseline_failed' };
+  assert(canRestartAfterHuman(baselineFailure, issue, approval, run));
+  assert(
+    !canRestartAfterHuman(
+      { ...baselineFailure, published: true },
+      issue,
+      approval,
+      run,
+    ),
+  );
   assert(!canRestartAfterHuman(state, issue, { ...approval, id: 42 }, run));
   assert(
     !canRestartAfterHuman(state, issue, { ...approval, actor: null }, run),

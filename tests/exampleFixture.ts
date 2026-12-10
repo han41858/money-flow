@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test';
 import { example } from '../src/app/example';
-import { openConfiguredApp } from './cloudAppFixture';
+import { openConfiguredApp, simulateOnline } from './cloudAppFixture';
 
 type Viewport = typeof example.viewport;
 
 export async function openAuthenticated(page: Page, hash = '') {
+  await simulateOnline(page);
   await page.addInitScript(() => {
     sessionStorage.setItem('test-auth-auto-restore', 'true');
     localStorage.setItem('test-cloud-session', 'test-user');

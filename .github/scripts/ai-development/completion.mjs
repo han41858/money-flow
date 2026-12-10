@@ -98,13 +98,18 @@ export function ciIssue(run) {
   return /^ai\/issue-([1-9]\d*)$/.exec(run.head_branch ?? '')?.[1];
 }
 
+// 같은 PR의 새 실행으로 대체된 CI는 실패가 아니라 새 실행의 완료를 기다린다.
+export function cancelledCI(run) {
+  return run?.status === 'completed' && run.conclusion === 'cancelled';
+}
+
 export function readyToComplete(state, run) {
   return Boolean(
     state &&
     Number.isSafeInteger(state.pr) &&
     state.head === state.reviewedHead &&
     ['waiting_ci', 'ci_failed', 'merged'].includes(state.status) &&
-    (!run || selectCurrentCI([run], state)),
+    (!run || (!cancelledCI(run) && selectCurrentCI([run], state))),
   );
 }
 
@@ -117,7 +122,7 @@ export async function trustedCI(gh, state) {
   });
   const result = await gh.repo(`/actions/workflows/ci.yml/runs?${query}`);
   const run = selectCurrentCI(result.workflow_runs, state);
-  if (!run || run.status !== 'completed') return null;
+  if (!run || run.status !== 'completed' || cancelledCI(run)) return null;
   const jobs = await gh.repo(
     `/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
   );

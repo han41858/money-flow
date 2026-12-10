@@ -307,6 +307,14 @@ async function develop() {
   const base = env.GITHUB_SHA;
   if (!sha.test(base ?? ''))
     throw new Stop('실행 기준 main 커밋을 확인할 수 없습니다.');
+  if (
+    manualRestart &&
+    state.code === 'validation_baseline_failed' &&
+    (base === state.base || (await gh.ref(baseBranch)) !== base)
+  )
+    throw new Stop(
+      '기준 브라우저 검사 문제를 해결한 최신 main에서 재시작하세요.',
+    );
   if (dependencyResume && (await gh.ref(baseBranch)) !== base)
     throw new DependencyBaseChanged('대기 중 main가 갱신되었습니다.');
   const branch = `ai/issue-${issueNumber}`;

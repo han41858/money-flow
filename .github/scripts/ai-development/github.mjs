@@ -199,6 +199,7 @@ export function canRestartAfterHuman(state, issue, approval, expectedRun) {
           'model_needs_human',
           'candidate_incomplete',
           'protected_paths_required',
+          'validation_baseline_failed',
           'codex_request_limit',
           'claude_request_limit',
           'development_time_limit',

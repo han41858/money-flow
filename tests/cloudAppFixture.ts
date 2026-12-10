@@ -76,6 +76,16 @@ export async function restoreSession(page: Page) {
   await authEvent(page, 'test-auth-restore');
 }
 
+export async function simulateOnline(page: Page) {
+  // The in-browser cloud fixture works even when Chromium only has loopback.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'onLine', {
+      value: true,
+      configurable: true,
+    });
+  });
+}
+
 export async function openConfiguredApp(
   page: Page,
   hash = '',

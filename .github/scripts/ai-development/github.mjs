@@ -2,7 +2,11 @@ import { commonState } from './common-state.mjs';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { approvalLabels, uiSpecUnreadMessage } from './config.mjs';
+import {
+  approvalLabels,
+  requiredCheck,
+  uiSpecUnreadMessage,
+} from './config.mjs';
 import {
   appendProgress,
   importLegacyProgress,
@@ -485,12 +489,13 @@ export function createGitHub({
             settings.strict_required_status_checks_policy &&
             settings.required_status_checks.some(
               (check) =>
-                check.context === 'verify' && check.integration_id === 15368,
+                check.context === requiredCheck &&
+                check.integration_id === 15368,
             ),
         )
       )
         throw new Stop(
-          'main의 verify 필수 검사에 최신 브랜치 요구 설정이 필요합니다.',
+          `main의 ${requiredCheck} 필수 검사에 최신 브랜치 요구 설정이 필요합니다.`,
         );
     },
   };

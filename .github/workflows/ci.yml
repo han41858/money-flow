@@ -20,8 +20,8 @@ permissions:
   contents: read
 jobs:
   verify:
-    # GitHub 필수 상태 검사 및 자동 머지에서 사용하는 검사 이름
-    name: verify
+    # Ruleset 필수 검사와 자동 머지가 쓰는 식별자. docs/ai-development.md의 식별자 목록 참고
+    name: 검증
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

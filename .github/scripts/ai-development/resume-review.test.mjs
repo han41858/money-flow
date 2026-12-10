@@ -54,7 +54,7 @@ const routes = {
   },
   '/rules/branches/main': [{ type: 'required_status_checks', parameters: {
     strict_required_status_checks_policy: true,
-    required_status_checks: [{ context: 'verify', integration_id: 15368 }],
+    required_status_checks: [{ context: '검증', integration_id: 15368 }],
   }}],
   '/git/ref/heads/main': { object: { sha: base } },
   '/pulls/166': pull,

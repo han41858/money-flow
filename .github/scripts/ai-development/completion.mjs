@@ -1,4 +1,4 @@
-import { developerCredit } from './config.mjs';
+import { developerCredit, requiredCheck } from './config.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
 import {
@@ -126,13 +126,13 @@ export async function trustedCI(gh, state) {
   const jobs = await gh.repo(
     `/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
   );
-  const verify = jobs.jobs.find(({ name }) => name === 'verify');
+  const verify = jobs.jobs.find(({ name }) => name === requiredCheck);
   if (run.conclusion === 'success' && verify?.conclusion === 'success')
     return run;
   await gh.record(
     state,
     'ci_failed',
-    `현재 HEAD의 verify 검사에 실패했습니다. [CI 실행](${run.html_url})을 확인하세요.`,
+    `현재 HEAD의 ${requiredCheck} 검사에 실패했습니다. [CI 실행](${run.html_url})을 확인하세요.`,
   );
   throw new Stop('현재 HEAD의 필수 CI를 통과하지 못했습니다.');
 }

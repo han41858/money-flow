@@ -574,7 +574,7 @@ test('CI 완료는 동일 PR에서 리뷰 승인된 HEAD만 재개한다', () =>
   assert.equal(ciIssue({ ...run, event: 'push' }), undefined);
 });
 
-test('CI 실행 중에는 바로 반환하고 완료된 현재 시도의 verify만 확인한다', async () => {
+test('CI 실행 중에는 바로 반환하고 완료된 현재 시도의 필수 검사만 확인한다', async () => {
   const state = {
     issue: 10,
     pr: 26,
@@ -614,7 +614,7 @@ test('CI 실행 중에는 바로 반환하고 완료된 현재 시도의 verify�
           ],
         };
       assert.equal(path, '/actions/runs/44/attempts/2/jobs?per_page=100');
-      return { jobs: [{ name: 'verify', conclusion: 'failure' }] };
+      return { jobs: [{ name: '검증', conclusion: 'failure' }] };
     },
     record: async (_, status) => actions.push(status),
   };

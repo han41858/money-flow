@@ -20,6 +20,9 @@ export const agents = {
   claude: { name: 'Claude', email: 'noreply@anthropic.com' },
 };
 
+// Ruleset의 필수 검사이자 ci.yml 검증 Job의 이름입니다. docs/ai-development.md의 식별자 목록과 일치해야 합니다.
+export const requiredCheck = '검증';
+
 export const approvalLabels = ['ai:develop', 'ai:develop:claude'];
 
 export function developerForLabel(label) {

@@ -343,6 +343,67 @@ test(
           (await getDocsFromServer(collection(admin.db, 'serviceUsers'))).size,
           3,
         );
+
+        const { registerServiceUser, changeServiceUser, watchServiceApproval } =
+          await vite.ssrLoadModule('/src/lib/storage/serviceUsers.ts');
+        const actor = { email: anchorEmail, uid: 'anchor' };
+        const email = 'managed@example.test';
+        const managed = device('managed', 'managed-uid', { email });
+        await setApproval('managed-uid', true);
+        const waiters = new Map();
+        let currentApproval;
+        let approvalError;
+        const stop = watchServiceApproval(
+          managed.app,
+          { email, uid: 'managed-uid' },
+          (approval) => {
+            currentApproval = approval;
+            waiters.get(approval)?.resolve();
+            waiters.delete(approval);
+          },
+          (error) => {
+            approvalError = error;
+            for (const waiter of waiters.values()) waiter.reject(error);
+            waiters.clear();
+          },
+        );
+        const expectApproval = (approval) => {
+          if (approvalError) return Promise.reject(approvalError);
+          if (currentApproval === approval) return Promise.resolve();
+          return new Promise((resolve, reject) =>
+            waiters.set(approval, { resolve, reject }),
+          );
+        };
+        try {
+          await expectApproval('legacy');
+          await registerServiceUser(admin.app, actor, ' Managed@Example.Test ');
+          await expectApproval('user');
+          await assert.rejects(registerServiceUser(admin.app, actor, email), {
+            issue: 'duplicate',
+          });
+          await assert.rejects(
+            changeServiceUser(admin.app, actor, anchorEmail, {
+              enabled: false,
+            }),
+            { issue: 'self' },
+          );
+          const ref = account(admin, email);
+          const before = (await getDocFromServer(ref)).data();
+          assert.equal(before.createdBy, actor.uid);
+          assert.equal(before.enabled, true);
+          await changeServiceUser(admin.app, actor, email, { role: 'admin' });
+          await expectApproval('admin');
+          await changeServiceUser(admin.app, actor, email, { enabled: false });
+          await expectApproval('denied');
+          await assert.rejects(managed.store.list(), denied);
+          const after = (await getDocFromServer(ref)).data();
+          assert.equal(after.role, 'admin');
+          assert.equal(after.enabled, false);
+          assert.equal(after.updatedBy, actor.uid);
+          assert(after.createdAt.isEqual(before.createdAt));
+        } finally {
+          stop();
+        }
         await assert.rejects(
           getDocFromServer(account(recruit, anchorEmail)),
           denied,

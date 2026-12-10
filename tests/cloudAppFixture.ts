@@ -1,9 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
-import { build } from 'vite';
+import { build, normalizePath } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 
 let entryFile: string;
+let storageChunk: string | undefined;
 export const assets = new Map<string, string>();
 export const assetPath = '/cloud-session-assets/';
 
@@ -11,6 +12,7 @@ let bundle: Promise<void> | undefined;
 
 async function buildFixture() {
   const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+  const storageFixture = normalizePath(file('./cloudStorageFixture.ts'));
   const result = await build({
     configFile: false,
     plugins: [tailwindcss()],
@@ -20,7 +22,8 @@ async function buildFixture() {
     resolve: {
       alias: {
         'firebase/auth': file('./cloudAuthFixture.ts'),
-        '../../lib/storage/cloud': file('./cloudStorageFixture.ts'),
+        '../../lib/storage/cloud': storageFixture,
+        '../../lib/storage/serviceUsers': file('./serviceUsersFixture.ts'),
       },
     },
     define: {
@@ -50,6 +53,9 @@ async function buildFixture() {
     if (file.type === 'chunk') {
       assets.set(file.fileName, file.code);
       if (file.isEntry) entryFile = file.fileName;
+      if (file.isDynamicEntry && file.facadeModuleId === storageFixture) {
+        storageChunk = file.fileName;
+      }
     } else if (typeof file.source === 'string') {
       assets.set(file.fileName, file.source);
     }
@@ -90,20 +96,27 @@ export async function openConfiguredApp(
   page: Page,
   hash = '',
   {
+    blockStorageModule = false,
     cloudModuleGate,
     styles = false,
   }: {
+    blockStorageModule?: boolean;
     cloudModuleGate?: Promise<void>;
     styles?: boolean;
   } = {},
 ) {
   await (bundle ??= buildFixture());
+  if (blockStorageModule && !storageChunk) {
+    throw new Error('Lazy cloud storage test chunk is missing.');
+  }
   await page.route('**/cloud-session-assets/*', async (route) => {
     const path = new URL(route.request().url()).pathname.slice(
       assetPath.length,
     );
     const body = assets.get(path);
-    if (body === undefined) return route.fulfill({ status: 404 });
+    if (body === undefined || (blockStorageModule && path === storageChunk)) {
+      return route.fulfill({ status: 404 });
+    }
     if (cloudModuleGate && /^CloudPage-.*\.js$/.test(path)) {
       await cloudModuleGate;
     }

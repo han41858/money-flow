@@ -4,8 +4,21 @@ export const browserLocalPersistence = {};
 export const browserPopupRedirectResolver = {};
 export class GoogleAuthProvider {}
 
-type TestUser = { uid: string; email: string };
-const user: TestUser = { uid: 'test-user', email: 'test@example.test' };
+const user = {
+  uid: 'test-user',
+  email: 'test@example.test',
+  async getIdTokenResult() {
+    return {
+      signInProvider: 'google.com',
+      claims: {
+        email: 'Test@example.test',
+        email_verified:
+          localStorage.getItem('test-unverified-email') !== 'true',
+      },
+    };
+  },
+};
+type TestUser = typeof user;
 const storageKey = 'test-cloud-session';
 const auth = {
   app: undefined as unknown,

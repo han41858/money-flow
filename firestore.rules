@@ -5,12 +5,65 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    function approved(uid) {
-      return get(/databases/$(database)/documents/cloudAccess/$(uid)).data.enabled == true;
+    function validApprovalEmail(email) {
+      return email is string && email.size() <= 254
+        && email.matches('^[^/@\\s]+@[^/@\\s]+[.][^/@\\s]+$');
     }
 
+    function verifiedGoogle() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && validApprovalEmail(request.auth.token.email);
+    }
+
+    function googleEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function serviceUserPath(email) {
+      return /databases/$(database)/documents/serviceUsers/$(email);
+    }
+
+    function enabledServiceUser(data) {
+      return data.enabled == true && data.role in ['admin', 'user'];
+    }
+
+    // During the transition, an explicit email record always overrides UID approval.
     function signedInAndApproved() {
-      return request.auth != null && approved(request.auth.uid);
+      return verifiedGoogle() && (
+        exists(serviceUserPath(googleEmail()))
+          ? enabledServiceUser(get(serviceUserPath(googleEmail())).data)
+          : get(/databases/$(database)/documents/cloudAccess/$(request.auth.uid)).data.enabled == true
+      );
+    }
+
+    function serviceAdmin() {
+      return verifiedGoogle()
+        && enabledServiceUser(get(serviceUserPath(googleEmail())).data)
+        && get(serviceUserPath(googleEmail())).data.role == 'admin';
+    }
+
+    function protectedAdminEmail() {
+      return get(/databases/$(database)/documents/serviceAccess/config).data.protectedAdminEmail;
+    }
+
+    function canManageServiceUser(email) {
+      // Only trusted operators can configure this anchor. Client writes cannot
+      // change its account, even while other administrators update concurrently.
+      let protectedEmail = protectedAdminEmail();
+      return serviceAdmin() && validApprovalEmail(protectedEmail)
+        && protectedEmail == protectedEmail.lower()
+        && email != googleEmail() && email != protectedEmail
+        && get(serviceUserPath(protectedEmail)).data.enabled == true
+        && get(serviceUserPath(protectedEmail)).data.role == 'admin';
+    }
+
+    function validServiceUser(email, data) {
+      let fields = ['role', 'enabled', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'];
+      return validApprovalEmail(email) && email == email.lower()
+        && data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+        && data.role in ['admin', 'user'] && data.enabled is bool
+        && data.updatedAt == request.time && data.updatedBy == request.auth.uid;
     }
 
     function memberRole(owner, id, diagram) {
@@ -33,9 +86,7 @@ service cloud.firestore {
     }
 
     function verifiedEmail(email) {
-      return request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider == 'google.com'
-        && request.auth.token.email.lower() == email;
+      return verifiedGoogle() && googleEmail() == email;
     }
 
     function invitationPath(owner, id, email) {
@@ -90,8 +141,27 @@ service cloud.firestore {
     }
 
     match /cloudAccess/{uid} {
-      allow get: if owns(uid);
+      // Older clients still read their own UID document, but an explicit
+      // disabled email must stop both that check and subsequent data access.
+      allow get: if owns(uid) && verifiedGoogle()
+        && (!exists(serviceUserPath(googleEmail()))
+          || enabledServiceUser(get(serviceUserPath(googleEmail())).data));
     }
+
+    match /serviceUsers/{email} {
+      allow get: if (verifiedGoogle() && googleEmail() == email) || serviceAdmin();
+      allow list: if serviceAdmin();
+      allow create: if canManageServiceUser(email)
+        && validServiceUser(email, request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if canManageServiceUser(email)
+        && validServiceUser(email, request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['role', 'enabled', 'updatedAt', 'updatedBy']);
+    }
+
+    // The bootstrap configuration and service user deletions are denied to clients.
 
     match /users/{uid}/diagrams/{id} {
       allow list: if signedInAndApproved() && owns(uid);

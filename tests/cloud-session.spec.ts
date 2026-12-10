@@ -160,7 +160,7 @@ for (const viewport of [
     });
     await restoreSession(page);
 
-    async function expectStatusLayout(elements: Locator[], centered: boolean) {
+    async function expectStatusLayout(elements: Locator[]) {
       const boxes = await Promise.all(
         elements.map(async (element) => {
           await expect(element).toBeVisible();
@@ -174,21 +174,13 @@ for (const viewport of [
       for (const box of boxes) {
         expect.soft(box.x).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width).toBeLessThanOrEqual(viewport.width);
-        if (centered) {
-          expect
-            .soft(Math.abs(box.x + box.width / 2 - viewport.width / 2))
-            .toBeLessThanOrEqual(1);
-        } else {
-          expect.soft(box.x).toBeCloseTo(boxes[0].x, 0);
-        }
-      }
-      if (centered) {
         expect
-          .soft(Math.abs((top + bottom) / 2 - viewport.height / 2))
+          .soft(Math.abs(box.x + box.width / 2 - viewport.width / 2))
           .toBeLessThanOrEqual(1);
-      } else {
-        expect.soft((top + bottom) / 2).toBeLessThan(viewport.height / 2);
       }
+      expect
+        .soft(Math.abs((top + bottom) / 2 - viewport.height / 2))
+        .toBeLessThanOrEqual(1);
       expect
         .soft(await page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(viewport.width);
@@ -197,7 +189,7 @@ for (const viewport of [
     const brand = page.getByRole('heading', { name: 'Money Flow' });
     const loading = page.getByRole('status');
     await expect(loading).toHaveText('개인 클라우드를 여는 중…');
-    await expectStatusLayout([brand, loading], true);
+    await expectStatusLayout([brand, loading]);
 
     await page.evaluate(() => {
       localStorage.setItem('test-cloud-access', 'failed');
@@ -210,7 +202,7 @@ for (const viewport of [
     await expect(loading).toHaveCount(0);
     const logout = page.getByRole('button', { name: '로그아웃' });
     await expect(logout).toBeEnabled();
-    await expectStatusLayout([brand, alert, logout], viewport.width > 720);
+    await expectStatusLayout([brand, alert, logout]);
   });
 }
 

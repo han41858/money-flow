@@ -177,13 +177,7 @@ export function SharedPage({
   }, [url]);
   if (!result || typeof result === 'string')
     return (
-      <main
-        className={
-          result
-            ? 'library-start'
-            : 'library-start cloud-page centered-cloud-page'
-        }
-      >
+      <main className="library-start cloud-page centered-cloud-page">
         <h1>공유 흐름</h1>
         {result ? (
           <>

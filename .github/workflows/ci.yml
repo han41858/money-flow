@@ -108,9 +108,28 @@ jobs:
             return 1
           }
 
+          # 태그가 없으면 빈 값을, 있으면 태그가 가리키는 커밋을 출력합니다.
+          tag_commit() {
+            local ref
+            ref=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$1" \
+              --jq ".[] | select(.ref == \"refs/tags/$1\") | .ref")
+            if [[ -n "$ref" ]]; then
+              gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$1" --jq .sha
+            fi
+          }
+
+          # 태그를 먼저 지워, 릴리스 삭제가 실패해도 재실행에서 같은 릴리스를 다시 찾습니다.
           remove_release() {
+            local tagged
+            tagged=$(tag_commit "$2")
+            if [[ -n "$tagged" && "$tagged" != "${2#main-}" ]]; then
+              echo "::warning::Kept $2 because the tag points to $tagged."
+              return 0
+            fi
+            if [[ -n "$tagged" ]]; then
+              delete_if_present "repos/$GITHUB_REPOSITORY/git/refs/tags/$2"
+            fi
             delete_if_present "$release_api/$1"
-            delete_if_present "repos/$GITHUB_REPOSITORY/git/refs/tags/$2"
           }
 
           # 최신 여부는 게시 완료 시각이 아니라 main의 커밋 순서로 판정합니다.
@@ -144,6 +163,6 @@ jobs:
 
           if [[ -n "$newer_tag" ]]; then
             echo "A newer release exists: $newer_tag. Removing this run's release."
-            own_id=$(gh api "$release_api/tags/$tag" --jq .id)
+            own_id=$(jq -r --arg tag "$tag" 'select(.tag_name == $tag) | .id' <<< "$releases")
             remove_release "$own_id" "$tag"
           fi

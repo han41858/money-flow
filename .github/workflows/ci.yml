@@ -8,8 +8,11 @@ on:
   push:
     branches: [main]
 concurrency:
-  group: ${{ github.event_name == 'push' && 'main-release' || github.run_id }}
-  cancel-in-progress: false
+  # main push는 직렬 실행하고, 같은 PR은 새 실행이 진행 중인 이전 실행을 대체
+  group: >-
+    ${{ github.event_name == 'push' && 'main-release' ||
+        format('ci-pr-{0}', github.event.pull_request.number) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -17,6 +20,7 @@ jobs:
     # GitHub 필수 상태 검사 및 자동 머지에서 사용하는 검사 이름
     name: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -57,6 +61,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
     env:

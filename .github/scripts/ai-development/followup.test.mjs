@@ -556,6 +556,14 @@ test('CI 완료는 동일 PR에서 리뷰 승인된 HEAD만 재개한다', () =>
   );
   assert.equal(readyToComplete({ ...state, pr: 999 }, run), false);
   assert.equal(
+    readyToComplete(state, {
+      ...run,
+      status: 'completed',
+      conclusion: 'cancelled',
+    }),
+    false,
+  );
+  assert.equal(
     ciIssue({ ...run, head_repository: { full_name: 'fork/money-flow' } }),
     undefined,
   );
@@ -622,6 +630,56 @@ test('CI 실행 중에는 바로 반환하고 완료된 현재 시도의 verify�
   settled = true;
   await assert.rejects(completion.complete(run), /필수 CI를 통과하지/);
   assert.deepEqual(actions, ['ci_failed']);
+});
+
+test('같은 PR의 새 실행으로 취소된 CI는 실패로 기록하지 않고 새 실행을 기다린다', async () => {
+  const state = {
+    issue: 10,
+    pr: 26,
+    branch,
+    head,
+    reviewedHead: head,
+    status: 'waiting_ci',
+  };
+  const reads = [];
+  const actions = [];
+  const run = {
+    event: 'pull_request',
+    head_branch: branch,
+    head_sha: head,
+    head_repository: { full_name: repository },
+    id: 45,
+    run_attempt: 1,
+    status: 'completed',
+    conclusion: 'cancelled',
+    html_url: 'https://github.com/check',
+  };
+  const completion = createCompletion({
+    gh: {
+      assertProtection: async () => {},
+      repo: async (path) => {
+        reads.push(path);
+        if (path === '/pulls/26')
+          return {
+            number: 26,
+            base: { ref: 'main', repo: { full_name: repository } },
+            head: { ref: branch, sha: head, repo: { full_name: repository } },
+            body: issueMarker(10),
+          };
+        assert.ok(path.startsWith('/actions/workflows/ci.yml/runs?'));
+        return { workflow_runs: [run] };
+      },
+      record: async (_, status) => actions.push(status),
+    },
+    state,
+    issueNumber: 10,
+    guard: async () => {},
+  });
+  assert.equal(await completion.complete(run), undefined);
+  assert.deepEqual(reads, []);
+  assert.equal(await completion.complete(), undefined);
+  assert.equal(reads.length, 2);
+  assert.deepEqual(actions, []);
 });
 
 test('자동 완료는 main 머지와 완료 종료를 확인한 뒤에만 후속 검사에 번호를 전달한다', async () => {

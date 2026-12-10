@@ -12,8 +12,7 @@ on:
   issues:
     types: [labeled]
   workflow_run:
-    # 이름 변경 전에 시작한 요청과 기존 PR 브랜치의 요청도 수신합니다.
-    workflows: [Vercel 프리뷰 요청, Preview request]
+    workflows: [Vercel 프리뷰 요청]
     types: [completed]
 
 permissions:
@@ -32,6 +31,7 @@ jobs:
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       prs: ${{ steps.select.outputs.result }}
     steps:
@@ -71,8 +71,6 @@ jobs:
           persist-credentials: false
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
-          VERCEL_TEAM_SLUG: ${{ vars.VERCEL_TEAM_SLUG || 'han41858' }}
-          VERCEL_PROJECT: ${{ vars.VERCEL_PROJECT || 'money-flow' }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           PR_NUMBER: ${{ matrix.pr.number }}
           PR_SHA: ${{ matrix.pr.sha }}
@@ -82,7 +80,7 @@ jobs:
             const sha = process.env.PR_SHA;
             const number = Number(process.env.PR_NUMBER);
             const { pathToFileURL } = require('node:url');
-            const { eligiblePreview } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/vercel-preview.mjs`).href);
+            const { eligiblePreview, findVercelProject } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/vercel-preview.mjs`).href);
             const pr = await eligiblePreview(github, context.repo, number, sha);
             if (!pr) return;
 
@@ -100,17 +98,24 @@ jobs:
             }
 
             if (!process.env.VERCEL_TOKEN) throw new Error('Set the VERCEL_TOKEN Actions secret to enable labeled previews.');
-            const scope = new URLSearchParams({ slug: process.env.VERCEL_TEAM_SLUG });
-            async function vercel(path, body) {
-              const response = await fetch(`https://api.vercel.com${path}?${scope}`, {
+            async function request(path, { body, teamId, missingOk = false } = {}) {
+              const url = new URL(path, 'https://api.vercel.com');
+              if (teamId) url.searchParams.set('teamId', teamId);
+              const response = await fetch(url, {
                 method: body ? 'POST' : 'GET',
                 headers: { Authorization: `Bearer ${process.env.VERCEL_TOKEN}`, 'Content-Type': 'application/json' },
                 body: body ? JSON.stringify(body) : undefined,
               });
+              if (missingOk && [403, 404].includes(response.status)) return null;
               const value = await response.json();
               if (!response.ok) throw new Error(`Vercel API ${response.status}: ${value.error?.code ?? 'unknown error'}`);
               return value;
             }
+            // 프로젝트 이름은 저장소 이름과 같고, 팀 범위는 토큰이 접근할 수 있는 범위에서 찾습니다.
+            const { project, teamId } = await findVercelProject(
+              (path, team) => request(path, { teamId: team, missingOk: true }), repo, pr.base.repo.id,
+            );
+            const vercel = (path, body) => request(path, { body, teamId });
 
             const { data: deployment } = await github.rest.repos.createDeployment({
               owner, repo, ref: sha, environment, description,
@@ -123,7 +128,7 @@ jobs:
 
             try {
               const preview = await vercel('/v13/deployments', {
-                name: process.env.VERCEL_PROJECT, project: process.env.VERCEL_PROJECT,
+                name: project.name, project: project.id,
                 gitSource: { type: 'github', repoId: pr.base.repo.id, ref: pr.head.ref, sha },
               });
               const url = `https://${preview.url}`;

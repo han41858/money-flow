@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { eligiblePreview, previewCandidates } from './vercel-preview.mjs';
+import {
+  eligiblePreview,
+  findVercelProject,
+  previewCandidates,
+} from './vercel-preview.mjs';
 
 const repo = { owner: 'owner', repo: 'project' };
 const head = {
@@ -115,5 +119,47 @@ test('프리뷰 요청 실행이 끝나면 그 HEAD의 같은 저장소 PR만 �
   assert.deepEqual(
     await previewCandidates(github, context('current', [{ number: 3 }])),
     [],
+  );
+});
+
+test('VERCEL_TOKEN이 접근할 수 있는 범위에서 저장소에 연결된 프로젝트를 찾는다', async () => {
+  const project = (repoId) => ({
+    id: 'prj_' + repoId,
+    name: 'money-flow',
+    link: { type: 'github', repoId },
+  });
+  const calls = [];
+  const scopes = {
+    '': null,
+    team_other: project(9),
+    team_owner: project(42),
+  };
+  const api = async (path, teamId) => {
+    calls.push([path, teamId]);
+    if (path.startsWith('/v2/teams'))
+      return { teams: [{ id: 'team_other' }, { id: 'team_owner' }] };
+    return scopes[teamId ?? ''];
+  };
+  assert.deepEqual(await findVercelProject(api, 'money-flow', 42), {
+    project: project(42),
+    teamId: 'team_owner',
+  });
+  assert.deepEqual(calls, [
+    ['/v9/projects/money-flow', null],
+    ['/v2/teams?limit=100', null],
+    ['/v9/projects/money-flow', 'team_other'],
+    ['/v9/projects/money-flow', 'team_owner'],
+  ]);
+
+  const personal = async (path) =>
+    path.startsWith('/v9/') ? project(42) : assert.fail('팀을 조회하지 않음');
+  assert.equal(
+    (await findVercelProject(personal, 'money-flow', 42)).teamId,
+    null,
+  );
+
+  await assert.rejects(
+    findVercelProject(async () => null, 'money-flow', 42),
+    /linked to this repository/,
   );
 });

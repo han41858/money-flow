@@ -15,6 +15,7 @@ import {
   getDocFromServer,
   getDocsFromServer,
   getFirestore,
+  serverTimestamp,
   setDoc,
   terminate,
   updateDoc,
@@ -47,7 +48,11 @@ test(
     function device(
       name,
       uid,
-      { verified = true, provider = 'google.com' } = {},
+      {
+        verified = true,
+        provider = 'google.com',
+        email = uid + '@example.test',
+      } = {},
     ) {
       const app = initializeApp({ projectId }, name);
       const db = getFirestore(app);
@@ -59,7 +64,7 @@ test(
           ? {
               mockUserToken: {
                 sub: uid,
-                email: uid + '@example.test',
+                email,
                 email_verified: verified,
                 firebase: { sign_in_provider: provider, identities: {} },
               },
@@ -72,21 +77,32 @@ test(
       });
       return { app, db, store: cloudStorage(app, uid ?? 'alice') };
     }
-    async function setApproval(uid, enabled) {
+    async function seed(path, fields, updateMask = '') {
       const response = await globalThis.fetch(
-        `http://${emulator}/v1/projects/${projectId}/databases/(default)/documents/cloudAccess/${uid}`,
+        `http://${emulator}/v1/projects/${projectId}/databases/(default)/documents/${path.split('/').map(encodeURIComponent).join('/')}${updateMask}`,
         {
           method: 'PATCH',
           headers: {
             Authorization: 'Bearer owner',
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            fields: { enabled: { booleanValue: enabled } },
-          }),
+          body: JSON.stringify({ fields }),
         },
       );
       assert.equal(response.status, 200, await response.text());
+    }
+    const setApproval = (uid, enabled) =>
+      seed('cloudAccess/' + uid, { enabled: { booleanValue: enabled } });
+    async function seedServiceUser(email, role = 'user') {
+      const timestamp = { timestampValue: '2026-01-01T00:00:00Z' };
+      await seed('serviceUsers/' + email, {
+        role: { stringValue: role },
+        enabled: { booleanValue: true },
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        createdBy: { stringValue: 'trusted-bootstrap' },
+        updatedBy: { stringValue: 'trusted-bootstrap' },
+      });
     }
     await setApproval('alice', true);
     await setApproval('bob', true);
@@ -120,7 +136,10 @@ test(
       getDocFromServer(doc(other.db, 'cloudAccess/alice')),
       denied,
     );
-    for (const client of [blocked, unregistered]) {
+    const unverifiedLegacy = device('unverified-legacy', 'alice', {
+      verified: false,
+    });
+    for (const client of [blocked, unregistered, unverifiedLegacy]) {
       await assert.rejects(client.store.list(), denied);
       await assert.rejects(client.store.insert(diagram), denied);
     }
@@ -215,6 +234,206 @@ test(
     await second.store.removeDiagram(diagram.id, 2);
     assert.deepEqual(await first.store.list(), []);
 
+    await t.test(
+      '이메일 승인, 관리자 감사 필드와 최초 관리자를 보호한다',
+      async () => {
+        const anchorEmail = 'anchor@example.test';
+        const admin = device('protected-admin', 'anchor', {
+          email: 'Anchor@EXAMPLE.TEST',
+        });
+        const delegate = device('delegate-admin', 'delegate');
+        const rival = device('rival-admin', 'rival');
+        const recruit = device('new-email-user', 'new-user-uid', {
+          email: 'NEW-USER@EXAMPLE.TEST',
+        });
+        const impersonator = device('unverified-admin-email', 'impostor', {
+          email: anchorEmail,
+          verified: false,
+        });
+        const passwordAdmin = device('non-google-admin-email', 'impostor', {
+          email: anchorEmail,
+          provider: 'password',
+        });
+        const ordinary = device('ordinary-email-user', 'ordinary');
+        const account = (client, email) =>
+          doc(client.db, 'serviceUsers', email);
+        const newUserEmail = 'new-user@example.test';
+        const newUser = account(admin, newUserEmail);
+        const unknownUser = account(recruit, newUserEmail);
+        const signup = (uid, role = 'user') => ({
+          role,
+          enabled: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: uid,
+          updatedBy: uid,
+        });
+        const change = (uid, fields) => ({
+          ...fields,
+          updatedAt: serverTimestamp(),
+          updatedBy: uid,
+        });
+
+        assert.equal((await getDocFromServer(unknownUser)).exists(), false);
+        await assert.rejects(recruit.store.list(), denied);
+        await seedServiceUser(anchorEmail, 'admin');
+        await assert.rejects(setDoc(newUser, signup('anchor')), denied);
+        const configFields = {
+          protectedAdminEmail: { stringValue: anchorEmail },
+        };
+        await seed('serviceAccess/config', configFields);
+        await assert.rejects(
+          setDoc(doc(admin.db, 'serviceAccess/config'), {
+            protectedAdminEmail: newUserEmail,
+          }),
+          denied,
+        );
+
+        for (const client of [guest, impersonator, passwordAdmin, ordinary]) {
+          await assert.rejects(
+            getDocsFromServer(collection(client.db, 'serviceUsers')),
+            denied,
+          );
+          await assert.rejects(
+            getDocFromServer(account(client, anchorEmail)),
+            denied,
+          );
+          await assert.rejects(
+            setDoc(account(client, newUserEmail), signup('anchor')),
+            denied,
+          );
+        }
+        await seedServiceUser('ordinary@example.test');
+        await ordinary.store.list();
+        await assert.rejects(
+          getDocsFromServer(collection(ordinary.db, 'serviceUsers')),
+          denied,
+        );
+        await assert.rejects(
+          setDoc(account(ordinary, newUserEmail), signup('ordinary')),
+          denied,
+        );
+        await assert.rejects(
+          updateDoc(
+            account(ordinary, 'ordinary@example.test'),
+            change('ordinary', { role: 'admin' }),
+          ),
+          denied,
+        );
+        for (const [email, data] of [
+          ['Upper@example.test', signup('anchor')],
+          ['bad email@example.test', signup('anchor')],
+          ['invalid-role@example.test', signup('anchor', 'owner')],
+          ['forged-audit@example.test', signup('another-uid')],
+          ['extra-field@example.test', { ...signup('anchor'), uid: 'anchor' }],
+          [
+            'forged-time@example.test',
+            { ...signup('anchor'), updatedAt: new Date(0) },
+          ],
+        ]) {
+          await assert.rejects(setDoc(account(admin, email), data), denied);
+        }
+        await setDoc(newUser, signup('anchor'));
+        const registered = (await getDocFromServer(unknownUser)).data();
+        assert.equal(registered.role, 'user');
+        assert.equal(registered.createdBy, 'anchor');
+        assert.equal(registered.updatedBy, 'anchor');
+        assert(registered.createdAt.isEqual(registered.updatedAt));
+        assert.equal(
+          (await getDocsFromServer(collection(admin.db, 'serviceUsers'))).size,
+          3,
+        );
+        await assert.rejects(
+          getDocFromServer(account(recruit, anchorEmail)),
+          denied,
+        );
+        await assert.rejects(
+          updateDoc(newUser, change('anchor', { createdBy: 'other-uid' })),
+          denied,
+        );
+        await recruit.store.insert(diagram);
+        await assert.rejects(
+          getDocFromServer(
+            doc(admin.db, 'users/new-user-uid/diagrams/' + diagram.id),
+          ),
+          denied,
+        );
+        await setApproval('new-user-uid', true);
+        const legacy = doc(recruit.db, 'cloudAccess/new-user-uid');
+        assert.equal((await getDocFromServer(legacy)).data().enabled, true);
+
+        await setDoc(
+          account(admin, 'delegate@example.test'),
+          signup('anchor', 'admin'),
+        );
+        await setDoc(
+          account(admin, 'rival@example.test'),
+          signup('anchor', 'admin'),
+        );
+        await assert.rejects(
+          updateDoc(
+            account(delegate, 'delegate@example.test'),
+            change('delegate', { role: 'user' }),
+          ),
+          denied,
+        );
+        await assert.rejects(
+          updateDoc(
+            account(delegate, 'delegate@example.test'),
+            change('delegate', { enabled: false }),
+          ),
+          denied,
+        );
+        for (const client of [admin, delegate]) {
+          await assert.rejects(
+            updateDoc(
+              account(client, anchorEmail),
+              change('delegate', { enabled: false }),
+            ),
+            denied,
+          );
+          await assert.rejects(deleteDoc(account(client, anchorEmail)), denied);
+        }
+        await assert.rejects(deleteDoc(newUser), denied);
+        const competing = await Promise.allSettled([
+          updateDoc(
+            account(delegate, 'rival@example.test'),
+            change('delegate', { enabled: false }),
+          ),
+          updateDoc(
+            account(rival, 'delegate@example.test'),
+            change('rival', { role: 'user' }),
+          ),
+        ]);
+        assert(competing.some(({ status }) => status === 'fulfilled'));
+        for (const result of competing) {
+          if (result.status === 'rejected')
+            assert.equal(result.reason.code, denied.code);
+        }
+        const anchor = (
+          await getDocFromServer(account(admin, anchorEmail))
+        ).data();
+        assert.equal(anchor.role, 'admin');
+        assert.equal(anchor.enabled, true);
+
+        await updateDoc(newUser, change('anchor', { enabled: false }));
+        assert.equal(
+          (await getDocFromServer(unknownUser)).data().enabled,
+          false,
+        );
+        await assert.rejects(getDocFromServer(legacy), denied);
+        await assert.rejects(recruit.store.list(), denied);
+        await assert.rejects(recruit.store.openDiagram(diagram.id), denied);
+        await assert.rejects(recruit.store.save(diagram, 1), denied);
+        await updateDoc(newUser, change('anchor', { enabled: true }));
+        assert.equal((await getDocFromServer(legacy)).data().enabled, true);
+        assert.equal(
+          (await recruit.store.openDiagram(diagram.id)).diagram.id,
+          diagram.id,
+        );
+      },
+    );
+
     const preview = { ...diagram, id: randomUUID(), name: '미리보기 흐름' };
     const thumbnail =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=';
@@ -250,6 +469,9 @@ test(
     );
     await first.store.removeDiagram(preview.id, 2);
 
+    await seedServiceUser('alice@example.test');
+    await seedServiceUser('bob@example.test');
+    await seedServiceUser('eve@example.test');
     const shared = { ...diagram, id: randomUUID() };
     const sharedPath = `users/alice/diagrams/${shared.id}`;
     const sharedRef = doc(first.db, sharedPath);
@@ -314,6 +536,15 @@ test(
       getDocsFromServer(collection(other.db, 'users/alice/diagrams')),
       denied,
     );
+    await seed(
+      'serviceUsers/bob@example.test',
+      { enabled: { booleanValue: false } },
+      '?updateMask.fieldPaths=enabled',
+    );
+    await assert.rejects(getDocFromServer(viewerRef), denied);
+    await assert.rejects(other.store.list(), denied);
+    await seedServiceUser('bob@example.test');
+    assert.equal((await other.store.openDiagram(sharedKey)).role, 'viewer');
     await assert.rejects(other.store.save(shared, 1, sharedKey), denied);
     await assert.rejects(deleteDoc(viewerRef), denied);
     await assert.rejects(deleteDoc(doc(other.db, memberPath)), denied);

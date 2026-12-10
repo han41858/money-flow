@@ -206,6 +206,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* Use a minimum so tall notices grow the document instead of clipping. */
   min-height: 100vh;
   min-height: 100dvh;
   margin: 0 auto;
@@ -215,27 +216,22 @@
   overflow-wrap: anywhere;
 }
 
+.cloud-page.centered-cloud-page > * {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  flex-shrink: 0;
+  /* Let the layout gap space the items without shifting their visible bounds. */
+  margin-block: 0;
+}
+
 .centered-cloud-page .start-brand,
 .centered-cloud-page p {
   margin: 0;
 }
 
-.centered-cloud-page .google-sign-in {
-  box-sizing: border-box;
-}
-
 @media (max-width: 720px) {
   .cloud-page.centered-cloud-page {
     gap: 16px;
-  }
-
-  .cloud-page.cloud-status-error {
-    display: grid;
-    justify-items: start;
-    min-height: 0;
-    margin: 10vh auto;
-    gap: 12px;
-    text-align: start;
   }
 }
 

@@ -91,7 +91,6 @@ type CloudPageProps = {
 };
 
 function CloudSession({
-  home,
   manageUsers,
   sharedUrl,
   invitationHash,
@@ -472,21 +471,8 @@ function CloudSession({
 
   if (startingHome && !showSessionNotice) return null;
 
-  const openingCloud =
-    !failed &&
-    (!session || (user && access !== 'denied' && access !== 'failed'));
-  const pageClass =
-    manageUsers || openingCloud || (home && !failed && signIn)
-      ? 'library-start cloud-page centered-cloud-page'
-      : !failed &&
-          user &&
-          access === 'failed' &&
-          !diagramHash &&
-          !invitationHash
-        ? 'library-start cloud-page centered-cloud-page cloud-status-error'
-        : 'library-start cloud-page';
   return (
-    <main className={pageClass}>
+    <main className="library-start cloud-page centered-cloud-page">
       <h1 className="start-brand">
         <span className="logo-tile">
           <Logo size={30} />
@@ -531,7 +517,7 @@ function CloudSession({
 function CloudUnavailable() {
   useHomeStartup(true);
   return (
-    <main className="library-start cloud-page">
+    <main className="library-start cloud-page centered-cloud-page">
       <h1>개인 클라우드</h1>
       <p role="alert">이 환경에서는 Google 로그인이 설정되지 않았습니다.</p>
     </main>
@@ -547,7 +533,7 @@ export default function CloudPage(props: CloudPageProps) {
         : null;
     if (message) {
       return (
-        <main className="library-start cloud-page">
+        <main className="library-start cloud-page centered-cloud-page">
           <h1>공유 흐름</h1>
           <p role="alert">{message}</p>
           <a className="cloud-link" href="#">

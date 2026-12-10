@@ -3,8 +3,7 @@ run-name: AI 머지 후속 처리 · ${{ github.event.workflow_run.head_branch }
 
 on:
   workflow_run:
-    # 이름 변경 전에 시작한 요청과 기존 PR 브랜치의 요청도 수신합니다.
-    workflows: [AI 머지 후속 처리 요청, AI merge follow-up request]
+    workflows: [AI 머지 후속 처리 요청]
     types: [completed]
 
 permissions: {}

@@ -10,7 +10,7 @@ import {
 } from 'firebase/firestore';
 
 export type ServiceRole = 'admin' | 'user';
-export type ServiceApproval = ServiceRole | 'legacy' | 'denied' | 'checking';
+export type ServiceApproval = ServiceRole | 'denied';
 export type ServiceUser = {
   email: string;
   role: ServiceRole;
@@ -41,48 +41,21 @@ function serviceUser(
 
 export function watchServiceApproval(
   app: FirebaseApp,
-  { email, uid }: ServiceActor,
+  email: string,
   next: (value: ServiceApproval) => void,
   error: (failure: unknown) => void,
 ) {
-  const db = getFirestore(app);
-  const options = { includeMetadataChanges: true };
-  let stopLegacy: (() => void) | undefined;
-  const stopEmail = onSnapshot(
-    doc(db, 'serviceUsers', email),
-    options,
+  return onSnapshot(
+    doc(getFirestore(app), 'serviceUsers', email),
+    { includeMetadataChanges: true },
     (snapshot) => {
       if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)
         return;
-      if (snapshot.exists()) {
-        stopLegacy?.();
-        stopLegacy = undefined;
-        const account = serviceUser(email, snapshot.data());
-        next(account?.enabled ? account.role : 'denied');
-      } else if (!stopLegacy) {
-        next('checking');
-        stopLegacy = onSnapshot(
-          doc(db, 'cloudAccess', uid),
-          options,
-          (legacy) => {
-            if (legacy.metadata.fromCache || legacy.metadata.hasPendingWrites)
-              return;
-            next(legacy.data()?.enabled === true ? 'legacy' : 'denied');
-          },
-          error,
-        );
-      }
+      const account = serviceUser(email, snapshot.data());
+      next(account?.enabled ? account.role : 'denied');
     },
-    (failure) => {
-      stopLegacy?.();
-      stopLegacy = undefined;
-      error(failure);
-    },
+    error,
   );
-  return () => {
-    stopEmail();
-    stopLegacy?.();
-  };
 }
 
 export function watchServiceUsers(

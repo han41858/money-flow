@@ -37,12 +37,11 @@ test(
       server: { middlewareMode: true, watch: null, hmr: false },
     });
     t.after(() => vite.close());
-    const {
-      cloudStorage,
-      cloudPayloadLimit,
-      encodeCloudDocument,
-      watchCloudAccess,
-    } = await vite.ssrLoadModule('/src/lib/storage/cloud.ts');
+    const { cloudStorage, cloudPayloadLimit, encodeCloudDocument } =
+      await vite.ssrLoadModule('/src/lib/storage/cloud.ts');
+    const { watchServiceApproval } = await vite.ssrLoadModule(
+      '/src/lib/storage/serviceUsers.ts',
+    );
     const { example } = await vite.ssrLoadModule('/src/app/example.ts');
     const [, port] = emulator.split(':');
     function device(
@@ -91,23 +90,25 @@ test(
       );
       assert.equal(response.status, 200, await response.text());
     }
-    const setApproval = (uid, enabled) =>
+    const seedLegacyApproval = (uid, enabled) =>
       seed('cloudAccess/' + uid, { enabled: { booleanValue: enabled } });
-    async function seedServiceUser(email, role = 'user') {
+    async function seedServiceUser(email, role = 'user', enabled = true) {
       const timestamp = { timestampValue: '2026-01-01T00:00:00Z' };
       await seed('serviceUsers/' + email, {
         role: { stringValue: role },
-        enabled: { booleanValue: true },
+        enabled: { booleanValue: enabled },
         createdAt: timestamp,
         updatedAt: timestamp,
         createdBy: { stringValue: 'trusted-bootstrap' },
         updatedBy: { stringValue: 'trusted-bootstrap' },
       });
     }
-    await setApproval('alice', true);
-    await setApproval('bob', true);
-    await setApproval('eve', true);
-    await setApproval('blocked', false);
+    await seedServiceUser('alice@example.test');
+    await seedServiceUser('bob@example.test');
+    await seedServiceUser('eve@example.test');
+    await seedServiceUser('blocked@example.test', 'user', false);
+    await seedLegacyApproval('alice', true);
+    await seedLegacyApproval('unregistered', true);
     const first = device('desktop', 'alice');
     const second = device('mobile', 'alice');
     const other = device('other', 'bob');
@@ -125,21 +126,28 @@ test(
     diagram.nodes[0].groupId = 'nested';
     const path = `users/alice/diagrams/${diagram.id}`;
     const denied = { code: 'permission-denied' };
-    const missingApproval = doc(unregistered.db, 'cloudAccess/unregistered');
+    const missingApproval = doc(
+      unregistered.db,
+      'serviceUsers/unregistered@example.test',
+    );
     assert.equal((await getDocFromServer(missingApproval)).exists(), false);
     await assert.rejects(setDoc(missingApproval, { enabled: true }), denied);
-    const ownApproval = doc(first.db, 'cloudAccess/alice');
+    const ownApproval = doc(first.db, 'serviceUsers/alice@example.test');
     assert.equal((await getDocFromServer(ownApproval)).data().enabled, true);
     await assert.rejects(setDoc(ownApproval, { enabled: false }), denied);
     await assert.rejects(deleteDoc(ownApproval), denied);
     await assert.rejects(
-      getDocFromServer(doc(other.db, 'cloudAccess/alice')),
+      getDocFromServer(doc(other.db, 'serviceUsers/alice@example.test')),
       denied,
     );
-    const unverifiedLegacy = device('unverified-legacy', 'alice', {
+    const legacyApproval = doc(first.db, 'cloudAccess/alice');
+    await assert.rejects(getDocFromServer(legacyApproval), denied);
+    await assert.rejects(setDoc(legacyApproval, { enabled: true }), denied);
+    await assert.rejects(deleteDoc(legacyApproval), denied);
+    const unverifiedAlice = device('unverified-alice', 'alice', {
       verified: false,
     });
-    for (const client of [blocked, unregistered, unverifiedLegacy]) {
+    for (const client of [blocked, unregistered, unverifiedAlice]) {
       await assert.rejects(client.store.list(), denied);
       await assert.rejects(client.store.insert(diagram), denied);
     }
@@ -214,23 +222,23 @@ test(
       denied,
     );
     const revocationSeen = new Promise((resolve, reject) => {
-      const unsubscribe = watchCloudAccess(
+      const unsubscribe = watchServiceApproval(
         first.app,
-        'alice',
-        (approved) => {
-          if (!approved) resolve();
+        'alice@example.test',
+        (approval) => {
+          if (approval === 'denied') resolve();
         },
         reject,
       );
       t.after(unsubscribe);
     });
-    await setApproval('alice', false);
+    await seedServiceUser('alice@example.test', 'user', false);
     await revocationSeen;
     await assert.rejects(first.store.list(), denied);
     await assert.rejects(first.store.openDiagram(diagram.id), denied);
     await assert.rejects(first.store.save(newer, 2), denied);
     await assert.rejects(deleteDoc(ownerRef), denied);
-    await setApproval('alice', true);
+    await seedServiceUser('alice@example.test');
     await second.store.removeDiagram(diagram.id, 2);
     assert.deepEqual(await first.store.list(), []);
 
@@ -341,21 +349,21 @@ test(
         assert(registered.createdAt.isEqual(registered.updatedAt));
         assert.equal(
           (await getDocsFromServer(collection(admin.db, 'serviceUsers'))).size,
-          3,
+          7,
         );
 
-        const { registerServiceUser, changeServiceUser, watchServiceApproval } =
+        const { registerServiceUser, changeServiceUser } =
           await vite.ssrLoadModule('/src/lib/storage/serviceUsers.ts');
         const actor = { email: anchorEmail, uid: 'anchor' };
         const email = 'managed@example.test';
         const managed = device('managed', 'managed-uid', { email });
-        await setApproval('managed-uid', true);
+        await seedLegacyApproval('managed-uid', true);
         const waiters = new Map();
         let currentApproval;
         let approvalError;
         const stop = watchServiceApproval(
           managed.app,
-          { email, uid: 'managed-uid' },
+          email,
           (approval) => {
             currentApproval = approval;
             waiters.get(approval)?.resolve();
@@ -375,7 +383,8 @@ test(
           );
         };
         try {
-          await expectApproval('legacy');
+          await expectApproval('denied');
+          await assert.rejects(managed.store.list(), denied);
           await registerServiceUser(admin.app, actor, ' Managed@Example.Test ');
           await expectApproval('user');
           await assert.rejects(registerServiceUser(admin.app, actor, email), {
@@ -419,9 +428,9 @@ test(
           ),
           denied,
         );
-        await setApproval('new-user-uid', true);
+        await seedLegacyApproval('new-user-uid', true);
         const legacy = doc(recruit.db, 'cloudAccess/new-user-uid');
-        assert.equal((await getDocFromServer(legacy)).data().enabled, true);
+        await assert.rejects(getDocFromServer(legacy), denied);
 
         await setDoc(
           account(admin, 'delegate@example.test'),
@@ -487,7 +496,7 @@ test(
         await assert.rejects(recruit.store.openDiagram(diagram.id), denied);
         await assert.rejects(recruit.store.save(diagram, 1), denied);
         await updateDoc(newUser, change('anchor', { enabled: true }));
-        assert.equal((await getDocFromServer(legacy)).data().enabled, true);
+        await assert.rejects(getDocFromServer(legacy), denied);
         assert.equal(
           (await recruit.store.openDiagram(diagram.id)).diagram.id,
           diagram.id,
@@ -530,9 +539,6 @@ test(
     );
     await first.store.removeDiagram(preview.id, 2);
 
-    await seedServiceUser('alice@example.test');
-    await seedServiceUser('bob@example.test');
-    await seedServiceUser('eve@example.test');
     const shared = { ...diagram, id: randomUUID() };
     const sharedPath = `users/alice/diagrams/${shared.id}`;
     const sharedRef = doc(first.db, sharedPath);

@@ -26,7 +26,7 @@ export function normalizeServiceEmail(input: string) {
 
 export function watchServiceApproval(
   _app: FirebaseApp,
-  { email }: ServiceActor,
+  email: string,
   next: (value: ServiceApproval) => void,
   error: (failure: Error) => void,
 ) {
@@ -44,9 +44,7 @@ export function watchServiceApproval(
       // The message holds private details that must not be shown or logged.
       error(
         Object.assign(
-          new Error(
-            'Missing permission for cloudAccess/test-user test@example.test',
-          ),
+          new Error('Missing permission for serviceUsers/test@example.test'),
           { code: 'permission-denied' },
         ),
       );

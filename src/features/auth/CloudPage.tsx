@@ -200,15 +200,11 @@ function CloudSession({
                 setVerifiedEmail(email);
                 unwatchAccess = watchServiceApproval(
                   auth.app,
-                  { email, uid },
+                  email,
                   (approval) => {
                     if (!current()) return;
-                    setServiceRole(
-                      approval === 'admin' || approval === 'user'
-                        ? approval
-                        : null,
-                    );
-                    if (approval === 'checking' || approval === 'denied') {
+                    setServiceRole(approval === 'denied' ? null : approval);
+                    if (approval === 'denied') {
                       approved = false;
                       setAccess(approval);
                       void selectCloud(null);

@@ -228,6 +228,15 @@
   .cloud-page.centered-cloud-page {
     gap: 16px;
   }
+
+  .cloud-page.cloud-status-error {
+    display: grid;
+    justify-items: start;
+    min-height: 0;
+    margin: 10vh auto;
+    gap: 12px;
+    text-align: start;
+  }
 }
 
 .cloud-account-actions {

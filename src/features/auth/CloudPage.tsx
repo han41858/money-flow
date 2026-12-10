@@ -482,7 +482,13 @@ function CloudSession({
   const pageClass =
     manageUsers || openingCloud || (home && !failed && signIn)
       ? 'library-start cloud-page centered-cloud-page'
-      : 'library-start cloud-page';
+      : !failed &&
+          user &&
+          access === 'failed' &&
+          !diagramHash &&
+          !invitationHash
+        ? 'library-start cloud-page centered-cloud-page cloud-status-error'
+        : 'library-start cloud-page';
   return (
     <main className={pageClass}>
       <h1 className="start-brand">

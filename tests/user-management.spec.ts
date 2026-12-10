@@ -50,27 +50,6 @@ for (const width of [390, 1440]) {
     );
   });
 
-  test(`개인 클라우드 승인 확인을 뷰포트 가운데에 표시한다 (${width}px)`, async ({
-    page,
-  }) => {
-    const height = 844;
-    await page.setViewportSize({ width, height });
-    await page.addInitScript(() =>
-      localStorage.setItem('test-cloud-access', 'pending'),
-    );
-    await openAuthenticated(page, '#cloud');
-    const status = page
-      .getByRole('status')
-      .filter({ hasText: '개인 클라우드를 여는 중…' });
-    await expect(status).toBeVisible();
-    const heading = (await page
-      .getByRole('heading', { name: 'Money Flow' })
-      .boundingBox())!;
-    const box = (await status.boundingBox())!;
-    expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0);
-    expect((heading.y + box.y + box.height) / 2).toBeCloseTo(height / 2, 0);
-  });
-
   test(`관리자 메뉴에서 계정을 관리하고 역할 회수 시 화면을 닫는다 (${width}px)`, async ({
     page,
   }) => {

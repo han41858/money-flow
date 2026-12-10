@@ -16,6 +16,7 @@ import {
   reviewAgent,
 } from './config.mjs';
 import {
+  cancelledCI,
   ciIssue,
   createCompletion,
   readyToComplete,
@@ -1024,9 +1025,11 @@ async function completeMergeTurn() {
   ) {
     if (ciEvent || env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
       workflowOutcome =
-        state?.reviewedHead === state?.head && state?.head
-          ? '현재 PR 또는 승인된 HEAD에 해당하지 않는 후속 실행 건너뜀'
-          : '현재 HEAD의 리뷰 승인 대기 · 머지 건너뜀';
+        ciEvent && cancelledCI(event.workflow_run)
+          ? '취소된 CI 실행 건너뜀 · 새 CI 완료 대기'
+          : state?.reviewedHead === state?.head && state?.head
+            ? '현재 PR 또는 승인된 HEAD에 해당하지 않는 후속 실행 건너뜀'
+            : '현재 HEAD의 리뷰 승인 대기 · 머지 건너뜀';
       return;
     }
     throw new Stop('현재 HEAD에 자동 머지에 사용할 리뷰 승인이 없습니다.');

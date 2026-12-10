@@ -87,3 +87,24 @@ export async function previewCandidates(github, context) {
   }
   return result;
 }
+
+// VERCEL_TOKEN이 접근할 수 있는 개인·팀 범위에서 이 저장소에 연결된 프로젝트를 찾습니다.
+// api(path, teamId)는 프로젝트나 범위에 접근할 수 없으면 null을 반환합니다.
+export async function findVercelProject(api, name, repoId) {
+  const path = `/v9/projects/${encodeURIComponent(name)}`;
+  const linked = (project) =>
+    project?.link?.type === 'github' &&
+    String(project.link.repoId) === String(repoId);
+
+  const personal = await api(path, null);
+  if (linked(personal)) return { project: personal, teamId: null };
+
+  const { teams = [] } = (await api('/v2/teams?limit=100', null)) ?? {};
+  for (const team of teams) {
+    const project = await api(path, team.id);
+    if (linked(project)) return { project, teamId: team.id };
+  }
+  throw new Error(
+    `VERCEL_TOKEN can access no Vercel project named ${name} linked to this repository.`,
+  );
+}

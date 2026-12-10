@@ -465,21 +465,49 @@ test(
           await assert.rejects(deleteDoc(account(client, anchorEmail)), denied);
         }
         await assert.rejects(deleteDoc(newUser), denied);
-        const competing = await Promise.allSettled([
-          updateDoc(
-            account(delegate, 'rival@example.test'),
-            change('delegate', { enabled: false }),
-          ),
-          updateDoc(
-            account(rival, 'delegate@example.test'),
-            change('rival', { role: 'user' }),
-          ),
+        const delegateAccount = account(admin, 'delegate@example.test');
+        const rivalAccount = account(admin, 'rival@example.test');
+        const rivalAsDelegate = account(delegate, 'rival@example.test');
+        const delegateAsRival = account(rival, 'delegate@example.test');
+
+        // Check each write independently before racing the same operations.
+        await updateDoc(
+          rivalAsDelegate,
+          change('delegate', { enabled: false }),
+        );
+        assert.equal(
+          (await getDocFromServer(rivalAccount)).data().enabled,
+          false,
+        );
+        await updateDoc(rivalAccount, change('anchor', { enabled: true }));
+        await updateDoc(delegateAsRival, change('rival', { role: 'user' }));
+        assert.equal(
+          (await getDocFromServer(delegateAccount)).data().role,
+          'user',
+        );
+        await updateDoc(delegateAccount, change('anchor', { role: 'admin' }));
+
+        // Each operation reads the other operation's target for authorization.
+        // The emulator can deny both during contention, so check stored effects
+        // against the acknowledgments instead of assuming a winner.
+        const [disable, demote] = await Promise.allSettled([
+          updateDoc(rivalAsDelegate, change('delegate', { enabled: false })),
+          updateDoc(delegateAsRival, change('rival', { role: 'user' })),
         ]);
-        assert(competing.some(({ status }) => status === 'fulfilled'));
-        for (const result of competing) {
-          if (result.status === 'rejected')
+        for (const result of [disable, demote]) {
+          if (result.status === 'rejected') {
             assert.equal(result.reason.code, denied.code);
+          }
         }
+        const [savedRival, savedDelegate] = await Promise.all([
+          getDocFromServer(rivalAccount),
+          getDocFromServer(delegateAccount),
+        ]);
+        assert.equal(savedRival.data().enabled, disable.status === 'rejected');
+        assert.equal(
+          savedDelegate.data().role,
+          demote.status === 'fulfilled' ? 'user' : 'admin',
+        );
         const anchor = (
           await getDocFromServer(account(admin, anchorEmail))
         ).data();

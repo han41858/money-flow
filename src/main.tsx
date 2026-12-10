@@ -43,7 +43,11 @@ function Root() {
       {startingHome && <HomeLoading />}
       <Suspense
         fallback={
-          startingHome ? null : <main role="status">화면을 여는 중…</main>
+          startingHome ? null : (
+            <main className="home-loading route-loading">
+              <span role="status">화면을 여는 중…</span>
+            </main>
+          )
         }
       >
         {diagram || firebaseConfigured ? (

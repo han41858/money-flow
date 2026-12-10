@@ -200,7 +200,7 @@
   background: #f4f7fd;
 }
 
-.cloud-page.home-sign-in {
+.cloud-page.centered-cloud-page {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -215,39 +215,27 @@
   overflow-wrap: anywhere;
 }
 
-.home-sign-in .start-brand,
-.home-sign-in p {
+.centered-cloud-page .start-brand,
+.centered-cloud-page p {
   margin: 0;
 }
 
-.home-sign-in .google-sign-in {
+.centered-cloud-page .google-sign-in {
   box-sizing: border-box;
 }
 
 @media (max-width: 720px) {
-  .cloud-page.home-sign-in {
+  .cloud-page.centered-cloud-page {
     gap: 16px;
   }
-}
 
-@media (width > 720px) {
-  .cloud-page.personal-cloud-status {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    min-height: 100dvh;
-    margin: 0 auto;
-    padding-block: 16px;
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
-
-  .personal-cloud-status .start-brand,
-  .personal-cloud-status p {
-    margin: 0;
+  .cloud-page.cloud-status-error {
+    display: grid;
+    justify-items: start;
+    min-height: 0;
+    margin: 10vh auto;
+    gap: 12px;
+    text-align: start;
   }
 }
 
@@ -317,13 +305,6 @@
 .cloud-home .cloud-account-actions p {
   flex-basis: 100%;
   text-align: right;
-}
-
-.cloud-home .cloud-account-actions button {
-  background: transparent;
-  border-color: transparent;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .startup-list-heading {
@@ -434,25 +415,6 @@
   font-size: 12px;
 }
 
-.library-top .cloud-account-actions button {
-  border: 1px solid #caced8;
-  border-radius: 6px;
-  background: white;
-  padding: 4px 8px;
-  color: #203463;
-  font-size: 12px;
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.library-top .cloud-account-actions button:hover:not(:disabled) {
-  background: #eef2f8;
-}
-
-.library-top .cloud-account-actions button:disabled {
-  opacity: 0.45;
-}
-
 .invitation-panel form {
   flex-wrap: wrap;
 }
@@ -461,11 +423,11 @@
   flex: 1 1 10rem;
 }
 
-.invitation-panel form .invite-role-field {
+.invitation-panel form .role-field {
   flex: 0 0 auto;
 }
 
-.invite-role-picker {
+.role-picker {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
@@ -475,11 +437,11 @@
   background: #f4f6fa;
 }
 
-.invite-role-picker label {
+.role-picker label {
   position: relative;
 }
 
-.invite-role-picker input[type='radio'] {
+.role-picker input[type='radio'] {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -489,7 +451,7 @@
   cursor: pointer;
 }
 
-.invite-role-picker span {
+.role-picker span {
   display: block;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -497,22 +459,244 @@
   padding: 5px 8px;
 }
 
-.invite-role-picker input:checked + span {
+.role-picker input:checked + span {
   border-color: #aab8d0;
   background: #fff;
   color: #203463;
   font-weight: 650;
 }
 
-.invite-role-picker input:focus-visible + span {
+.role-picker input:focus-visible + span {
   outline: 2px solid #2864ba;
   outline-offset: 1px;
 }
 
-.invite-role-field:disabled .invite-role-picker {
+.role-field:disabled .role-picker {
   opacity: 0.45;
 }
 
-.invite-role-field:disabled input {
+.role-field:disabled input {
   cursor: default;
+}
+
+.cloud-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cloud-account-actions .account-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #caced8;
+  border-radius: 8px;
+  background: white;
+  color: #203463;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cloud-account-actions .account-button:not(:disabled):hover,
+.account-menu[open] > summary {
+  background: #eef2f8;
+}
+
+.cloud-account-actions .account-button:disabled {
+  opacity: 0.55;
+}
+
+.account-menu {
+  position: relative;
+}
+
+.account-menu summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.account-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-panel {
+  position: absolute;
+  z-index: 10;
+  inset: calc(100% + 6px) 0 auto auto;
+  display: grid;
+  min-width: 144px;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid #d5d8df;
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 8px 24px #0f193022;
+}
+
+.cloud-account-actions .account-menu-panel .account-button {
+  justify-content: flex-start;
+  border-color: transparent;
+}
+
+.user-management .startup-header {
+  flex-wrap: wrap;
+}
+
+.user-management .cloud-account-actions {
+  justify-content: flex-start;
+}
+
+.user-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid #d5d8df;
+  border-radius: 14px;
+  background: white;
+  font-size: 13px;
+}
+
+.user-registration {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.user-registration .user-field {
+  flex: 1 1 13rem;
+}
+
+.user-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.user-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  min-height: 38px;
+  border: 1px solid #caced8;
+  border-radius: 7px;
+  background: #fff;
+  font-weight: 400;
+}
+
+.user-panel button {
+  min-height: 38px;
+  font-size: 13px;
+}
+
+.user-registration button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.user-registration button:not(:disabled):hover {
+  background: #1a3d84;
+}
+
+.user-panel [role='alert'] {
+  color: #923c30;
+}
+
+.user-list {
+  display: grid;
+  gap: 8px;
+}
+
+.user-row,
+.user-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.user-row {
+  justify-content: space-between;
+  padding: 10px;
+  border: 1px solid #e0e4eb;
+  border-radius: 9px;
+  background: #fafbfd;
+}
+
+.user-email {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.user-controls legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.user-controls .role-picker {
+  margin-top: 0;
+}
+
+.user-status {
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: #e9edf3;
+  color: #414b60;
+}
+
+.user-status[data-enabled='true'] {
+  background: #e4f2ed;
+  color: #24634e;
+}
+
+.library-top .account-button {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.library-top > button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+
+.library-top > button:hover {
+  background: #eef2f8;
+}
+
+@media (max-width: 420px) {
+  .library-dialog {
+    padding: 16px;
+  }
+
+  .library-top h2 {
+    font-size: 18px;
+  }
+
+  .library-top .manage-users-button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

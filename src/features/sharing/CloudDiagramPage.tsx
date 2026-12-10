@@ -83,7 +83,13 @@ export default function CloudDiagramPage({
     );
   }
   return (
-    <main className="library-start cloud-page">
+    <main
+      className={
+        result
+          ? 'library-start cloud-page'
+          : 'library-start cloud-page centered-cloud-page'
+      }
+    >
       <h1>공유 흐름</h1>
       {result ? (
         <>

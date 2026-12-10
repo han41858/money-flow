@@ -48,3 +48,8 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.route-loading {
+  padding: 16px;
+  text-align: center;
+}

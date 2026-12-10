@@ -1,3 +1,4 @@
+import { commonState } from './common-state.mjs';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
@@ -66,7 +67,10 @@ function stateRecords(comments, issue) {
     const line = body?.split('\n').at(-1);
     if (!line?.startsWith(stateMarker) || !line.endsWith(' -->')) return [];
     const encoded = line.slice(stateMarker.length, -4);
-    const state = JSON.parse(Buffer.from(encoded, 'base64').toString());
+    // 공통 필드는 관측 도구용이므로 엔진 내부 상태로 읽지 않습니다.
+    const { common, ...state } = JSON.parse(
+      Buffer.from(encoded, 'base64').toString(),
+    );
     if (state.version !== 1 || state.issue !== issue) return [];
     if (
       state.status === 'failed' &&
@@ -107,7 +111,7 @@ function stateRecords(comments, issue) {
         '격리 검사 실패 · test. Actions 로그에서 상세 내용을 확인하세요.'
     )
       state.legacyTestFailure = true;
-    return [{ id, body, state }];
+    return [{ id, body, state, common }];
   });
 }
 
@@ -347,15 +351,27 @@ export function createGitHub({
     )
       return;
     if (event.latest) delete history.manualMergeUnverified;
-    await saveProgress(
-      existing,
-      history,
-      event.latest ? state : existing.state,
-    );
+    // 최신 회차가 아니면 기존 상태와 공통 필드를 그대로 보존합니다.
+    if (event.latest)
+      await saveProgress(
+        existing,
+        history,
+        state,
+        commonState(state, {
+          runId: runId ?? state.run,
+          attempt: runAttempt,
+        }),
+      );
+    else await saveProgress(existing, history, existing.state, existing.common);
   }
 
-  async function saveProgress(existing, history, state) {
-    const text = renderProgress(history, state, repository, stateMarker);
+  async function saveProgress(existing, history, state, common) {
+    const text = renderProgress(
+      history,
+      common ? { ...state, common } : state,
+      repository,
+      stateMarker,
+    );
     if (existing?.id) {
       try {
         await repo(`/issues/comments/${existing.id}`, {
@@ -389,7 +405,7 @@ export function createGitHub({
       if (Boolean(history.manualMergeUnverified) === unverified) return;
       if (unverified) history.manualMergeUnverified = true;
       else delete history.manualMergeUnverified;
-      await saveProgress(existing, history, existing.state);
+      await saveProgress(existing, history, existing.state, existing.common);
     },
     async record(
       state,

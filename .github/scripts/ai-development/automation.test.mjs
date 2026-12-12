@@ -360,6 +360,67 @@ test('리뷰에서 검증 부족과 사람의 판단이 필요한 경우를 각�
   assert.throws(() => validateReview({ ...verification, summary: ' ' }));
 });
 
+test('Codex는 고정 지침을 input 첫 developer 메시지로 보내고 instructions에는 턴 안내만 둔다', async () => {
+  const requests = [];
+  const verdict = { status: 'pass', summary: '확인했습니다.', findings: [] };
+  const models = createModels({
+    keys: { codex: 'mock' },
+    modelNames: { codex: 'mock' },
+    limits: { ...config.limits, reviewTurns: 4 },
+    log: () => {},
+    request: async (_url, init) => {
+      requests.push(JSON.parse(init.body));
+      return Response.json({
+        status: 'completed',
+        output:
+          requests.length === 1
+            ? [
+                {
+                  type: 'function_call',
+                  call_id: 'call-1',
+                  name: 'read_file',
+                  arguments: JSON.stringify({ path: 'src/a.ts', line: 1 }),
+                },
+              ]
+            : [
+                {
+                  type: 'message',
+                  content: [
+                    { type: 'output_text', text: JSON.stringify(verdict) },
+                  ],
+                },
+              ],
+      });
+    },
+  });
+  const result = await models.run({
+    agent: 'codex',
+    mode: 'review',
+    instructions: 'fixed task instructions',
+    context: 'initial evidence',
+    inspect: () => '1: source',
+  });
+  assert.deepEqual(result, verdict);
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    const [developer, user] = request.input;
+    assert.equal(developer.role, 'developer');
+    assert.match(developer.content, /^fixed task instructions\n/);
+    assert.doesNotMatch(developer.content, /남은 API 요청|최종 구조화 결과/);
+    assert.deepEqual(user, { role: 'user', content: 'initial evidence' });
+    // Only the note for this request is sent as top-level instructions.
+    assert.doesNotMatch(request.instructions, /fixed task instructions/);
+    assert.match(request.instructions, /남은 API 요청|최종 구조화 결과/);
+  }
+  assert.notEqual(requests[0].instructions, requests[1].instructions);
+  // Later requests only append to the input sent before.
+  assert.deepEqual(
+    requests[1].input.slice(0, requests[0].input.length),
+    requests[0].input,
+  );
+  assert.equal(requests[1].input.at(-1).type, 'function_call_output');
+});
+
 test('모델 호출 직전 승인이 철회되면 공급자에 요청하지 않는다', async () => {
   const models = createModels({
     keys: { codex: 'mock', claude: 'mock' },

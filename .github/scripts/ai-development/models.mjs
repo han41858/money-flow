@@ -205,6 +205,11 @@ export function createModels({
         '\n' +
         (mode === 'review' ? reviewFormat : developmentFormat) +
         '\nUI를 변경하거나 리뷰하는 경우 탐색 초반에 관련 tests/*.spec.ts 본문을 read_file로 읽으세요.';
+      // The top-level instructions of Codex are not part of the cached prompt,
+      // so the fixed task instructions open the input as a developer message
+      // and only the note for each request stays in instructions.
+      if (isCodex)
+        input.unshift({ role: 'developer', content: taskInstructions });
       const uiSpecInstruction =
         'read_file을 사용해 관련 tests/*.spec.ts를 읽으세요. 역할, 접근성 이름, 사용자 조작을 포함해 테스트의 로케이터와 검증문을 변경된 동작과 비교하세요. 그런 다음 완전한 편집 계획이나 리뷰 판정을 반환하세요. 테스트가 이전 동작을 검증하거나 필요한 검증이 빠졌으면 수정을 요청하세요.';
       let correction;
@@ -310,7 +315,6 @@ export function createModels({
           : requireResult
             ? `지금 최종 구조화 결과를 반환하세요.${mode === 'development' ? ' in_progress는 사용할 수 없습니다. 지금까지의 근거로 완전한 편집 후보를 completed로 반환하세요.' : ''} 근거가 부족하면 구체적인 사유와 함께 needs_human을 반환하세요.`
             : `이번 요청을 포함해 남은 API 요청은 ${turnLimit - turn + 1}회입니다. 이번 요청에서 읽기 도구를 최대 ${remainingReads}회 호출할 수 있습니다. 필요한 읽기는 이번 요청에서 한꺼번에 호출하세요. 하나씩 나눠 호출하면 남은 요청이 부족해집니다. 근거가 충분해지면 최종 구조화 결과를 반환하세요.`;
-        const turnInstructions = `${taskInstructions}\n${turnNote}`;
         // Counts the reads executed in this request; skipped calls use no slot.
         let turnReads = 0;
         function readTool(index, name, args) {
@@ -357,7 +361,7 @@ export function createModels({
           isCodex
             ? {
                 model,
-                instructions: turnInstructions,
+                instructions: turnNote,
                 input,
                 store: false,
                 include: ['reasoning.encrypted_content'],

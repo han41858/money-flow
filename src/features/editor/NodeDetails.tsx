@@ -22,6 +22,8 @@ export function NodeDetails({
   setError: (message: string) => void;
 }) {
   const { nodes, edges } = diagram;
+  const kindLabelId = useId();
+  const priorityLabelId = useId();
   const categoryLabelId = useId();
   const selectedKind =
     node.type === 'expense' && node.category === 'saving'
@@ -39,8 +41,9 @@ export function NodeDetails({
         }}
       />
       <label className="field">
-        유형
+        <span id={kindLabelId}>유형</span>
         <select
+          aria-labelledby={kindLabelId}
           value={selectedKind}
           onChange={(e) => {
             const value = e.target.value as Kind | 'saving';
@@ -69,6 +72,31 @@ export function NodeDetails({
       </label>
       {error && <p role="alert">{error}</p>}
       <BrandField key={node.id} node={node} diagram={diagram} />
+      {node.type === 'card' && (
+        <label className="field">
+          <span id={priorityLabelId}>사용 우선순위</span>
+          <select
+            aria-labelledby={priorityLabelId}
+            value={node.priority ?? ''}
+            onChange={(event) => {
+              const next = { ...node };
+              const value = event.target.value;
+              if (value) next.priority = Number(value);
+              else delete next.priority;
+              editor.editNode(next);
+            }}
+          >
+            <option value="">미지정</option>
+            {Array.from({ length: 9 }, (_, index) => index + 1).map(
+              (priority) => (
+                <option key={priority} value={priority}>
+                  {priority}순위
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+      )}
       {node.type === 'income' && (
         <TextField
           key={'payer' + node.payer}

@@ -77,6 +77,31 @@ test('음수 좌표에서 측정된 전체 노드와 40px 여백을 포함하고
   ).toBe(svg);
 });
 
+test('우선순위 배지는 SVG와 썸네일 경계에 흰 테두리까지 포함된다', () => {
+  const node = {
+    id: 'ranked',
+    type: 'card' as const,
+    name: '테스트 카드',
+    position: { x: -470, y: -600 },
+    priority: 9,
+  };
+  const diagram = { ...example, nodes: [node], groups: [], edges: [] };
+  const sizes = new Map([[node.id, { width: 190, height: 40 }]]);
+  for (const target of [undefined, 480]) {
+    const svg = renderSvg(diagram, sizes, undefined, target);
+    expect(svg).toContain('viewBox="-518 -648 279 129"');
+    expect(svg).toContain('overflow="visible"');
+    expect(svg).toContain('class="node-priority-badge"');
+    expect(svg).toContain('fill="#f59e0b" stroke="#fff" stroke-width="2"');
+    expect(svg).toContain('>9</text>');
+  }
+  const unranked = {
+    ...diagram,
+    nodes: [{ ...node, priority: undefined }],
+  };
+  expect(renderSvg(unranked, sizes)).not.toContain('node-priority-badge');
+});
+
 test('썸네일용 SVG는 긴 변을 480px로 줄이고 원래 viewBox와 비율을 유지한다', () => {
   const node = example.nodes[0];
   const other = { ...example.nodes[1], position: { x: 1800, y: 620 } };

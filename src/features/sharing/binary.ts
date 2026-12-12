@@ -14,6 +14,8 @@ type SharedDiagram = Pick<
 // These tables are part of the v3 wire format; their order is fixed.
 const types = ['income', 'account', 'card', 'expense'] as const;
 const categories = ['consumption', 'saving', 'loan'] as const;
+// Previously unused in v3. Without this bit the node record is unchanged.
+const cardPriorityFlag = 128;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const zero = BigInt(0);
@@ -189,6 +191,7 @@ export function encodeBinary(diagram: Diagram) {
   });
   w.list(diagram.nodes, (node) => {
     const payer = node.type === 'income' ? node.payer : undefined;
+    const priority = node.type === 'card' ? node.priority : undefined;
     const category =
       node.type === 'expense' ? categories.indexOf(node.category) : 0;
     w.byte(
@@ -196,8 +199,10 @@ export function encodeBinary(diagram: Diagram) {
         (node.groupId === undefined ? 0 : 4) |
         (node.institutionId === undefined ? 0 : 8) |
         (payer === undefined ? 0 : 16) |
-        (category << 5),
+        (category << 5) |
+        (priority === undefined ? 0 : cardPriorityFlag),
     );
+    if (priority !== undefined) w.byte(priority);
     w.text(node.name);
     w.point(node.position);
     if (node.groupId !== undefined) w.uint(groups.get(node.groupId)!);
@@ -247,16 +252,20 @@ export function decodeBinary(bytes: Uint8Array): SharedDiagram {
     return flags & 1 ? { ...group, parentId: id(r.ref(count)) } : group;
   });
   const nodes = r.list<MoneyNode>((index) => {
-    const flags = r.flags(127);
+    const flags = r.byte();
     const type = types[flags & 3];
-    const category = flags >> 5;
+    const category = (flags >> 5) & 3;
     if (
       (type !== 'income' && flags & 16) ||
+      (type !== 'card' && flags & cardPriorityFlag) ||
       (type === 'expense' ? category >= categories.length : category !== 0)
     )
       invalid();
+    const priority = flags & cardPriorityFlag ? r.byte() : undefined;
+    if (priority !== undefined && (priority < 1 || priority > 9)) invalid();
     const core = {
       id: id(index),
+      ...(priority === undefined ? {} : { priority }),
       name: r.text(),
       position: r.point(),
       ...(flags & 4 ? { groupId: id(r.ref(groups.length)) } : {}),

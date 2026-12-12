@@ -118,6 +118,17 @@ test(
     const diagram = JSON.parse(JSON.stringify(example));
     diagram.id = randomUUID();
     diagram.viewport = { x: 23, y: -11, zoom: 0.75 };
+    const rankedCard = diagram.nodes.find(({ type }) => type === 'card');
+    assert.ok(rankedCard);
+    rankedCard.priority = 3;
+    const encoded = encodeCloudDocument(diagram, 1);
+    const stored = JSON.parse(
+      new TextDecoder().decode(encoded.payload.toUint8Array()),
+    );
+    assert.equal(
+      stored.nodes.find(({ id }) => id === rankedCard.id).priority,
+      3,
+    );
     diagram.groups.push({
       ...diagram.groups[0],
       id: 'nested',

@@ -10,6 +10,32 @@ import {
 } from './cloudAppFixture';
 import { encodeShare } from '../src/features/sharing/codec';
 
+test('카드 사용 우선순위가 있는 스냅샷과 기존 스냅샷을 읽기 전용으로 연다', async ({
+  page,
+}) => {
+  await openExample(page);
+  const snapshot = {
+    ...example,
+    nodes: example.nodes.map((node) =>
+      node.type === 'card' ? { ...node, priority: 9 } : node,
+    ),
+  };
+  const base = new URL('/', page.url()).href;
+  await page.goto(await encodeShare(snapshot, base));
+  await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
+  const badges = page.locator('.react-flow__node-money .node-priority-badge');
+  const cards = snapshot.nodes.filter(({ type }) => type === 'card');
+  expect(cards.length).toBeGreaterThan(0);
+  await expect(badges).toHaveText(cards.map(() => '9'));
+
+  await page.goto(v2Link(example, base));
+  await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
+  await expect(page.locator('.react-flow__node-money')).toHaveCount(
+    example.nodes.length,
+  );
+  await expect(badges).toHaveCount(0);
+});
+
 async function share(page: Page) {
   await page.getByRole('button', { name: '공유', exact: true }).click();
   await page.getByText('공유할 이름과 금액 확인').click();

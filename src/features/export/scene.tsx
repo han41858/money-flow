@@ -12,7 +12,7 @@ import {
   estimatedTextWidth,
   type MeasureText,
 } from '../nodes/sizing';
-import { NodeArtwork } from '../nodes/artwork';
+import { NodeArtwork, priorityBadgeOutset } from '../nodes/artwork';
 
 class Bounds {
   private left = Infinity;
@@ -90,6 +90,8 @@ function nodeShape(
   measure: MeasureText,
 ) {
   bounds.include(x - 1, y - 1, width + 2, height + 2);
+  if (node.data.node.type === 'card' && node.data.node.priority !== undefined)
+    bounds.include(x - priorityBadgeOutset, y - priorityBadgeOutset);
   for (const total of layoutTotals(node.data.totals, width, measure)) {
     const left = total.side === 'left' ? total.x : total.x - total.labelWidth;
     bounds.include(

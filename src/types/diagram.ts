@@ -16,7 +16,10 @@ const nodeCore = z.object({
 export const nodeSchema = z.discriminatedUnion('type', [
   nodeCore.extend({ type: z.literal('income'), payer: id.optional() }),
   nodeCore.extend({ type: z.literal('account') }),
-  nodeCore.extend({ type: z.literal('card') }),
+  nodeCore.extend({
+    type: z.literal('card'),
+    priority: z.number().int().min(1).max(9).optional(),
+  }),
   nodeCore.extend({
     type: z.literal('expense'),
     category: z.enum(['consumption', 'saving', 'loan']).default('consumption'),

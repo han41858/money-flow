@@ -23,6 +23,11 @@ type Props = {
   y?: number;
 };
 
+const priorityBadge = { center: 2, radius: 9, strokeWidth: 2 };
+
+export const priorityBadgeOutset =
+  priorityBadge.radius + priorityBadge.strokeWidth / 2 - priorityBadge.center;
+
 export function NodeArtwork({
   data,
   measure,
@@ -36,13 +41,14 @@ export function NodeArtwork({
   const { cardFill, Icon } = data.appearance;
   const { width, height } = size;
   const showTotals = !decorative && data.totals.length > 0;
+  const priority = data.node.type === 'card' ? data.node.priority : undefined;
   return (
     <svg
       x={x}
       y={y}
       width={width}
       height={height}
-      overflow={showTotals ? 'visible' : undefined}
+      overflow={showTotals || priority !== undefined ? 'visible' : undefined}
       fontFamily={cardFont}
       role={decorative ? undefined : 'img'}
       aria-hidden={decorative || undefined}
@@ -76,6 +82,29 @@ export function NodeArtwork({
       >
         {fittedCardLabel(data.node.name, width, measure)}
       </text>
+      {priority !== undefined && (
+        <g className="node-priority-badge" pointerEvents="none">
+          <circle
+            cx={priorityBadge.center}
+            cy={priorityBadge.center}
+            r={priorityBadge.radius}
+            fill="#f59e0b"
+            stroke="#fff"
+            strokeWidth={priorityBadge.strokeWidth}
+          />
+          <text
+            x={priorityBadge.center}
+            y={priorityBadge.center}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={11}
+            fontWeight={700}
+            fill="#1c2029"
+          >
+            {priority}
+          </text>
+        </g>
+      )}
       {showTotals ? (
         <g className="node-totals" pointerEvents="none">
           {layoutTotals(data.totals, width, measure).map(

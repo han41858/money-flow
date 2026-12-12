@@ -205,9 +205,11 @@ export function createModels({
         '\n' +
         (mode === 'review' ? reviewFormat : developmentFormat) +
         '\nUI를 변경하거나 리뷰하는 경우 탐색 초반에 관련 tests/*.spec.ts 본문을 read_file로 읽으세요.';
-      // The top-level instructions of Codex are not part of the cached prompt,
-      // so the fixed task instructions open the input as a developer message
-      // and only the note for each request stays in instructions.
+      // Per the OpenAI documentation cited in #285, GPT-6.2 and later place the
+      // top-level instructions after the input and leave them out of the
+      // prompt cache. The fixed task instructions therefore open the input as
+      // a developer message, and only the note for this request stays in
+      // instructions. This is unverified here; #323 compares real runs.
       if (isCodex)
         input.unshift({ role: 'developer', content: taskInstructions });
       const uiSpecInstruction =

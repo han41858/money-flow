@@ -25,6 +25,7 @@ import {
   providerReason,
   providerField,
   claudeAssistantContent,
+  claudeCacheBreakpoint,
   claudeReviewMessages,
   withTurnNote,
   serverEvents,
@@ -259,9 +260,11 @@ export function createModels({
       // valid. The turn note goes on the newest user message instead, which
       // has not been sent yet; a message already sent is never edited.
       const sentMessages = new WeakSet();
-      function claudeTurnMessages(note) {
+      function claudeTurnMessages(note, cache) {
         if (mode === 'review') {
-          const messages = claudeReviewMessages(input);
+          // The turn note changes on every request, so the breakpoint goes on
+          // the last evidence block before it.
+          const messages = claudeReviewMessages(input, { cache });
           return [
             ...messages.slice(0, -1),
             withTurnNote(messages.at(-1), note),
@@ -384,8 +387,23 @@ export function createModels({
               }
             : {
                 model,
-                system: taskInstructions,
-                messages: claudeTurnMessages(turnNote),
+                // tools and system are fixed, so one breakpoint on the system
+                // block caches both. A forced final result changes tool_choice,
+                // which keeps this prefix but invalidates the message cache, so
+                // that request adds no message breakpoint that nothing would read.
+                system: [
+                  {
+                    type: 'text',
+                    text: taskInstructions,
+                    cache_control: claudeCacheBreakpoint,
+                  },
+                ],
+                messages: claudeTurnMessages(turnNote, !requireResult),
+                // Development only appends messages, so automatic caching
+                // moves the breakpoint to the newest block on every request.
+                ...(mode === 'development' && !requireResult
+                  ? { cache_control: claudeCacheBreakpoint }
+                  : {}),
                 max_tokens: outputTokens,
                 output_config: { format: { type: 'json_schema', schema } },
                 ...(requireResult ? { tool_choice: { type: 'none' } } : {}),

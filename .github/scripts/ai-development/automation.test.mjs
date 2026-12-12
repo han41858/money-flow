@@ -289,10 +289,10 @@ test('Claude 리뷰는 읽기 결과와 교정 지시를 보존하고 서명 블
       requests.push(body);
       assert.equal(body.messages.length, 1);
       assert.equal(body.messages[0].role, 'user');
-      assert.equal(typeof body.messages[0].content, 'string');
+      assert(body.messages[0].content.every(({ type }) => type === 'text'));
       assert(!Object.hasOwn(body, 'thinking'));
       assert.doesNotMatch(
-        body.messages[0].content,
+        reviewText(body),
         /private-thought|opaque-signature|private-redaction/,
       );
       if (requests.length === 1)
@@ -336,12 +336,101 @@ test('Claude 리뷰는 읽기 결과와 교정 지시를 보존하고 서명 블
   assert.equal(authorizedCalls, 3);
   assert.equal(requests.length, 3);
   for (const request of requests.slice(1)) {
-    assert.match(request.messages[0].content, /initial evidence/);
-    assert.match(request.messages[0].content, /trusted tool output/);
-    assert.match(request.messages[0].content, /tests\/sharing\.spec\.ts/);
+    assert.match(reviewText(request), /initial evidence/);
+    assert.match(reviewText(request), /trusted tool output/);
+    assert.match(reviewText(request), /tests\/sharing\.spec\.ts/);
   }
-  assert.match(requests[2].messages[0].content, /교정한 리뷰 JSON/);
-  assert.match(requests[2].messages[0].content, /invalid JSON/);
+  assert.match(reviewText(requests[2]), /교정한 리뷰 JSON/);
+  assert.match(reviewText(requests[2]), /invalid JSON/);
+});
+
+function reviewText(body) {
+  return body.messages[0].content.map(({ text }) => text).join('\n');
+}
+
+// Strips the breakpoint markers so consecutive requests can be compared.
+function withoutCache(blocks) {
+  return blocks.map((block) => {
+    const copy = { ...block };
+    delete copy.cache_control;
+    return copy;
+  });
+}
+
+function cacheMarkers(body) {
+  const blocks = [
+    ...body.system,
+    ...body.messages.flatMap(({ content }) =>
+      Array.isArray(content) ? content : [],
+    ),
+  ];
+  return blocks.filter((block) => block.cache_control).length;
+}
+
+test('Claude 리뷰는 이전 요청의 블록을 접두부로 유지하고 턴 안내 앞에 캐시 지점을 둔다', async () => {
+  const requests = [];
+  const verdict = { status: 'pass', summary: '확인했습니다.', findings: [] };
+  const read = (id) => ({
+    stop_reason: 'tool_use',
+    content: [
+      {
+        type: 'tool_use',
+        id,
+        name: 'read_file',
+        input: { path: 'src/app/View.tsx', line: 1 },
+      },
+    ],
+  });
+  const responses = [read('one'), read('two')];
+  const models = createModels({
+    keys: { claude: 'mock' },
+    modelNames: { claude: 'mock' },
+    limits: { ...config.limits, reviewTurns: 4 },
+    log: () => {},
+    request: async (_url, init) => {
+      requests.push(JSON.parse(init.body));
+      return Response.json(
+        responses[requests.length - 1] ?? {
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: JSON.stringify(verdict) }],
+        },
+      );
+    },
+  });
+  const result = await models.run({
+    agent: 'claude',
+    mode: 'review',
+    instructions: 'test',
+    context: 'initial evidence',
+    inspect: () => '1: source',
+  });
+  assert.deepEqual(result, verdict);
+  // The third request is the last but one of four, so it forces the result.
+  assert.equal(requests.length, 3);
+  for (const [index, request] of requests.entries()) {
+    assert.deepEqual(request.system, requests[0].system);
+    assert.deepEqual(request.system.at(-1).cache_control, {
+      type: 'ephemeral',
+    });
+    assert.equal(Object.hasOwn(request, 'cache_control'), false);
+    const content = request.messages[0].content;
+    const finalRequest = index === 2;
+    assert.equal(cacheMarkers(request), finalRequest ? 1 : 2);
+    if (!finalRequest)
+      assert.deepEqual(content.at(-2).cache_control, { type: 'ephemeral' });
+    // The note for this request comes after the breakpoint.
+    assert.equal(Object.hasOwn(content.at(-1), 'cache_control'), false);
+    assert.match(content.at(-1).text, /남은 API 요청|최종 구조화 결과/);
+    if (!index) continue;
+    const previous = requests[index - 1].messages[0].content.slice(0, -1);
+    assert.deepEqual(
+      withoutCache(content.slice(0, previous.length)),
+      withoutCache(previous),
+    );
+  }
+  // The forced final request changes tool_choice and adds no message marker.
+  assert.deepEqual(requests[2].tool_choice, { type: 'none' });
+  assert.equal(Object.hasOwn(requests[1], 'tool_choice'), false);
 });
 
 test('리뷰에서 검증 부족과 사람의 판단이 필요한 경우를 각각 반환한다', () => {
@@ -1141,8 +1230,20 @@ test('Claude 개발은 고정 system을 유지하고 턴 지시를 아직 보내
   assert.equal(requests.length, 2);
   // Thinking blocks stay valid only while the system prompt and the earlier
   // messages are unchanged, so the turn note never lands in either.
-  assert.equal(requests[0].system, requests[1].system);
-  assert.doesNotMatch(requests[0].system, /남은 API 요청|최종 구조화 결과/);
+  assert.deepEqual(requests[0].system, requests[1].system);
+  assert.doesNotMatch(
+    requests[0].system[0].text,
+    /남은 API 요청|최종 구조화 결과/,
+  );
+  // tools and system are cached by the system breakpoint. Automatic caching
+  // covers the messages until the forced final request.
+  assert.deepEqual(requests[0].system.at(-1).cache_control, {
+    type: 'ephemeral',
+  });
+  assert.deepEqual(requests[0].cache_control, { type: 'ephemeral' });
+  assert.equal(Object.hasOwn(requests[1], 'cache_control'), false);
+  assert.deepEqual(requests[1].tool_choice, { type: 'none' });
+  for (const request of requests) assert.equal(cacheMarkers(request), 1);
   const [first] = requests[0].messages;
   assert.equal(first.role, 'user');
   assert.match(
@@ -1281,7 +1382,12 @@ test('Claude 개발은 UI 테스트 확인 턴에도 도구와 이전 메시지�
   assert.equal(requests.length, 3);
   assert.deepEqual(calls, ['read_file']);
   for (const [index, request] of requests.entries()) {
-    assert.equal(request.system, requests[0].system);
+    assert.deepEqual(request.system, requests[0].system);
+    // Only the forced final request leaves out the automatic breakpoint.
+    assert.equal(
+      Object.hasOwn(request, 'cache_control'),
+      !Object.hasOwn(request, 'tool_choice'),
+    );
     assert.deepEqual(request.tools, requests[0].tools);
     if (!index) continue;
     // Every earlier message is resent unchanged, thinking blocks included.

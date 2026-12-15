@@ -213,4 +213,21 @@ test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 
   assert.equal(await publishedPreview(github, repo, 'current'), null);
   status.environment_url = url;
   assert.equal(await publishedPreview(github, repo, 'current'), url);
+
+  // A failed redeployment of this HEAD supersedes its earlier success.
+  const newer = { ...deployment, id: 4 };
+  deployments = [newer, deployment];
+  const checked = [];
+  github.rest.repos.listDeploymentStatuses = async ({ deployment_id }) => {
+    checked.push(deployment_id);
+    return {
+      data: [
+        deployment_id === newer.id
+          ? { state: 'failure' }
+          : { state: 'success', environment_url: url },
+      ],
+    };
+  };
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  assert.deepEqual(checked, [newer.id]);
 });

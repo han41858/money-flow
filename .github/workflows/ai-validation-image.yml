@@ -44,7 +44,7 @@ jobs:
             if "$@" 2>&1 | tee "$log"; then
               return
             fi
-            reported="$(tail -n 12 "$log")"
+            reported="$(tail -n 24 "$log")"
             reported="${reported//\%/%25}"
             reported="${reported//$'\r'/%0D}"
             reported="${reported//$'\n'/%0A}"

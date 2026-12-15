@@ -15,8 +15,12 @@ case "$stage" in
     /opt/money-flow/node_modules/.bin/prettier --write --ignore-unknown -- "$@"
     ;;
   static|browser)
-    # Vite and Vitest create temporary bundles and caches under node_modules.
-    cp -R /opt/money-flow/node_modules .
+    # Keep executables on the image filesystem, not the engine's noexec tmpfs.
+    # Vite and Vitest can still write caches in the candidate's node_modules.
+    mkdir node_modules
+    for entry in /opt/money-flow/node_modules/* /opt/money-flow/node_modules/.[!.]*; do
+      ln -s "$entry" node_modules/
+    done
     # The image already contains dependencies for the verified lockfile.
     export pnpm_config_verify_deps_before_run=""
     if [ "$stage" = browser ]; then

@@ -301,12 +301,13 @@
   border: 0;
   padding: 2px 6px;
   border-radius: 4px;
-  background: #ffffffeb;
   text-align: right;
   white-space: nowrap;
   color: #353a47;
   font-size: 13px;
   font-weight: 650;
+  -webkit-text-stroke: 1.5px white;
+  paint-order: stroke;
   pointer-events: all;
   z-index: 1;
 }

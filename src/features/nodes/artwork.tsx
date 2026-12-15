@@ -23,10 +23,9 @@ type Props = {
   y?: number;
 };
 
-const priorityBadge = { center: 2, radius: 9, strokeWidth: 2 };
+const priorityBadge = { center: 2, radius: 9 };
 
-export const priorityBadgeOutset =
-  priorityBadge.radius + priorityBadge.strokeWidth / 2 - priorityBadge.center;
+export const priorityBadgeOutset = priorityBadge.radius - priorityBadge.center;
 
 export function NodeArtwork({
   data,
@@ -96,9 +95,7 @@ export function NodeArtwork({
             cx={priorityBadge.center}
             cy={priorityBadge.center}
             r={priorityBadge.radius}
-            fill="#243b64"
-            stroke="#fff"
-            strokeWidth={priorityBadge.strokeWidth}
+            fill="#b54808"
           />
           <text
             x={priorityBadge.center}

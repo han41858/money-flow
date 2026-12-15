@@ -27,6 +27,12 @@ test('카드 사용 우선순위가 있는 스냅샷과 기존 스냅샷을 읽�
   const cards = snapshot.nodes.filter(({ type }) => type === 'card');
   expect(cards.length).toBeGreaterThan(0);
   await expect(badges).toHaveText(cards.map(() => '9'));
+  const circle = badges.first().locator('circle');
+  await expect(circle).toHaveCSS('stroke', 'none');
+  await expect(circle).toHaveAttribute('fill', '#b54808');
+  const amount = page.locator('span.edge-label[title="3,200,000원"]');
+  await expect(amount).toBeVisible();
+  await expect(amount).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
   await page.goto(v2Link(example, base));
   await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();

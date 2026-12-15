@@ -17,7 +17,8 @@ case "$stage" in
   static|browser)
     # Vite and Vitest create temporary bundles and caches under node_modules.
     cp -R /opt/money-flow/node_modules .
-    export npm_config_verify_deps_before_run=ignore
+    # The image already contains dependencies for the verified lockfile.
+    export pnpm_config_verify_deps_before_run=""
     if [ "$stage" = browser ]; then
       # Each engine stage starts from a fresh snapshot without dist/.
       pnpm build:bundle

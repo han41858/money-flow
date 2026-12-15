@@ -161,7 +161,9 @@ export async function previewCandidates(github, context) {
 export async function findVercelProject(api, name, repoId) {
   const path = `/v9/projects/${encodeURIComponent(name)}`;
   const linked = (project) =>
-    project?.link?.type === 'github' &&
+    typeof project?.id === 'string' &&
+    project.id.startsWith('prj_') &&
+    project.link?.type === 'github' &&
     String(project.link.repoId) === String(repoId);
 
   const personal = await api(path, null);

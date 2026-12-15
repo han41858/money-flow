@@ -81,17 +81,11 @@ jobs:
             const number = Number(process.env.PR_NUMBER);
             const { pathToFileURL } = require('node:url');
             const {
-              eligiblePreview, findVercelProject, publishedPreview,
+              confirmedVercelUrl, eligiblePreview, findVercelProject, publishedPreview,
               previewEnvironment: environment, previewDescription: description,
             } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/vercel-preview.mjs`).href);
             const pr = await eligiblePreview(github, context.repo, number, sha);
             if (!pr) return;
-            const existing = await publishedPreview(github, context.repo, sha);
-            if (existing) {
-              await core.summary.addLink('Vercel preview', existing).write();
-              return;
-            }
-
             if (!process.env.VERCEL_TOKEN) throw new Error('Set the VERCEL_TOKEN Actions secret to enable labeled previews.');
             async function request(path, { body, teamId, missingOk = false } = {}) {
               const url = new URL(path, 'https://api.vercel.com');
@@ -112,8 +106,15 @@ jobs:
             );
             const vercel = (path, body) => request(path, { body, teamId });
 
+            const existing = await publishedPreview(github, context.repo, sha, project.id);
+            if (existing) {
+              await core.summary.addLink('Vercel preview', existing).write();
+              return;
+            }
+
             const { data: deployment } = await github.rest.repos.createDeployment({
               owner, repo, ref: sha, environment, description,
+              payload: { vercelProjectId: project.id },
               auto_merge: false, required_contexts: [], transient_environment: true,
             });
             const status = (state, url) => github.rest.repos.createDeploymentStatus({
@@ -126,11 +127,13 @@ jobs:
                 name: project.name, project: project.id,
                 gitSource: { type: 'github', repoId: pr.base.repo.id, ref: pr.head.ref, sha },
               });
-              const url = `https://${preview.url}`;
-              await status('in_progress', url);
+              await status('in_progress');
               for (let attempt = 0; attempt < 60; attempt++) {
                 const result = await vercel(`/v13/deployments/${preview.id}`);
                 if (result.readyState === 'READY') {
+                  const url = confirmedVercelUrl(result, {
+                    projectId: project.id, repoId: pr.base.repo.id, sha,
+                  });
                   await status('success', url);
                   if (await eligiblePreview(github, context.repo, number, sha)) {
                     await core.summary.addLink('Vercel preview', url).write();

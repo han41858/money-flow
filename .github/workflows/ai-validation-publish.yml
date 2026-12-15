@@ -64,8 +64,7 @@ jobs:
         shell: bash
         env:
           AI_STATE_KEY: ${{ secrets.AI_STATE_KEY }}
-          AI_PUBLISH_TOKEN: ${{ secrets.AI_PUBLISH_TOKEN }}
-          AI_MERGE_TOKEN: ${{ secrets.AI_MERGE_TOKEN }}
+          AI_GITHUB_TOKEN: ${{ secrets.AI_GITHUB_TOKEN }}
           AI_AUTOMATION_TOKEN: ${{ secrets.AI_AUTOMATION_TOKEN }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -73,16 +72,12 @@ jobs:
           AI_CLAUDE_MODEL: ${{ vars.AI_CLAUDE_MODEL }}
         run: |
           missing=0
-          for key in AI_STATE_KEY AI_PUBLISH_TOKEN AI_MERGE_TOKEN OPENAI_API_KEY ANTHROPIC_API_KEY AI_CODEX_MODEL AI_CLAUDE_MODEL; do
+          for key in AI_STATE_KEY AI_GITHUB_TOKEN OPENAI_API_KEY ANTHROPIC_API_KEY AI_CODEX_MODEL AI_CLAUDE_MODEL; do
             if [[ -z "${!key}" ]]; then
               printf '::error::%s 설정 누락\n' "$key"
               missing=1
             fi
           done
-          if [[ -n "$AI_PUBLISH_TOKEN" && "$AI_PUBLISH_TOKEN" == "$AI_MERGE_TOKEN" ]]; then
-            echo '::error::게시 및 머지 자격 증명이 같습니다.'
-            missing=1
-          fi
           if [[ -n "$AI_AUTOMATION_TOKEN" ]]; then
             echo '기존 실행기의 AI_AUTOMATION_TOKEN 설정을 확인했습니다.'
           fi

@@ -3,6 +3,7 @@
 ## 전환 준비
 
 - [저장소 설정](https://github.com/han41858/money-flow/issues/334)과 [프리뷰 연동](https://github.com/han41858/money-flow/issues/335)의 적용 상태를 확인합니다. 같은 HEAD에 기록된 성공 Deployment URL은 프로젝트가 관리하는 전용 프리뷰 호스트 범위에 속해야 합니다.
+- 보호 환경 `ai-development`에 `AI_STATE_KEY`와 게시·머지 공용 fine-grained PAT `AI_GITHUB_TOKEN`을 등록합니다. PAT 범위는 Money Flow 저장소의 Contents와 Pull requests 읽기/쓰기로 제한하고 `main` 보호 규칙을 적용합니다. 기존 실행기의 `AI_AUTOMATION_TOKEN`은 전환과 기존 작업 인계가 끝날 때 정리합니다.
 - 아래 Dockerfile로 검증 이미지를 구성합니다. pnpm 잠금 파일, Java, Firestore Emulator, Chromium을 이미지에 포함합니다. 기존 검사 명령을 재사용하며 이미지의 의존성 입력이 후보와 다르면 검사에서 실패합니다.
 
 ```sh
@@ -17,11 +18,11 @@ node .github/ai-validation/policy.mjs "$MONEY_FLOW_VALIDATION_IMAGE" "$MONEY_FLO
 
 ## 미해결 호환성
 
-공통 엔진 `90a27fae1bdfde24d7dc300ac78f9eb54f72169800964aba32ab2d244586b65d`는 GitHub의 네이티브 선행 이슈 관계와 순차 하위를 지원합니다. Money Flow의 본문 `선행 이슈:` 및 `선행 PR:`와 수동 머지 증빙을 그대로 소비하지 못합니다. 기존 지정을 무시한 개발이 시작될 수 있으므로 이 경로의 호환성이 확보되기 전에는 운영 워크플로를 교체하지 않습니다. 기존 추적용 상위 이슈와 순차 개발용 상위를 구분합니다.
+공통 엔진 `46c266ea2d6ab3bc1511c9e19bf09ddd3c46f2c8590befa7a80b7f3470ae26c5`는 GitHub의 네이티브 선행 이슈 관계와 순차 하위를 지원합니다. Money Flow의 본문 `선행 이슈:` 및 `선행 PR:`와 수동 머지 증빙을 그대로 소비하지 못합니다. 기존 지정을 무시한 개발이 시작될 수 있으므로 이 경로의 호환성이 확보되기 전에는 운영 워크플로를 교체하지 않습니다. 기존 추적용 상위 이슈와 순차 개발용 상위를 구분합니다.
 
 후보 정책의 디렉터리 허용은 기존 엔진의 확장자·설정 파일 제한보다 넓습니다. v2는 파일 경로 또는 디렉터리 접두어만 지원합니다. 기존의 `.md`, `.ts`, `.tsx`, `.css`와 `tests/firestoreRules.mjs` 예외, 숨김·도구 설정 파일 제외를 동일하게 강제할 수 있어야 활성화합니다.
 
-`Preview` Deployment의 Vercel 기본 주소는 배포마다 호스트가 바뀝니다. 전환 전에 공통 엔진이 허용하는 프로젝트 전용 호스트로 현재 커밋에 고정된 프리뷰를 제공해야 합니다.
+`Preview` Deployment의 Vercel 기본 주소는 배포마다 호스트가 바뀝니다. 작업 브랜치에는 전용 프리뷰 호스트를 설정할 수 없습니다. 운영 전환 전 공통 엔진이 현재 HEAD의 성공 Deployment와 해당 Vercel 프로젝트를 확인할 수 있는 연동이 필요합니다.
 
 전환 검증에서는 URL 게시 후 권한 있는 사용자의 이슈 `preview` 제거, HEAD 또는 Deployment 변경 후 재확인, 결과 누락 시 머지 보류를 확인합니다. PR에만 붙인 `preview`는 배포 요청에만 사용하며, 이슈의 `ai:manual-merge`는 프리뷰 확인 여부와 별도로 보류를 유지해야 합니다.
 

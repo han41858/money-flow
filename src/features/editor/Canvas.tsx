@@ -1,3 +1,4 @@
+import { layoutTransfers } from '../edges/route';
 import { visibleArea } from './visibleArea';
 import { centeredViewport } from './viewport';
 import { useCanvasNodeInteractions } from './useCanvasNodeInteractions';
@@ -24,7 +25,12 @@ import { canvasLabels } from './accessibility';
 import { MoneyNodeCard } from '../nodes/MoneyNodeCard';
 import { browserTextWidth } from '../nodes/sizing';
 import { TransferEdge } from '../edges/TransferEdge';
-import { buildGraph, type FlowNode, type FlowEdge } from './graph';
+import {
+  buildGraph,
+  transferInputs,
+  type FlowNode,
+  type FlowEdge,
+} from './graph';
 import { editor, type Selection } from './store';
 import { canConnect } from '../edges/connections';
 import type { Diagram } from '../../types/diagram';
@@ -187,10 +193,28 @@ export function Canvas({
       };
     }),
   ]);
+  const transferRoutes = useMemo(() => {
+    const offsets = new Map<string, { x: number; y: number }>();
+    for (const node of [...graph.groupNodes, ...graph.nodes]) {
+      const parent = node.parentId ? offsets.get(node.parentId) : undefined;
+      const position = positions.get(node.id) ?? node.position;
+      offsets.set(node.id, {
+        x: (parent?.x ?? 0) + position.x - node.position.x,
+        y: (parent?.y ?? 0) + position.y - node.position.y,
+      });
+    }
+    const cards = new Map(
+      [...graph.cards].map(([id, card]) => {
+        const delta = offsets.get(id)!;
+        return [id, { ...card, x: card.x + delta.x, y: card.y + delta.y }];
+      }),
+    );
+    return layoutTransfers(transferInputs(graph, cards, browserTextWidth));
+  }, [graph, positions]);
   const flowEdges = useStableItems<FlowEdge>(
     graph.edges.map((e) => ({
       ...e,
-      data: { ...e.data!, readOnly },
+      data: { ...e.data!, readOnly, route: transferRoutes.get(e.id) },
       selected: selected.edges.includes(e.id),
     })),
   );

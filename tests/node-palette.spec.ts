@@ -40,7 +40,7 @@ const palette: PaletteCase[] = [
     name: '일반 소비',
     type: 'expense',
     category: 'consumption',
-    fill: '#f2f3f5',
+    fill: '#ffffff',
   },
   { name: '저축·투자', type: 'expense', category: 'saving', fill: '#ecf5e6' },
   { name: '대출 상환', type: 'expense', category: 'loan', fill: '#f7ecfa' },
@@ -113,6 +113,8 @@ test('파스텔 노드 배경이 편집·공유 화면과 SVG·PNG에서 일치�
     await expect(node(page, index)).toBeInViewport({ ratio: 1 });
     const rect = background(page, index);
     await expect(rect).toHaveAttribute('fill', /^#[0-9a-f]{6}$/i);
+    await expect(rect).toHaveAttribute('stroke', /^#[0-9a-f]{6}$/i);
+    expect(await rect.getAttribute('stroke')).not.toBe(fill);
     editorFills.push((await rect.getAttribute('fill'))!);
     expect.soft(editorFills[index]).toBe(fill);
   }

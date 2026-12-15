@@ -300,8 +300,10 @@
   background: transparent;
   border: 0;
   padding: 2px 6px;
-  -webkit-text-stroke: 3px white;
-  paint-order: stroke fill;
+  border-radius: 4px;
+  background: #ffffffeb;
+  text-align: right;
+  white-space: nowrap;
   color: #353a47;
   font-size: 13px;
   font-weight: 650;

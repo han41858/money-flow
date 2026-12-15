@@ -205,6 +205,13 @@ for (const width of [1440, 390])
         name: '새 지출',
         position: { x: 300, y: 64 },
       },
+      ...Array.from({ length: 6 }, (_, index) => ({
+        id: `branch-expense-${index}`,
+        type: 'expense' as const,
+        category: 'consumption' as const,
+        name: `카드 지출 ${index + 1}`,
+        position: { x: 570, y: index * 68 },
+      })),
     ] satisfies typeof example.nodes;
     const links = [
       {
@@ -229,6 +236,13 @@ for (const width of [1440, 390])
         max: width === 390 ? 5_750_000 : 5_000_000,
       },
       { id: 'spending', source: 'joint', target: 'living', min: 0, max: 0 },
+      ...Array.from({ length: 6 }, (_, index) => ({
+        id: `branch-${index}`,
+        source: 'card',
+        target: `branch-expense-${index}`,
+        min: 10_000 + Math.floor(index / 2) * 5_000,
+        max: 10_000 + Math.floor(index / 2) * 5_000,
+      })),
     ];
     await openExample(
       page,
@@ -245,6 +259,17 @@ for (const width of [1440, 390])
     await expect(canvas.getByLabel('확대 비율')).toHaveText(
       width === 390 ? /^[1-9]?[0-9]%$/ : '100%',
     );
+
+    await expect(
+      canvas.getByRole('button', { name: '10,000원 금액 수정' }),
+    ).toHaveCount(2);
+    for (const edge of links) {
+      await expect(
+        canvas.locator(
+          `.transfer-visual[data-edge-id="${edge.id}"] + .edge-label`,
+        ),
+      ).toHaveCount(1);
+    }
 
     const conflicts = await canvas
       .locator('.react-flow__edgelabel-renderer')
@@ -289,7 +314,11 @@ for (const width of [1440, 390])
                   box.bottom - 1,
                 ]) {
                   const p = new DOMPoint(x, y).matrixTransform(inverse);
-                  if (shape.isPointInFill(p) || shape.isPointInStroke(p))
+                  if (
+                    shape.matches('.transfer-shaft')
+                      ? shape.isPointInFill(p)
+                      : shape.isPointInStroke(p)
+                  )
                     intersecting.push(shape);
                 }
             }

@@ -44,7 +44,7 @@ const categoryNames = {
 };
 
 const expenseFills = {
-  consumption: '#f2f3f5',
+  consumption: '#ffffff',
   saving: '#ecf5e6',
   loan: '#f7ecfa',
 };
@@ -78,13 +78,16 @@ export function describe(node: MoneyNode, diagram: Diagram) {
       : category === 'saving'
         ? '#638454'
         : '#727987');
+  const plainExpense = category === 'consumption';
   return {
     kind: kindNames[node.type],
     subtitle,
     color,
-    cardFill:
-      builtInBrand?.cardFill ??
-      (brand ? tint(brand.color, 0.14) : defaultCardFill(node)),
+    cardFill: plainExpense
+      ? expenseFills.consumption
+      : (builtInBrand?.cardFill ??
+        (brand ? tint(brand.color, 0.14) : defaultCardFill(node))),
+    cardStroke: plainExpense ? '#d7dde6' : tint(color, 0.36),
     Icon: kindIcons[node.type],
   };
 }

@@ -379,7 +379,8 @@ test('이름에 맞춘 노드 너비·브랜드 배경·유형 아이콘과 화�
   expect(Number(width)).toBeLessThanOrEqual(240);
   const background = card.locator(':scope > rect');
   await expect(background).toHaveCount(1);
-  expect(await background.getAttribute('stroke')).toBeNull();
+  await expect(background).toHaveAttribute('stroke', /^#[0-9a-f]{6}$/i);
+  const stroke = await background.getAttribute('stroke');
   const fill = await background.getAttribute('fill');
   expect(fill).toBe('#fff5b0');
   await expect(card.locator(':scope > text')).toHaveCount(1);
@@ -418,7 +419,7 @@ test('이름에 맞춘 노드 너비·브랜드 배경·유형 아이콘과 화�
   );
   expect(result.label).toBe(label);
   expect(result.width).toBe(width);
-  expect(result.background).toEqual([[fill, null]]);
+  expect(result.background).toEqual([[fill, stroke]]);
   expect(result.textCount).toBe(1);
   expect(result.totals).toEqual(['560만', '228~258만']);
   expect(result.icon).toBe(icon);

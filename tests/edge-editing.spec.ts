@@ -1,7 +1,21 @@
 import { example } from '../src/app/example';
 import { openExample } from './exampleFixture';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { point, port, selectNode } from './gestures';
+
+// Force the legacy overlap independently of automatic label placement so
+// the test still exercises the port/editor hit-layer ordering.
+async function moveOverlay(locator: Locator, x: number, y: number) {
+  await locator.evaluate(
+    (element, point) => {
+      const box = element.getBoundingClientRect();
+      const viewport = element.closest('.react-flow__viewport')!;
+      const scale = new DOMMatrix(getComputedStyle(viewport).transform).a;
+      element.style.translate = `${(point.x - box.x - box.width / 2) / scale}px ${(point.y - box.y - box.height / 2) / scale}px`;
+    },
+    { x, y },
+  );
+}
 
 test('연결선 레이블에서 고정 금액과 범위를 직접 수정한다', async ({ page }) => {
   await openExample(page);
@@ -97,6 +111,7 @@ test('금액 레이블과 겹친 출발·도착 포트가 연결 조작을 먼�
   await expect(label).toBeVisible();
   const from = await point(source);
   const to = await point(target);
+  await moveOverlay(label, (from.x + to.x) / 2, (from.y + to.y) / 2);
   const labelBox = (await label.boundingBox())!;
   for (const p of [from, to]) {
     expect(p.x).toBeGreaterThan(labelBox.x);
@@ -145,7 +160,7 @@ for (const [direction, y] of [
   ['수평', 180],
   ['내리막', 340],
 ] as const)
-  test(`${direction} 연결의 금액을 화살촉 앞 곡선의 길이 중간에 배치한다`, async ({
+  test(`${direction} 연결의 금액을 도착 화살촉 가까이 배치한다`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -163,15 +178,18 @@ for (const [direction, y] of [
       name: '1,200,000원 ~ 1,500,000원 금액 수정',
     });
     await expect(label).toBeVisible();
-    const path = page.locator('.react-flow__edge-path');
-    const center = await path.evaluate((el: SVGPathElement) => {
-      const midpoint = el.getPointAtLength(el.getTotalLength() / 2);
-      const { x, y } = midpoint.matrixTransform(el.getScreenCTM()!);
-      return { x, y };
-    });
+    const arrow = (await page.locator('.transfer-arrow').boundingBox())!;
     const box = (await label.boundingBox())!;
-    expect(Math.abs(box.x + box.width / 2 - center.x)).toBeLessThan(1);
-    expect(Math.abs(box.y + box.height / 2 - center.y)).toBeLessThan(1);
+    const gap = arrow.x + arrow.width - (box.x + box.width);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(25);
+    if (direction === '내리막') {
+      expect(
+        box.y + box.height <= arrow.y || box.y >= arrow.y + arrow.height,
+      ).toBe(true);
+    } else {
+      expect(box.y + box.height).toBeLessThan(arrow.y);
+    }
   });
 
 test('노드와 겹치는 연결선 금액을 열고 저장할 수 있다', async ({ page }) => {
@@ -196,6 +214,11 @@ test('노드와 겹치는 연결선 금액을 열고 저장할 수 있다', asyn
   const input = page.getByRole('textbox', { name: '연결선 금액 (원)' });
   const sourceNode = page.locator('[data-id="income-a"].react-flow__node');
   const card = (await sourceNode.boundingBox())!;
+  await moveOverlay(
+    page.locator('.edge-amount-editor'),
+    card.x + card.width,
+    card.y + card.height / 2,
+  );
   const box = (await input.boundingBox())!;
   const x = (box.x + card.x + card.width) / 2;
   const y = box.y + box.height / 2;

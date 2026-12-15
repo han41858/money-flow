@@ -16,10 +16,12 @@ export const TransferEdge = memo(function TransferEdge({
   const {
     stroke,
     geometry: { path, body, shaft, arrow, x, y },
-  } = transferRoute(data, {
-    source: { x: coords.sourceX, y: coords.sourceY },
-    target: { x: coords.targetX, y: coords.targetY },
-  });
+  } =
+    data.route ??
+    transferRoute(data, {
+      source: { x: coords.sourceX, y: coords.sourceY },
+      target: { x: coords.targetX, y: coords.targetY },
+    });
   const title = exactAmount(edge);
   return (
     <>

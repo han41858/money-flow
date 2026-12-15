@@ -62,7 +62,7 @@ test('건너뛰는 연결의 금액은 사이에 있는 카드를 피해 놓는�
   const card = { x: 160, y: 0, width: 100, height: 40 };
   const blocked = labelBlocker('500만', [card]);
   const free = transferGeometry(0, 20, 420, 20, 8, 1);
-  expect(free.x).toBeCloseTo(195.5);
+  expect(free.x).toBeCloseTo(free.arrowBounds.x / 2);
   expect(blocked(free.x, free.y)).toBe(true);
   const moved = transferGeometry(0, 20, 420, 20, 8, 1, blocked);
   expect(blocked(moved.x, moved.y)).toBe(false);

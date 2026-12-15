@@ -1,0 +1,51 @@
+name: AI 검증 이미지 검사
+on:
+  pull_request:
+    paths:
+      - '.github/ai-validation/**'
+      - '.github/scripts/verification.mjs'
+      - '.github/workflows/ai-validation-image.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: 오프라인 검증 이미지
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 이미지 구성
+        timeout-minutes: 12
+        run: docker build -f .github/ai-validation/Dockerfile -t money-flow-v2-validation .
+      - name: 작업 트리의 오프라인 검사
+        timeout-minutes: 17
+        shell: bash
+        run: |
+          candidate="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$candidate"
+          isolation=(
+            --rm --network none --read-only --cap-drop ALL
+            --security-opt no-new-privileges --pids-limit 384 --cpus 2 --memory 3g
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,size=1g
+            --env HOME=/tmp --workdir /candidate --entrypoint /bin/sh
+          )
+
+          docker run "${isolation[@]}" \
+            --mount "type=bind,source=$candidate,target=/candidate" \
+            money-flow-v2-validation -ec 'money-flow-check format README.md'
+          cmp README.md "$candidate/README.md"
+
+          for stage in static firestore browser; do
+            docker run "${isolation[@]}" \
+              --mount "type=bind,source=$candidate,target=/candidate,readonly" \
+              money-flow-v2-validation -ec \
+              'cp -R . /tmp/project; cd /tmp/project; money-flow-check "$1"' \
+              ai-validation "$stage"
+          done

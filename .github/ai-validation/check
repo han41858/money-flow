@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+for file in package.json pnpm-lock.yaml pnpm-workspace.yaml; do
+  if ! cmp -s "$file" "/opt/money-flow/$file"; then
+    echo "Validation image dependency inputs differ: $file" >&2
+    exit 1
+  fi
+done
+
+stage=$1
+shift
+case "$stage" in
+  format)
+    ln -s /opt/money-flow/node_modules node_modules
+    trap 'rm node_modules' EXIT
+    pnpm exec prettier --write --ignore-unknown -- "$@"
+    ;;
+  static|browser)
+    # Vite and Vitest create temporary bundles and caches under node_modules.
+    cp -R /opt/money-flow/node_modules .
+    node .github/scripts/verification.mjs "$stage"
+    ;;
+  firestore)
+    ln -s /opt/money-flow/node_modules node_modules
+    node --input-type=module -e '
+      import { execFileSync } from "node:child_process";
+      import { firestoreArgs } from "/opt/money-flow/verification.mjs";
+      execFileSync("firebase", firestoreArgs, { stdio: "inherit" });
+    '
+    ;;
+  *) echo "Unknown validation stage: $stage" >&2; exit 2 ;;
+esac

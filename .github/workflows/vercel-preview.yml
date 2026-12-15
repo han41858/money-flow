@@ -80,21 +80,16 @@ jobs:
             const sha = process.env.PR_SHA;
             const number = Number(process.env.PR_NUMBER);
             const { pathToFileURL } = require('node:url');
-            const { eligiblePreview, findVercelProject } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/vercel-preview.mjs`).href);
+            const {
+              eligiblePreview, findVercelProject, publishedPreview,
+              previewEnvironment: environment, previewDescription: description,
+            } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/vercel-preview.mjs`).href);
             const pr = await eligiblePreview(github, context.repo, number, sha);
             if (!pr) return;
-
-            const environment = 'Preview';
-            const description = 'Money Flow label-gated Vercel preview';
-            const existing = await github.paginate(github.rest.repos.listDeployments, { owner, repo, sha, environment });
-            for (const item of existing.filter((item) => item.description === description)) {
-              const { data: statuses } = await github.rest.repos.listDeploymentStatuses({
-                owner, repo, deployment_id: item.id, per_page: 1,
-              });
-              if (statuses[0]?.state === 'success' && statuses[0].environment_url) {
-                await core.summary.addLink('Vercel preview', statuses[0].environment_url).write();
-                return;
-              }
+            const existing = await publishedPreview(github, context.repo, sha);
+            if (existing) {
+              await core.summary.addLink('Vercel preview', existing).write();
+              return;
             }
 
             if (!process.env.VERCEL_TOKEN) throw new Error('Set the VERCEL_TOKEN Actions secret to enable labeled previews.');
@@ -137,7 +132,9 @@ jobs:
                 const result = await vercel(`/v13/deployments/${preview.id}`);
                 if (result.readyState === 'READY') {
                   await status('success', url);
-                  await core.summary.addLink('Vercel preview', url).write();
+                  if (await eligiblePreview(github, context.repo, number, sha)) {
+                    await core.summary.addLink('Vercel preview', url).write();
+                  }
                   return;
                 }
                 if (['ERROR', 'CANCELED'].includes(result.readyState))

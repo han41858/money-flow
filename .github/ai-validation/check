@@ -18,7 +18,7 @@ case "$stage" in
     # Keep executables on the image filesystem, not the engine's noexec tmpfs.
     # Vite and Vitest can still write caches in the candidate's node_modules.
     mkdir node_modules
-    for entry in /opt/money-flow/node_modules/* /opt/money-flow/node_modules/.[!.]*; do
+    for entry in /opt/money-flow/node_modules/* /opt/money-flow/node_modules/.bin /opt/money-flow/node_modules/.pnpm; do
       ln -s "$entry" node_modules/
     done
     # The image already contains dependencies for the verified lockfile.

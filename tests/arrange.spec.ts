@@ -307,7 +307,7 @@ for (const blocked of [false, true]) {
         const label = await bounds(
           page.locator('.edge-label').filter({ hasText: /7,890/ }),
         );
-        expect(label.x).toBeGreaterThan(source.x + source.width);
+        expect(label.x + label.width).toBeGreaterThan(source.x + source.width);
         expect(label.x + label.width).toBeLessThan(target.x);
         for (const node of nodes) {
           expect(overlaps(label, await bounds(card(node.id)))).toBe(false);

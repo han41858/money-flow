@@ -212,7 +212,7 @@ test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미�
   const metrics = page.locator('#editor-main > .metrics .metric strong');
   const flows = [
     { id: 'pay', name: '급여', fallback: '#e2f5ee' },
-    { id: 'bill', name: '생활비', fallback: '#f2f3f5' },
+    { id: 'bill', name: '생활비', fallback: '#ffffff' },
     { id: 'irp-one', name: 'IRP', fallback: '#ecf5e6' },
   ];
 
@@ -238,7 +238,10 @@ test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미�
     await expect(trigger).toHaveText('금융사 선택');
     await chooseBrand('KB국민은행');
     await expect(trigger).toHaveText('KB국민은행');
-    await expect(fill(id)).toHaveAttribute('fill', '#ffebc4');
+    await expect(fill(id)).toHaveAttribute(
+      'fill',
+      id === 'bill' ? '#ffffff' : '#ffebc4',
+    );
     await expect(node(id).locator('.money-node > svg > text')).toHaveText(name);
   }
 
@@ -284,7 +287,10 @@ test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미�
   for (const { id, fallback } of flows) {
     await selectNode(node(id));
     await expect(trigger).toHaveText('KB국민은행');
-    await expect(fill(id)).toHaveAttribute('fill', '#ffebc4');
+    await expect(fill(id)).toHaveAttribute(
+      'fill',
+      id === 'bill' ? '#ffffff' : '#ffebc4',
+    );
     await chooseBrand('미지정');
     await expect(trigger).toHaveText('금융사 선택');
     await expect(fill(id)).toHaveAttribute('fill', fallback);

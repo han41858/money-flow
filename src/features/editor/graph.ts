@@ -2,9 +2,15 @@ import type { MeasureText, NodeTotal } from '../nodes/sizing';
 import { type Node, type Edge } from '@xyflow/react';
 import { exactAmount, sum } from '../edges/money';
 import { portFraction } from '../edges/geometry';
-import type { TransferRouteInput } from '../edges/route';
-import { cardSize, maxCardWidth } from '../nodes/sizing';
-import { strokeColor } from '../../lib/brands/palette';
+import type { transferRoute, TransferRouteInput } from '../edges/route';
+import {
+  cardSize,
+  estimatedTextWidth,
+  layoutTotals,
+  maxCardWidth,
+  totalLineHeight,
+} from '../nodes/sizing';
+import { strokeColor, tint } from '../../lib/brands/palette';
 import type { Diagram, MoneyEdge, MoneyNode } from '../../types/diagram';
 import { describe } from '../nodes/presentation';
 import { nodeTotalLabel } from '../nodes/totalLabel';
@@ -25,9 +31,36 @@ export type FlowNode = Node<
   'money'
 >;
 export type FlowEdge = Edge<
-  TransferRouteInput & { color: string; readOnly?: boolean },
+  TransferRouteInput & {
+    color: string;
+    readOnly?: boolean;
+    route?: ReturnType<typeof transferRoute>;
+  },
   'transfer'
 >;
+
+export function transferInputs(
+  graph: ReturnType<typeof buildGraph>,
+  cards = graph.cards,
+  measure: MeasureText = estimatedTextWidth,
+): TransferRouteInput[] {
+  const totals = graph.nodes.flatMap(({ id, data }) => {
+    const card = cards.get(id)!;
+    return layoutTotals(data.totals, card.width, measure).map((total) => ({
+      x: card.x + total.x - (total.side === 'right' ? total.labelWidth : 0),
+      y: card.y + card.height,
+      width: total.labelWidth,
+      height: totalLineHeight,
+    }));
+  });
+  const obstacles = [...cards.values(), ...totals];
+  return graph.edges.map((edge) => ({
+    ...edge.data!,
+    sourceCard: cards.get(edge.source)!,
+    targetCard: cards.get(edge.target)!,
+    obstacles,
+  }));
+}
 
 export function buildGraph(
   diagram: Diagram,
@@ -137,7 +170,10 @@ export function buildGraph(
   );
   const obstacles = [...cards.values()];
   const edges: FlowEdge[] = diagram.edges.map((edge) => {
-    const color = strokeColor(describe(byId.get(edge.source)!, diagram).color);
+    const color = strokeColor(
+      tint(byNodeId.get(edge.source)!.appearance.color, 0.82),
+      '#f1f1f1',
+    );
     const outputs = byNodeId.get(edge.source)!.outputs;
     const inputs = byNodeId.get(edge.target)!.inputs;
     return {

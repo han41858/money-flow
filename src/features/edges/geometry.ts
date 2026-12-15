@@ -190,9 +190,12 @@ export function transferGeometry(
 ) {
   const tip = targetX - 7;
   const pitch = nodeHeight / targetPortCount;
-  const half = Math.max(2, Math.min(width / 2 + 5, pitch / 2 - 1));
+  const half = Math.max(2, Math.min(width / 2 + 4, pitch / 2 - 1));
   const distance = Math.hypot(targetX - sourceX, targetY - sourceY);
-  const desiredLength = Math.min(34, Math.max(22, width * 2, distance * 0.045));
+  const desiredLength = Math.min(
+    30,
+    Math.max(19, width * 1.75, distance * 0.04),
+  );
   const gap = tip - sourceX;
   const length =
     gap > 0 ? Math.min(desiredLength, Math.max(8, gap * 0.7)) : desiredLength;

@@ -8,10 +8,10 @@ export function groupAppearance(color: string) {
   );
   const darkest = Math.min(...channels);
   const span = Math.max(...channels) - darkest;
-  const base = Math.min(240, Math.max(228, darkest));
+  const base = Math.min(246, Math.max(241, darkest));
   // Lift dark colors without changing their hue. Compress the channel spread
   // uniformly when needed, rather than clipping individual channels.
-  const scale = span > 0 ? Math.min(1, (252 - base) / span) : 1;
+  const scale = span > 0 ? Math.min(1, (248 - base) / span) : 1;
   const fill =
     '#' +
     channels

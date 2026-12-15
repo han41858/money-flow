@@ -1,7 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Diagram } from '../../types/diagram';
-import { buildGraph, type FlowNode, type FlowEdge } from '../editor/graph';
-import { transferRoute } from '../edges/route';
+import {
+  buildGraph,
+  transferInputs,
+  type FlowNode,
+  type FlowEdge,
+} from '../editor/graph';
+import { layoutTransfers, type transferRoute } from '../edges/route';
 import type { Box } from '../edges/geometry';
 import type { NodeSizes, Group } from '../groups/geometry';
 import { groupAppearance } from '../groups/presentation';
@@ -68,6 +73,8 @@ function groupShape(group: Group, bounds: Bounds, measure: MeasureText) {
         rx={12}
         fill={fill}
         stroke={outline}
+        strokeWidth={1.5}
+        strokeDasharray="4 3"
       />
       <text
         x={x + 12}
@@ -113,13 +120,18 @@ function nodeShape(
   );
 }
 
-function edgeShape(flow: FlowEdge, bounds: Bounds, measure: MeasureText) {
+function edgeShape(
+  flow: FlowEdge,
+  route: ReturnType<typeof transferRoute>,
+  bounds: Bounds,
+  measure: MeasureText,
+) {
   const { color } = flow.data!;
   const {
     label: value,
     stroke,
     geometry: { body, shaft, arrow, x, y },
-  } = transferRoute(flow.data!);
+  } = route;
   bounds.path(body, stroke / 2);
   bounds.path(shaft, 0);
   bounds.path(arrow, 0);
@@ -141,17 +153,22 @@ function edgeShape(flow: FlowEdge, bounds: Bounds, measure: MeasureText) {
     ),
     label: (
       <g key={flow.id}>
+        <rect
+          x={x - width / 2 - 4}
+          y={y - 11}
+          width={width + 8}
+          height={22}
+          rx={4}
+          fill="#fff"
+          fillOpacity={0.92}
+        />
         <text
-          x={x}
+          x={x + (width - 4) / 2}
           y={y + 4}
-          textAnchor="middle"
+          textAnchor="end"
           fontSize={13}
           fontWeight={650}
           fill="#353a47"
-          stroke="white"
-          strokeWidth={3}
-          strokeLinejoin="round"
-          paintOrder="stroke fill"
         >
           {value}
         </text>
@@ -171,7 +188,10 @@ export function renderSvg(
   const groups = graph.groupNodes.map(({ data }) =>
     groupShape(data.group, bounds, measure),
   );
-  const edges = graph.edges.map((e) => edgeShape(e, bounds, measure));
+  const routes = layoutTransfers(transferInputs(graph, graph.cards, measure));
+  const edges = graph.edges.map((e) =>
+    edgeShape(e, routes.get(e.id)!, bounds, measure),
+  );
   const cards = graph.nodes.map((n) =>
     nodeShape(n, graph.cards.get(n.id)!, bounds, measure),
   );

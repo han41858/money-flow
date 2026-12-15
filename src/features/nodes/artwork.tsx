@@ -38,7 +38,7 @@ export function NodeArtwork({
   x = 0,
   y = 0,
 }: Props) {
-  const { cardFill, Icon } = data.appearance;
+  const { cardFill, cardStroke, Icon } = data.appearance;
   const { width, height } = size;
   const showTotals = !decorative && data.totals.length > 0;
   const priority = data.node.type === 'card' ? data.node.priority : undefined;
@@ -60,7 +60,15 @@ export function NodeArtwork({
             undefined
       }
     >
-      <rect width={width} height={height} rx={8} fill={cardFill} />
+      <rect
+        x={0.5}
+        y={0.5}
+        width={width - 1}
+        height={height - 1}
+        rx={8}
+        fill={cardFill}
+        stroke={cardStroke}
+      />
       {!hideIcon && (
         <Icon
           x={9}
@@ -88,7 +96,7 @@ export function NodeArtwork({
             cx={priorityBadge.center}
             cy={priorityBadge.center}
             r={priorityBadge.radius}
-            fill="#f59e0b"
+            fill="#243b64"
             stroke="#fff"
             strokeWidth={priorityBadge.strokeWidth}
           />
@@ -99,7 +107,7 @@ export function NodeArtwork({
             dominantBaseline="central"
             fontSize={11}
             fontWeight={700}
-            fill="#1c2029"
+            fill="#fff"
           >
             {priority}
           </text>

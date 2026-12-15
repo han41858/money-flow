@@ -21,13 +21,14 @@ test('새 그룹을 연속 추가하면 서로 다른 파스텔 배경을 사용
   await openAuthenticated(page);
   await page.getByRole('button', { name: '새로 만들기' }).click();
   const palette = ['#e4f2e7', '#e4effa', '#f7e5ee', '#f8f2e4'];
+  const fills = ['#f1f8f3', '#f1f5f8', '#f8f1f5', '#f8f6f1'];
   for (const [index, fill] of palette.entries()) {
     await page.getByRole('button', { name: '그룹 추가' }).click();
     await expect(region(page, '새 그룹')).toHaveCount(index + 1);
     await expect.soft(page.getByLabel('배경색')).toHaveValue(fill);
     await expect
       .soft(page.locator('.group-region.active'))
-      .toHaveCSS('background-color', cssColor(fill));
+      .toHaveCSS('background-color', cssColor(fills[index]));
   }
 });
 
@@ -53,7 +54,7 @@ test('기존 중첩 그룹의 배경이 편집·공유 화면과 SVG·PNG에서 
       height: 200,
     },
   ];
-  const fills = ['#e4ecfc', '#fce4f0'];
+  const fills = ['#f1f3f8', '#f8f1f4'];
   const account = example.nodes.find((node) => node.type === 'account')!;
   await openExample(page, {
     ...example,

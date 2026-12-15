@@ -39,9 +39,11 @@ test.each([
     new Map([[node.id, { width: 300, height: 40 }]]),
   ]) {
     const svg = renderSvg(diagram, sizes);
-    const card = svg.match(/<rect width="(\d+)" height="40" rx="8"/);
+    const card = svg.match(
+      /<rect x="0.5" y="0.5" width="(\d+)" height="39" rx="8"/,
+    );
     expect(card).not.toBeNull();
-    expect(Number(card?.[1])).toBeLessThanOrEqual(240);
+    expect(Number(card?.[1]) + 1).toBeLessThanOrEqual(240);
     const label = svg.match(/<text\b[^>]*>([^<]+)<\/text>/)?.[1];
     expect(label).toMatch(/^.+…$/);
     expect(name.startsWith(label?.slice(0, -1) ?? '')).toBe(true);
@@ -92,7 +94,7 @@ test('우선순위 배지는 SVG와 썸네일 경계에 흰 테두리까지 포�
     expect(svg).toContain('viewBox="-518 -648 279 129"');
     expect(svg).toContain('overflow="visible"');
     expect(svg).toContain('class="node-priority-badge"');
-    expect(svg).toContain('fill="#f59e0b" stroke="#fff" stroke-width="2"');
+    expect(svg).toContain('fill="#243b64" stroke="#fff" stroke-width="2"');
     expect(svg).toContain('>9</text>');
   }
   const unranked = {

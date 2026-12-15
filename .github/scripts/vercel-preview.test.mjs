@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  confirmedVercelUrl,
   eligiblePreview,
   findVercelProject,
   previewCandidates,
@@ -170,14 +171,18 @@ test('VERCEL_TOKEN이 접근할 수 있는 범위에서 저장소에 연결된 �
 test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 재사용한다', async () => {
   const deployment = {
     id: 3,
+    creator: { login: 'github-actions[bot]' },
+    payload: { vercelProjectId: 'prj_flow' },
     sha: 'current',
     description: previewDescription,
     environment: previewEnvironment,
   };
-  const url = 'https://money-flow-preview.example.com/';
+  const url = 'https://money-flow-preview.vercel.app/';
   let deployments = [
     { ...deployment, id: 1, sha: 'obsolete' },
     { ...deployment, id: 2, environment: 'Production' },
+    { ...deployment, id: 5, payload: { vercelProjectId: 'prj_other' } },
+    { ...deployment, id: 6, creator: { login: 'someone' } },
   ];
   let status;
   const github = {
@@ -196,7 +201,14 @@ test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 
           assert.equal(deployment_id, 3);
           return {
             data: status
-              ? [status, { state: 'success', environment_url: url }]
+              ? [
+                  status,
+                  {
+                    state: 'success',
+                    creator: deployment.creator,
+                    environment_url: url,
+                  },
+                ]
               : [],
           };
         },
@@ -204,15 +216,34 @@ test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 
     },
   };
 
-  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  assert.equal(
+    await publishedPreview(github, repo, 'current', 'prj_flow'),
+    null,
+  );
   deployments = [deployment, ...deployments];
-  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  assert.equal(
+    await publishedPreview(github, repo, 'current', 'prj_flow'),
+    null,
+  );
   status = { state: 'failure' };
-  assert.equal(await publishedPreview(github, repo, 'current'), null);
-  status = { state: 'success', environment_url: 'http://example.com/' };
-  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  assert.equal(
+    await publishedPreview(github, repo, 'current', 'prj_flow'),
+    null,
+  );
+  status = {
+    state: 'success',
+    creator: deployment.creator,
+    environment_url: 'http://example.com/',
+  };
+  assert.equal(
+    await publishedPreview(github, repo, 'current', 'prj_flow'),
+    null,
+  );
   status.environment_url = url;
-  assert.equal(await publishedPreview(github, repo, 'current'), url);
+  assert.equal(
+    await publishedPreview(github, repo, 'current', 'prj_flow'),
+    url,
+  );
 
   // A failed redeployment of this HEAD supersedes its earlier success.
   const newer = { ...deployment, id: 4 };
@@ -224,10 +255,46 @@ test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 
       data: [
         deployment_id === newer.id
           ? { state: 'failure' }
-          : { state: 'success', environment_url: url },
+          : {
+              state: 'success',
+              creator: deployment.creator,
+              environment_url: url,
+            },
       ],
     };
   };
-  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  assert.equal(
+    await publishedPreview(github, repo, 'current', 'prj_flow'),
+    null,
+  );
   assert.deepEqual(checked, [newer.id]);
+});
+
+test('Vercel의 성공 응답이 프로젝트, 저장소, 커밋과 프리뷰 유형에 일치해야 한다', () => {
+  const expected = { projectId: 'prj_flow', repoId: 42, sha: 'current' };
+  const ready = {
+    projectId: 'prj_flow',
+    target: null,
+    readyState: 'READY',
+    gitSource: { type: 'github', repoId: 42, sha: 'current' },
+    url: 'money-flow-abcdef-owner.vercel.app',
+  };
+  assert.equal(
+    confirmedVercelUrl(ready, expected),
+    'https://money-flow-abcdef-owner.vercel.app/',
+  );
+  for (const mismatch of [
+    { projectId: 'prj_other' },
+    { target: 'production' },
+    { readyState: 'BUILDING' },
+    { gitSource: { ...ready.gitSource, repoId: 43 } },
+    { gitSource: { ...ready.gitSource, sha: 'previous' } },
+    { url: 'money-flow.vercel.app.example.com' },
+    { url: 'money-flow.vercel.app/path' },
+  ]) {
+    assert.throws(
+      () => confirmedVercelUrl({ ...ready, ...mismatch }, expected),
+      /does not match/,
+    );
+  }
 });

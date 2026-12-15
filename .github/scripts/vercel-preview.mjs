@@ -2,7 +2,27 @@ const label = 'preview';
 export const previewEnvironment = 'Preview';
 export const previewDescription = 'Money Flow label-gated Vercel preview';
 
-export async function publishedPreview(github, repo, sha) {
+const vercelHostname = /^[a-z0-9-]+\.vercel\.app$/i;
+
+export function confirmedVercelUrl(deployment, { projectId, repoId, sha }) {
+  if (
+    deployment.readyState !== 'READY' ||
+    (deployment.target != null && deployment.target !== 'preview') ||
+    deployment.projectId !== projectId ||
+    deployment.gitSource?.type !== 'github' ||
+    String(deployment.gitSource.repoId) !== String(repoId) ||
+    deployment.gitSource.sha !== sha ||
+    typeof deployment.url !== 'string' ||
+    !vercelHostname.test(deployment.url)
+  ) {
+    throw new Error(
+      'Vercel preview does not match the expected project and commit.',
+    );
+  }
+  return new URL(`https://${deployment.url}`).href;
+}
+
+export async function publishedPreview(github, repo, sha, projectId) {
   const deployments = await github.paginate(github.rest.repos.listDeployments, {
     ...repo,
     sha,
@@ -12,7 +32,9 @@ export async function publishedPreview(github, repo, sha) {
     (item) =>
       item.sha === sha &&
       item.environment === previewEnvironment &&
-      item.description === previewDescription,
+      item.description === previewDescription &&
+      item.creator?.login === 'github-actions[bot]' &&
+      item.payload?.vercelProjectId === projectId,
   );
   if (!deployment) return null;
 
@@ -23,10 +45,25 @@ export async function publishedPreview(github, repo, sha) {
     deployment_id: deployment.id,
     per_page: 1,
   });
-  if (status?.state !== 'success' || !status.environment_url) return null;
+  if (
+    status?.state !== 'success' ||
+    status.creator?.login !== 'github-actions[bot]' ||
+    !status.environment_url
+  )
+    return null;
 
   const url = URL.parse(status.environment_url);
-  if (!url || url.protocol !== 'https:' || url.username || url.password)
+  if (
+    !url ||
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.port ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash ||
+    !vercelHostname.test(url.hostname)
+  )
     return null;
   return url.href;
 }
@@ -124,7 +161,9 @@ export async function previewCandidates(github, context) {
 export async function findVercelProject(api, name, repoId) {
   const path = `/v9/projects/${encodeURIComponent(name)}`;
   const linked = (project) =>
-    project?.link?.type === 'github' &&
+    typeof project?.id === 'string' &&
+    project.id.startsWith('prj_') &&
+    project.link?.type === 'github' &&
     String(project.link.repoId) === String(repoId);
 
   const personal = await api(path, null);

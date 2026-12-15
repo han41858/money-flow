@@ -6,6 +6,7 @@ run-name: >-
       (github.event_name == 'issues' && github.event.action == 'reopened' && format('상태 동기화 · 이슈 #{0}', github.event.issue.number)) ||
       (github.event_name == 'workflow_run' && format('CI 후 완료 처리 · {0}', github.event.workflow_run.head_branch)) ||
       format('{0} · 이슈 #{1}',
+        inputs.phase == 'reconcile' && '누락된 완료 처리' ||
         inputs.phase == 'complete' && '완료 처리' ||
         inputs.phase == 'review' && '리뷰 재개' ||
         inputs.phase == 'restart' && '개발 재시작' ||
@@ -33,15 +34,15 @@ on:
         description: '실행할 자동 개발 단계'
         type: choice
         default: complete
-        options: [complete, review, restart, dependency, refresh, sync]
+        options: [complete, review, restart, dependency, refresh, sync, reconcile]
       expected_run:
-        description: '현재 중단 기록의 실행 ID (restart 또는 refresh)'
+        description: '현재 기록의 실행 ID (restart, refresh 또는 reconcile)'
         type: string
       restart_sources:
         description: '재시작 참고 파일 (최대 6개, 쉼표로 구분한 경로 또는 경로:줄번호)'
         type: string
       expected_head:
-        description: '충돌을 수동 해결한 PR의 정확한 HEAD SHA (review 전용)'
+        description: '현재 PR의 정확한 HEAD SHA (review 또는 reconcile)'
         type: string
 
 permissions: {}
@@ -106,7 +107,7 @@ jobs:
       github.repository == 'han41858/money-flow' &&
       github.event.repository.default_branch == 'main' &&
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && (inputs.phase == 'complete' || inputs.phase == 'refresh')) ||
+      ((github.event_name == 'workflow_dispatch' && (inputs.phase == 'complete' || inputs.phase == 'refresh' || inputs.phase == 'reconcile')) ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
         github.event.workflow_run.head_repository.full_name == github.repository) ||
        needs.develop.outputs.ready == 'true')

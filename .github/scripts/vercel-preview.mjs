@@ -1,4 +1,35 @@
 const label = 'preview';
+export const previewEnvironment = 'Preview';
+export const previewDescription = 'Money Flow label-gated Vercel preview';
+
+export async function publishedPreview(github, repo, sha) {
+  const deployments = await github.paginate(github.rest.repos.listDeployments, {
+    ...repo,
+    sha,
+    environment: previewEnvironment,
+  });
+  const deployment = deployments.find(
+    (item) =>
+      item.sha === sha &&
+      item.environment === previewEnvironment &&
+      item.description === previewDescription,
+  );
+  if (!deployment) return null;
+
+  const {
+    data: [status],
+  } = await github.rest.repos.listDeploymentStatuses({
+    ...repo,
+    deployment_id: deployment.id,
+    per_page: 1,
+  });
+  if (status?.state !== 'success' || !status.environment_url) return null;
+
+  const url = URL.parse(status.environment_url);
+  if (!url || url.protocol !== 'https:' || url.username || url.password)
+    return null;
+  return url.href;
+}
 
 const linkedPulls =
   'query($owner: String!, $repo: String!, $number: Int!, $cursor: String) { repository(owner: $owner, name: $repo) { issue(number: $number) { closedByPullRequestsReferences(first: 50, after: $cursor) { nodes { number repository { nameWithOwner } } pageInfo { hasNextPage endCursor } } } } }';

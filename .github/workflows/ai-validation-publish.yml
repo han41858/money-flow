@@ -45,7 +45,13 @@ jobs:
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$GITHUB_SHA"
-          docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' >> "$GITHUB_STEP_SUMMARY"
+          digest="$(docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}')"
+          if [[ "$digest" != "$IMAGE"@sha256:* ]]; then
+            echo '::error::게시한 이미지의 digest를 확인하지 못했습니다.'
+            exit 1
+          fi
+          printf '%s\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
+          printf '::notice::%s\n' "$digest"
 
   check-environment:
     name: 공통 엔진 보호 환경 확인

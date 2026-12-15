@@ -12,14 +12,12 @@ stage=$1
 shift
 case "$stage" in
   format)
-    ln -s /opt/money-flow/node_modules node_modules
-    trap 'rm node_modules' EXIT
-    pnpm exec prettier --write --ignore-unknown -- "$@"
+    /opt/money-flow/node_modules/.bin/prettier --write --ignore-unknown -- "$@"
     ;;
   static|browser)
     # Vite and Vitest create temporary bundles and caches under node_modules.
     cp -R /opt/money-flow/node_modules .
-    node .github/scripts/verification.mjs "$stage"
+    npm_config_verify_deps_before_run=ignore node .github/scripts/verification.mjs "$stage"
     ;;
   firestore)
     ln -s /opt/money-flow/node_modules node_modules

@@ -73,6 +73,30 @@ export async function recoveryCandidate(gh, issue, state) {
   return Boolean((await currentCompletionCI(gh, state))?.passed);
 }
 
+export const recoveryBaseChangedMessage =
+  '독립 대조 뒤 main이 변경되어 누락된 완료 처리를 중단했습니다. ' +
+  '이 복구 경로는 모델 호출과 기준 갱신을 하지 않으므로 다음 예약 대조에서도 다시 요청하지 않습니다. ' +
+  '저장소 관리자가 main의 **AI 자동 개발**을 이 이슈 번호와 `phase: complete`로 실행하면 ' +
+  '기존 완료 단계가 최신 main 반영·재검증 뒤 병합과 이슈 종료를 이어갑니다.';
+
+// Runs the existing completion once. A base change after the read-only check
+// is recorded on the issue with the manual resume path instead of refreshing.
+export async function runRecovery({ gh, state, complete, baseChanged }) {
+  try {
+    return { completed: await complete() };
+  } catch (error) {
+    if (!baseChanged(error)) throw error;
+    await gh.record(
+      state,
+      state.status,
+      recoveryBaseChangedMessage,
+      state.code,
+      { cause: 'base_changed' },
+    );
+    return { baseChanged: true };
+  }
+}
+
 export function relatedRun(run, issue) {
   if (
     run.head_repository?.full_name !== repository ||
@@ -147,11 +171,9 @@ export async function reconcile(gh, now = Date.now()) {
   const issues = (
     await Promise.all(
       approvalLabels.flatMap((label) =>
-        [
-          'state=open',
-          `state=closed&since=${encodeURIComponent(recent)}`,
-        ].map((query) =>
-          gh.pages(`/issues?${query}&labels=${encodeURIComponent(label)}`),
+        ['state=open', `state=closed&since=${encodeURIComponent(recent)}`].map(
+          (query) =>
+            gh.pages(`/issues?${query}&labels=${encodeURIComponent(label)}`),
         ),
       ),
     )

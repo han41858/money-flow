@@ -1,4 +1,4 @@
-import { recoveryCandidate, recoveryLimit } from './reconcile.mjs';
+import { recoveryCandidate, recoveryLimit, runRecovery } from './reconcile.mjs';
 import { createModelUsageTracker } from './model-usage.mjs';
 import { workflowSummary } from './progress.mjs';
 import { reviewFindingSections } from './model-results.mjs';
@@ -1180,21 +1180,28 @@ async function main() {
       state.code,
     );
     // Do not refresh the base or call a model in this recovery path.
-    try {
-      const completed = await createCompletion({
-        gh,
-        state,
-        issueNumber,
-        token: env.GH_TOKEN,
-        guard,
-        assertApproval,
-      }).complete();
-      if (completed)
-        appendFileSync(env.GITHUB_OUTPUT, `completed_issue=${completed}\n`);
-    } catch (error) {
-      if (!(error instanceof BaseChanged)) throw error;
-      workflowOutcome = '대조 후 main이 변경되어 기존 기준 갱신 절차로 인계';
-    }
+    const recovery = await runRecovery({
+      gh,
+      state,
+      baseChanged: (error) => error instanceof BaseChanged,
+      complete: () =>
+        createCompletion({
+          gh,
+          state,
+          issueNumber,
+          token: env.GH_TOKEN,
+          guard,
+          assertApproval,
+        }).complete(),
+    });
+    if (recovery.baseChanged)
+      workflowOutcome =
+        '대조 후 main이 변경되어 중단 · 이슈에 phase: complete 재개 안내 기록';
+    if (recovery.completed)
+      appendFileSync(
+        env.GITHUB_OUTPUT,
+        `completed_issue=${recovery.completed}\n`,
+      );
     return;
   }
   const completed = await completeMergeTurn();

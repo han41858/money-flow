@@ -34,7 +34,8 @@ on:
         description: '실행할 자동 개발 단계'
         type: choice
         default: complete
-        options: [complete, review, restart, dependency, refresh, sync, reconcile]
+        options:
+          [complete, review, restart, dependency, refresh, sync, reconcile]
       expected_run:
         description: '현재 기록의 실행 ID (restart, refresh 또는 reconcile)'
         type: string

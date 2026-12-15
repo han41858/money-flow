@@ -6,6 +6,7 @@ import {
   reconcile,
   recoveryCandidate,
   relatedRun,
+  runRecovery,
 } from './reconcile.mjs';
 
 const now = Date.parse('2026-12-15T00:00:00Z');
@@ -179,6 +180,71 @@ test('이미 머지된 동일 HEAD는 기준 이동과 무관하게 종료 단�
       { ...issue, state: 'closed', state_reason: 'completed' },
       { ...state, status: 'merged' },
     ),
+  );
+});
+
+test('대조와 완료 사이에 main이 바뀌면 모델 호출 없이 중단 사유와 수동 재개 경로를 기록한다', async () => {
+  let currentBase = base;
+  const { gh, writes } = fixture();
+  gh.ref = async (ref) => (ref === 'main' ? currentBase : head);
+  const records = [];
+  gh.record = async (...args) => records.push(args);
+  await reconcile(gh, now);
+  assert.equal(writes.length, 1);
+
+  // main moves after the scheduled check but before the completion guard.
+  currentBase = 'c'.repeat(40);
+  class BaseMoved extends Error {}
+  const recovering = { ...state, reconcileAttempts: 1 };
+  const result = await runRecovery({
+    gh,
+    state: recovering,
+    baseChanged: (error) => error instanceof BaseMoved,
+    complete: async () => {
+      if ((await gh.ref('main')) !== recovering.base) throw new BaseMoved();
+      assert.fail('기준이 바뀐 PR을 병합하면 안 됩니다.');
+    },
+  });
+  assert.deepEqual(result, { baseChanged: true });
+  assert.equal(records.length, 1);
+  const [recorded, status, message, code, options] = records[0];
+  assert.equal(recorded, recovering);
+  assert.equal(status, 'waiting_ci');
+  assert.equal(code, state.code);
+  assert.deepEqual(options, { cause: 'base_changed' });
+  assert.match(message, /main이 변경/);
+  assert.match(message, /모델 호출과 기준 갱신을 하지 않/);
+  assert.match(message, /`phase: complete`/);
+  assert.equal(writes.length, 1);
+
+  // The next scheduled check skips the stale base and leaves the manual path.
+  assert.equal(await recoveryCandidate(gh, issue, recovering), false);
+  await reconcile(gh, now);
+  assert.equal(writes.length, 1);
+});
+
+test('기준 변경이 아닌 완료 오류는 기록하지 않고 기존 중단 처리로 넘긴다', async () => {
+  const records = [];
+  await assert.rejects(
+    runRecovery({
+      gh: { record: async (...args) => records.push(args) },
+      state: { ...state },
+      baseChanged: () => false,
+      complete: async () => {
+        throw new Error('병합 실패');
+      },
+    }),
+    /병합 실패/,
+  );
+  assert.deepEqual(records, []);
+  assert.deepEqual(
+    await runRecovery({
+      gh: {},
+      state,
+      baseChanged: () => false,
+      complete: async () => 10,
+    }),
+    { completed: 10 },
   );
 });
 

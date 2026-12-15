@@ -464,6 +464,25 @@ export function createGitHub({
       if (!['write', 'maintain', 'admin'].includes(result.permission))
         throw new Stop('이슈 자동화 실행 권한을 확인할 수 없습니다.');
     },
+    async assertPublicationAccess() {
+      // Verify the actual publication credential, not the runner's GH_TOKEN.
+      if (!publishToken) throw new Stop('AI_AUTOMATION_TOKEN이 필요합니다.');
+      const options = { publish: true };
+      const target = await repo('', options);
+      if (
+        target.full_name !== repository ||
+        target.default_branch !== baseBranch ||
+        target.permissions?.push !== true
+      )
+        throw new Stop('게시 토큰의 대상 저장소 및 쓰기 권한을 확인하세요.');
+      const branch = await repo(`/branches/${baseBranch}`, options);
+      if (!/^[a-f0-9]{40}$/.test(branch.commit?.sha ?? ''))
+        throw new Stop('게시 토큰으로 기준 브랜치를 확인할 수 없습니다.');
+      const pulls = await repo('/pulls?state=open&per_page=1', options);
+      if (!Array.isArray(pulls))
+        throw new Stop('게시 토큰으로 PR 조회 권한을 확인할 수 없습니다.');
+      // This does not prove write authorization under branch protection.
+    },
     async assertEnvironment() {
       const path = '/environments/ai-development';
       const environment = await repo(path);

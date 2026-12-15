@@ -1,3 +1,4 @@
+import { recheckRecovery, recoveryLimit, runRecovery } from './reconcile.mjs';
 import { createModelUsageTracker } from './model-usage.mjs';
 import { workflowSummary } from './progress.mjs';
 import { reviewFindingSections } from './model-results.mjs';
@@ -410,6 +411,8 @@ async function develop() {
     '개발 도구를 설치합니다.',
     'initialization',
   );
+  initializationStage = '게시 토큰 권한 확인';
+  await gh.assertPublicationAccess();
   initializationStage = '의존성 설치';
   installTrustedFormattingTools();
   initializationStage = '개발 환경 확인';
@@ -885,6 +888,7 @@ async function resumeReview({ atMergeTurn = false } = {}) {
     run: Number(env.GITHUB_RUN_ID),
   };
   await guard({ allowBaseChange: true });
+  await gh.assertPublicationAccess();
   reviewResumeStarted = true;
   const { createModels } = await import('./models.mjs');
   const { snapshot } = await import('./workspace.mjs');
@@ -1129,7 +1133,7 @@ async function main() {
   const schedulerDispatch =
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
     event.sender.login === 'github-actions[bot]' &&
-    (['dependency', 'refresh'].includes(event.inputs?.phase) ||
+    (['dependency', 'refresh', 'reconcile'].includes(event.inputs?.phase) ||
       (event.inputs?.phase === 'review' && Boolean(event.inputs.expected_run)));
   if (!schedulerDispatch && !ciEvent)
     await gh.assertMaintainer(event.sender.login);
@@ -1153,6 +1157,58 @@ async function main() {
       assertApproval,
     }).syncManualMerge();
     await syncClosedIssue(gh, await gh.state(issueNumber), issueNumber);
+    return;
+  }
+  if (event.inputs?.phase === 'reconcile') {
+    if (
+      !state ||
+      String(state.run) !== event.inputs.expected_run ||
+      state.head !== event.inputs.expected_head ||
+      (state.reconcileAttempts ?? 0) >= recoveryLimit
+    ) {
+      workflowOutcome = '누락된 완료 처리의 현재 조건이 달라져 건너뜀';
+      return;
+    }
+    const status = await recheckRecovery(gh, await gh.repo(issuePath), state);
+    const baseChangedOutcome =
+      '대조 후 main이 변경되어 중단 · 이슈에 phase: complete 재개 안내 기록';
+    if (status !== 'ready') {
+      workflowOutcome =
+        status === 'base_changed'
+          ? baseChangedOutcome
+          : '누락된 완료 처리의 현재 조건이 달라져 건너뜀';
+      return;
+    }
+    await gh.assertEnvironment();
+    await gh.assertPublicationAccess();
+    state.reconcileAttempts = (state.reconcileAttempts ?? 0) + 1;
+    await gh.record(
+      state,
+      state.status,
+      '독립 대조에서 누락된 완료 처리를 재개합니다.',
+      state.code,
+    );
+    // Do not refresh the base or call a model in this recovery path.
+    const recovery = await runRecovery({
+      gh,
+      state,
+      baseChanged: (error) => error instanceof BaseChanged,
+      complete: () =>
+        createCompletion({
+          gh,
+          state,
+          issueNumber,
+          token: env.GH_TOKEN,
+          guard,
+          assertApproval,
+        }).complete(),
+    });
+    if (recovery.baseChanged) workflowOutcome = baseChangedOutcome;
+    if (recovery.completed)
+      appendFileSync(
+        env.GITHUB_OUTPUT,
+        `completed_issue=${recovery.completed}\n`,
+      );
     return;
   }
   const completed = await completeMergeTurn();

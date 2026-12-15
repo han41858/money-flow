@@ -113,7 +113,7 @@ export function readyToComplete(state, run) {
   );
 }
 
-export async function trustedCI(gh, state) {
+export async function currentCompletionCI(gh, state) {
   const query = new URLSearchParams({
     event: 'pull_request',
     head_sha: state.head,
@@ -126,9 +126,21 @@ export async function trustedCI(gh, state) {
   const jobs = await gh.repo(
     `/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
   );
-  const verify = jobs.jobs.find(({ name }) => name === requiredCheck);
-  if (run.conclusion === 'success' && verify?.conclusion === 'success')
-    return run;
+  const checks = jobs.jobs.filter(({ name }) => name === requiredCheck);
+  return {
+    run,
+    passed:
+      run.conclusion === 'success' &&
+      checks.length === 1 &&
+      checks[0].conclusion === 'success',
+  };
+}
+
+export async function trustedCI(gh, state) {
+  const result = await currentCompletionCI(gh, state);
+  if (!result) return null;
+  const { run, passed } = result;
+  if (passed) return run;
   await gh.record(
     state,
     'ci_failed',

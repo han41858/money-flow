@@ -4,6 +4,9 @@ import {
   eligiblePreview,
   findVercelProject,
   previewCandidates,
+  publishedPreview,
+  previewDescription,
+  previewEnvironment,
 } from './vercel-preview.mjs';
 
 const repo = { owner: 'owner', repo: 'project' };
@@ -162,4 +165,52 @@ test('VERCEL_TOKEN이 접근할 수 있는 범위에서 저장소에 연결된 �
     findVercelProject(async () => null, 'money-flow', 42),
     /linked to this repository/,
   );
+});
+
+test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 재사용한다', async () => {
+  const deployment = {
+    id: 3,
+    sha: 'current',
+    description: previewDescription,
+    environment: previewEnvironment,
+  };
+  const url = 'https://money-flow-preview.example.com/';
+  let deployments = [
+    { ...deployment, id: 1, sha: 'obsolete' },
+    { ...deployment, id: 2, environment: 'Production' },
+  ];
+  let status;
+  const github = {
+    paginate: async (_, query) => {
+      assert.deepEqual(query, {
+        ...repo,
+        environment: previewEnvironment,
+        sha: 'current',
+      });
+      return deployments;
+    },
+    rest: {
+      repos: {
+        listDeployments: () => {},
+        listDeploymentStatuses: async ({ deployment_id }) => {
+          assert.equal(deployment_id, 3);
+          return {
+            data: status
+              ? [status, { state: 'success', environment_url: url }]
+              : [],
+          };
+        },
+      },
+    },
+  };
+
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  deployments = [deployment, ...deployments];
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  status = { state: 'failure' };
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  status = { state: 'success', environment_url: 'http://example.com/' };
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
+  status.environment_url = url;
+  assert.equal(await publishedPreview(github, repo, 'current'), url);
 });

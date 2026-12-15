@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+for file in package.json pnpm-lock.yaml pnpm-workspace.yaml; do
+  if ! cmp -s "$file" "/opt/money-flow/$file"; then
+    echo "Validation image dependency inputs differ: $file" >&2
+    exit 1
+  fi
+done
+
+stage=$1
+shift
+case "$stage" in
+  format)
+    /opt/money-flow/node_modules/.bin/prettier --write --ignore-unknown -- "$@"
+    ;;
+  static|browser)
+    # Keep executables on the image filesystem, not the engine's noexec tmpfs.
+    # Vite and Vitest can still write caches in the candidate's node_modules.
+    mkdir node_modules
+    for entry in /opt/money-flow/node_modules/* /opt/money-flow/node_modules/.bin /opt/money-flow/node_modules/.pnpm; do
+      ln -s "$entry" node_modules/
+    done
+    # The image already contains dependencies for the verified lockfile.
+    export pnpm_config_verify_deps_before_run=""
+    if [ "$stage" = browser ]; then
+      # Each engine stage starts from a fresh snapshot without dist/.
+      pnpm build:bundle
+    fi
+    node .github/scripts/verification.mjs "$stage"
+    ;;
+  firestore)
+    ln -s /opt/money-flow/node_modules node_modules
+    node --input-type=module -e '
+      import { execFileSync } from "node:child_process";
+      import { firestoreArgs } from "/opt/money-flow/verification.mjs";
+      execFileSync("firebase", firestoreArgs, { stdio: "inherit" });
+    '
+    ;;
+  *) echo "Unknown validation stage: $stage" >&2; exit 2 ;;
+esac

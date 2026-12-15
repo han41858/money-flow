@@ -17,7 +17,12 @@ case "$stage" in
   static|browser)
     # Vite and Vitest create temporary bundles and caches under node_modules.
     cp -R /opt/money-flow/node_modules .
-    npm_config_verify_deps_before_run=ignore node .github/scripts/verification.mjs "$stage"
+    export npm_config_verify_deps_before_run=ignore
+    if [ "$stage" = browser ]; then
+      # Each engine stage starts from a fresh snapshot without dist/.
+      pnpm build:bundle
+    fi
+    node .github/scripts/verification.mjs "$stage"
     ;;
   firestore)
     ln -s /opt/money-flow/node_modules node_modules

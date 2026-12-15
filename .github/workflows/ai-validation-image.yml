@@ -37,13 +37,28 @@ jobs:
             --env HOME=/tmp --workdir /candidate --entrypoint /bin/sh
           )
 
-          docker run "${isolation[@]}" \
+          run_check() {
+            local stage="$1" log reported
+            shift
+            log="$(mktemp)"
+            if "$@" 2>&1 | tee "$log"; then
+              return
+            fi
+            reported="$(tail -n 12 "$log")"
+            reported="${reported//\%/%25}"
+            reported="${reported//$'\r'/%0D}"
+            reported="${reported//$'\n'/%0A}"
+            printf '::error::%s 단계 실패%%0A%s\n' "$stage" "$reported"
+            return 1
+          }
+
+          run_check format docker run "${isolation[@]}" \
             --mount "type=bind,source=$candidate,target=/candidate" \
             money-flow-v2-validation -ec 'money-flow-check format README.md'
           cmp README.md "$candidate/README.md"
 
           for stage in static firestore browser; do
-            docker run "${isolation[@]}" \
+            run_check "$stage" docker run "${isolation[@]}" \
               --mount "type=bind,source=$candidate,target=/candidate,readonly" \
               money-flow-v2-validation -ec \
               'cp -R . /tmp/project; cd /tmp/project; money-flow-check "$1"' \

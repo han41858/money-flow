@@ -153,15 +153,6 @@ function edgeShape(
     ),
     label: (
       <g key={flow.id}>
-        <rect
-          x={x - width / 2 - 4}
-          y={y - 11}
-          width={width + 8}
-          height={22}
-          rx={4}
-          fill="#fff"
-          fillOpacity={0.92}
-        />
         <text
           x={x + (width - 4) / 2}
           y={y + 4}
@@ -169,6 +160,10 @@ function edgeShape(
           fontSize={13}
           fontWeight={650}
           fill="#353a47"
+          stroke="white"
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+          paintOrder="stroke"
         >
           {value}
         </text>

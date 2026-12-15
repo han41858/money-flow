@@ -79,7 +79,24 @@ test('음수 좌표에서 측정된 전체 노드와 40px 여백을 포함하고
   ).toBe(svg);
 });
 
-test('우선순위 배지는 SVG와 썸네일 경계에 흰 테두리까지 포함된다', () => {
+test('SVG와 썸네일의 연결선 금액에는 배경 없이 글자 윤곽만 표시한다', () => {
+  for (const target of [undefined, 480]) {
+    const svg = renderSvg(example, new Map(), undefined, target);
+    const labels = [
+      ...svg.matchAll(
+        /<g>(<rect[^>]*>)?(<text[^>]*fill="#353a47"[^>]*>[^<]+<\/text>)<\/g>/g,
+      ),
+    ];
+    expect(labels).toHaveLength(example.edges.length);
+    for (const [, background, text] of labels) {
+      expect(background).toBeUndefined();
+      expect(text).toContain('stroke="white"');
+      expect(text).toContain('paint-order="stroke"');
+    }
+  }
+});
+
+test('테두리 없는 우선순위 배지를 SVG와 썸네일 경계에 포함한다', () => {
   const node = {
     id: 'ranked',
     type: 'card' as const,
@@ -91,10 +108,13 @@ test('우선순위 배지는 SVG와 썸네일 경계에 흰 테두리까지 포�
   const sizes = new Map([[node.id, { width: 190, height: 40 }]]);
   for (const target of [undefined, 480]) {
     const svg = renderSvg(diagram, sizes, undefined, target);
-    expect(svg).toContain('viewBox="-518 -648 279 129"');
+    expect(svg).toContain('viewBox="-517 -647 278 128"');
     expect(svg).toContain('overflow="visible"');
-    expect(svg).toContain('class="node-priority-badge"');
-    expect(svg).toContain('fill="#243b64" stroke="#fff" stroke-width="2"');
+    const circle = svg.match(
+      /class="node-priority-badge"[^>]*>(<circle[^>]*>)/,
+    );
+    expect(circle?.[1]).toContain('fill="#b54808"');
+    expect(circle?.[1]).not.toContain('stroke=');
     expect(svg).toContain('>9</text>');
   }
   const unranked = {

@@ -17,6 +17,23 @@ async function moveOverlay(locator: Locator, x: number, y: number) {
   );
 }
 
+test('모바일에서 축소해도 그룹 안의 연결선 금액을 배경 없이 표시한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openExample(page, example, { x: -55, y: 100, zoom: 0.55 });
+  const label = page.getByRole('button', {
+    name: '1,280,000원 ~ 1,580,000원 금액 수정',
+  });
+  await expect(label).toBeInViewport({ ratio: 1 });
+  expect(
+    await label.evaluate((element) => element.getBoundingClientRect().width),
+  ).toBeLessThan(await label.evaluate((element) => element.clientWidth));
+  await expect(label).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(label).toHaveCSS('color', 'rgb(53, 58, 71)');
+  await expect(label).toHaveCSS('-webkit-text-stroke-width', '1.5px');
+});
+
 test('연결선 레이블에서 고정 금액과 범위를 직접 수정한다', async ({ page }) => {
   await openExample(page);
   const account = page.locator('[data-id="joint"]');
@@ -34,6 +51,10 @@ test('연결선 레이블에서 고정 금액과 범위를 직접 수정한다',
   await page.getByRole('button', { name: '3,200,000원 금액 수정' }).click();
   const input = page.getByRole('textbox', { name: '연결선 금액 (원)' });
   await expect(input).toHaveValue('3200000');
+  await expect(page.locator('.edge-amount-editor')).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)',
+  );
   expect(await input.evaluate((el) => el.clientWidth)).toBeLessThan(110);
   await input.fill('900000~800000');
   await input.press('Enter');
@@ -190,6 +211,7 @@ for (const [direction, y] of [
     } else {
       expect(box.y + box.height).toBeLessThan(arrow.y);
     }
+    await expect(label).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   });
 
 test('노드와 겹치는 연결선 금액을 열고 저장할 수 있다', async ({ page }) => {

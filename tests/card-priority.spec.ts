@@ -43,8 +43,8 @@ for (const width of [390, 1440]) {
     await expect(badge(0)).toBeVisible();
 
     const circle = badge(0).locator('circle');
-    await expect(circle).toHaveAttribute('fill', '#243b64');
-    await expect(circle).toHaveAttribute('stroke', '#fff');
+    await expect(circle).toHaveCSS('stroke', 'none');
+    await expect(circle).toHaveAttribute('fill', '#b54808');
     await expect(badge(0).locator('text')).toHaveAttribute('fill', '#fff');
     const nodeBox = (await card(0).boundingBox())!;
     const badgeBox = (await circle.boundingBox())!;

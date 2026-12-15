@@ -4,7 +4,8 @@ import { createGitHub, fingerprint, repository } from './github.mjs';
 import {
   mayDispatch,
   reconcile,
-  recoveryCandidate,
+  recheckRecovery,
+  recoveryStatus,
   relatedRun,
   runRecovery,
 } from './reconcile.mjs';
@@ -98,7 +99,7 @@ function fixture({
 
 test('현재 승인·HEAD·기준과 최신 필수 CI를 대조한 완료만 재요청한다', async () => {
   const { gh, writes } = fixture();
-  assert(await recoveryCandidate(gh, issue, state));
+  assert.equal(await recoveryStatus(gh, issue, state), 'ready');
   await reconcile(gh, now);
   assert.deepEqual(writes, [
     {
@@ -127,22 +128,19 @@ test('중단·사람 확인·CI 실패·완료·한도 초과 상태에서 자�
     'reviewing',
     'developing',
   ]) {
-    assert.equal(
-      await recoveryCandidate(gh, issue, { ...state, status }),
-      false,
-    );
+    assert.equal(await recoveryStatus(gh, issue, { ...state, status }), 'skip');
   }
   assert.equal(
-    await recoveryCandidate(gh, issue, { ...state, reconcileAttempts: 2 }),
-    false,
+    await recoveryStatus(gh, issue, { ...state, reconcileAttempts: 2 }),
+    'skip',
   );
   assert.equal(
-    await recoveryCandidate(
+    await recoveryStatus(
       gh,
       { ...issue, labels: [...issue.labels, { name: 'ai:stop' }] },
       state,
     ),
-    false,
+    'skip',
   );
 });
 
@@ -174,13 +172,36 @@ test('이미 머지된 동일 HEAD는 기준 이동과 무관하게 종료 단�
     },
     currentBase: head,
   });
-  assert(
-    await recoveryCandidate(
+  assert.equal(
+    await recoveryStatus(
       gh,
       { ...issue, state: 'closed', state_reason: 'completed' },
       { ...state, status: 'merged' },
     ),
+    'ready',
   );
+});
+
+test('대기열에서 main이 바뀌면 수신 재검사에서 수동 재개 경로를 기록한다', async () => {
+  const { gh, writes } = fixture();
+  const records = [];
+  gh.record = async (...args) => records.push(args);
+  await reconcile(gh, now);
+  assert.equal(writes.length, 1);
+
+  gh.ref = async (ref) => (ref === 'main' ? 'c'.repeat(40) : head);
+  assert.equal(await recheckRecovery(gh, issue, state), 'base_changed');
+  assert.equal(records.length, 1);
+  assert.equal(records[0][1], 'waiting_ci');
+  assert.match(records[0][2], /`phase: complete`/);
+  assert.deepEqual(records[0][4], { cause: 'base_changed' });
+
+  await reconcile(gh, now);
+  assert.equal(writes.length, 1);
+
+  gh.ref = async () => 'c'.repeat(40);
+  assert.equal(await recheckRecovery(gh, issue, state), 'skip');
+  assert.equal(records.length, 1);
 });
 
 test('대조와 완료 사이에 main이 바뀌면 모델 호출 없이 중단 사유와 수동 재개 경로를 기록한다', async () => {
@@ -218,7 +239,7 @@ test('대조와 완료 사이에 main이 바뀌면 모델 호출 없이 중단 �
   assert.equal(writes.length, 1);
 
   // The next scheduled check skips the stale base and leaves the manual path.
-  assert.equal(await recoveryCandidate(gh, issue, recovering), false);
+  assert.equal(await recoveryStatus(gh, issue, recovering), 'base_changed');
   await reconcile(gh, now);
   assert.equal(writes.length, 1);
 });

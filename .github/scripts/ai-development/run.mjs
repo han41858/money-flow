@@ -1,4 +1,4 @@
-import { recoveryCandidate, recoveryLimit, runRecovery } from './reconcile.mjs';
+import { recheckRecovery, recoveryLimit, runRecovery } from './reconcile.mjs';
 import { createModelUsageTracker } from './model-usage.mjs';
 import { workflowSummary } from './progress.mjs';
 import { reviewFindingSections } from './model-results.mjs';
@@ -1164,10 +1164,19 @@ async function main() {
       !state ||
       String(state.run) !== event.inputs.expected_run ||
       state.head !== event.inputs.expected_head ||
-      (state.reconcileAttempts ?? 0) >= recoveryLimit ||
-      !(await recoveryCandidate(gh, await gh.repo(issuePath), state))
+      (state.reconcileAttempts ?? 0) >= recoveryLimit
     ) {
       workflowOutcome = '누락된 완료 처리의 현재 조건이 달라져 건너뜀';
+      return;
+    }
+    const status = await recheckRecovery(gh, await gh.repo(issuePath), state);
+    const baseChangedOutcome =
+      '대조 후 main이 변경되어 중단 · 이슈에 phase: complete 재개 안내 기록';
+    if (status !== 'ready') {
+      workflowOutcome =
+        status === 'base_changed'
+          ? baseChangedOutcome
+          : '누락된 완료 처리의 현재 조건이 달라져 건너뜀';
       return;
     }
     await gh.assertEnvironment();
@@ -1194,9 +1203,7 @@ async function main() {
           assertApproval,
         }).complete(),
     });
-    if (recovery.baseChanged)
-      workflowOutcome =
-        '대조 후 main이 변경되어 중단 · 이슈에 phase: complete 재개 안내 기록';
+    if (recovery.baseChanged) workflowOutcome = baseChangedOutcome;
     if (recovery.completed)
       appendFileSync(
         env.GITHUB_OUTPUT,

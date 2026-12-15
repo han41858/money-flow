@@ -22,7 +22,7 @@ const eligibleStatuses = new Set(['waiting_ci', 'merged']);
 
 // Read-only checks. The existing serialized completion job repeats all of
 // these and uses its normal protection, guard and exact-HEAD merge path.
-export async function recoveryCandidate(gh, issue, state) {
+export async function recoveryStatus(gh, issue, state) {
   if (
     issue.pull_request ||
     !state ||
@@ -47,30 +47,32 @@ export async function recoveryCandidate(gh, issue, state) {
     !authorized({ ...issue, state: 'open' }) ||
     fingerprint(issue) !== state.issueHash
   )
-    return false;
+    return 'skip';
   const approval = await gh.approval(issue.number);
   if (
     approval?.event !== 'labeled' ||
     approval.id !== state.approval ||
     !approval.actor?.login
   )
-    return false;
+    return 'skip';
   await gh.assertMaintainer(approval.actor.login);
   const pull = await gh.repo(`/pulls/${state.pr}`);
   assertPull(pull, state);
-  if (fingerprint(pull) !== state.pullHash) return false;
+  if (fingerprint(pull) !== state.pullHash) return 'skip';
   if (pull.merged) {
-    if (!(await mergedIntoMain(gh, pull.merge_commit_sha))) return false;
+    if (!(await mergedIntoMain(gh, pull.merge_commit_sha))) return 'skip';
   } else if (
     issue.state !== 'open' ||
     pull.state !== 'open' ||
     state.status === 'merged' ||
-    (await gh.ref(baseBranch)) !== state.base ||
     (await gh.ref(state.branch)) !== state.head
   ) {
-    return false;
+    return 'skip';
   }
-  return Boolean((await currentCompletionCI(gh, state))?.passed);
+  if (!(await currentCompletionCI(gh, state))?.passed) return 'skip';
+  if (!pull.merged && (await gh.ref(baseBranch)) !== state.base)
+    return 'base_changed';
+  return 'ready';
 }
 
 export const recoveryBaseChangedMessage =
@@ -79,6 +81,22 @@ export const recoveryBaseChangedMessage =
   '저장소 관리자가 main의 **AI 자동 개발**을 이 이슈 번호와 `phase: complete`로 실행하면 ' +
   '기존 완료 단계가 최신 main 반영·재검증 뒤 병합과 이슈 종료를 이어갑니다.';
 
+function recordRecoveryBaseChanged(gh, state) {
+  return gh.record(
+    state,
+    state.status,
+    recoveryBaseChangedMessage,
+    state.code,
+    { cause: 'base_changed' },
+  );
+}
+
+export async function recheckRecovery(gh, issue, state) {
+  const status = await recoveryStatus(gh, issue, state);
+  if (status === 'base_changed') await recordRecoveryBaseChanged(gh, state);
+  return status;
+}
+
 // Runs the existing completion once. A base change after the read-only check
 // is recorded on the issue with the manual resume path instead of refreshing.
 export async function runRecovery({ gh, state, complete, baseChanged }) {
@@ -86,13 +104,7 @@ export async function runRecovery({ gh, state, complete, baseChanged }) {
     return { completed: await complete() };
   } catch (error) {
     if (!baseChanged(error)) throw error;
-    await gh.record(
-      state,
-      state.status,
-      recoveryBaseChangedMessage,
-      state.code,
-      { cause: 'base_changed' },
-    );
+    await recordRecoveryBaseChanged(gh, state);
     return { baseChanged: true };
   }
 }
@@ -199,7 +211,7 @@ export async function reconcile(gh, now = Date.now()) {
         )
       )
         continue;
-      if (!(await recoveryCandidate(gh, issue, state))) continue;
+      if ((await recoveryStatus(gh, issue, state)) !== 'ready') continue;
       await gh.repo(`${workflow}/dispatches`, {
         method: 'POST',
         data: {

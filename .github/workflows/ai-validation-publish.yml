@@ -1,0 +1,89 @@
+name: AI 검증 이미지 게시
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 수행할 작업
+        type: choice
+        options: [publish, check-environment]
+        required: true
+
+permissions: {}
+
+jobs:
+  publish:
+    name: 검증 이미지 빌드 및 게시
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: ai-validation-image-publish
+      cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/han41858/money-flow-ai-validation
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: 이미지 빌드
+        timeout-minutes: 12
+        run: |
+          docker build -f .github/ai-validation/Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$IMAGE:$GITHUB_SHA" .
+      - name: 게시할 이미지 오프라인 검증
+        timeout-minutes: 15
+        run: bash .github/ai-validation/smoke.sh "$IMAGE:$GITHUB_SHA"
+      - name: GHCR 게시 및 digest 기록
+        timeout-minutes: 5
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          digest="$(docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}')"
+          if [[ "$digest" != "$IMAGE"@sha256:* ]]; then
+            echo '::error::게시한 이미지의 digest를 확인하지 못했습니다.'
+            exit 1
+          fi
+          printf '%s\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
+          printf '::notice::%s\n' "$digest"
+
+  check-environment:
+    name: 공통 엔진 보호 환경 확인
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'check-environment'
+    runs-on: ubuntu-24.04
+    environment: ai-development
+    timeout-minutes: 3
+    steps:
+      - name: 설정 유무 확인
+        shell: bash
+        env:
+          AI_STATE_KEY: ${{ secrets.AI_STATE_KEY }}
+          AI_PUBLISH_TOKEN: ${{ secrets.AI_PUBLISH_TOKEN }}
+          AI_MERGE_TOKEN: ${{ secrets.AI_MERGE_TOKEN }}
+          AI_AUTOMATION_TOKEN: ${{ secrets.AI_AUTOMATION_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AI_CODEX_MODEL: ${{ vars.AI_CODEX_MODEL }}
+          AI_CLAUDE_MODEL: ${{ vars.AI_CLAUDE_MODEL }}
+        run: |
+          missing=0
+          for key in AI_STATE_KEY AI_PUBLISH_TOKEN AI_MERGE_TOKEN OPENAI_API_KEY ANTHROPIC_API_KEY AI_CODEX_MODEL AI_CLAUDE_MODEL; do
+            if [[ -z "${!key}" ]]; then
+              printf '::error::%s 설정 누락\n' "$key"
+              missing=1
+            fi
+          done
+          if [[ -n "$AI_PUBLISH_TOKEN" && "$AI_PUBLISH_TOKEN" == "$AI_MERGE_TOKEN" ]]; then
+            echo '::error::게시 및 머지 자격 증명이 같습니다.'
+            missing=1
+          fi
+          if [[ -n "$AI_AUTOMATION_TOKEN" ]]; then
+            echo '기존 실행기의 AI_AUTOMATION_TOKEN 설정을 확인했습니다.'
+          fi
+          exit "$missing"

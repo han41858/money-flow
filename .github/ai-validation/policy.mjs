@@ -67,11 +67,11 @@ const policy = {
   limits: {
     turns: 15,
     reviewTurns: 15,
-    outputTokens: 12000,
+    outputTokens: 20000,
     inputBytes: 350000,
     edits: 25,
     idleTimeout: 120000,
-    requestTimeout: 180000,
+    requestTimeout: 480000,
     requests: 55,
     repairs: 4,
     stageRepairs: 2,

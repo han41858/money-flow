@@ -4,7 +4,7 @@ Money Flow의 [AI 자동 개발 워크플로](../.github/workflows/ai-developmen
 
 ## 공통 엔진 v2 운영
 
-현재 호출부와 정책은 [개발 워크플로](../.github/workflows/ai-development.yml), [설정 검사](../.github/workflows/ai-compatibility.yml), [후속 작업 대조](../.github/workflows/ai-reconcile.yml) 및 [저장소 정책](../.github/ai-development.json)에서 관리합니다. 보호 환경 `ai-development`에서 `AI_GITHUB_TOKEN`, `AI_STATE_KEY`, 공급자 API 키와 모델 변수를 사용합니다.
+현재 호출부와 정책은 [개발 워크플로](../.github/workflows/ai-development.yml), [설정 검사](../.github/workflows/ai-compatibility.yml), [후속 작업 대조](../.github/workflows/ai-reconcile.yml) 및 [저장소 정책](../.github/ai-development.json)에서 관리합니다. 세 호출부는 공통 엔진 [ai-dev-workflows `5ff1637`](https://github.com/han41858/ai-dev-workflows/tree/5ff1637d0bfa7eca0dfda61307e04c9cb6c0ee818ea9ad194ba967ceffeea772)([PR #11](https://github.com/han41858/ai-dev-workflows/pull/11) 머지 커밋)의 같은 전체 SHA로 고정합니다. 이 버전의 선택 기능인 리뷰 전용 보호 파일(`reviewReadOnly`)은 설정하지 않습니다. 보호 환경 `ai-development`에서 `AI_GITHUB_TOKEN`, `AI_STATE_KEY`, 공급자 API 키와 모델 변수를 사용합니다.
 
 `ai:develop`은 Codex, `ai:develop:claude`는 Claude를 개발자로 선택하며 두 라벨이 함께 있으면 Codex가 우선합니다. 검증이 완료되면 기본적으로 자동 머지합니다. 이슈 `preview`의 사람 확인과 `ai:manual-merge`는 각각 머지를 보류하며, `ai:stop`은 작업을 중단합니다. `ai:sequential` 상위의 GitHub 하위 순서는 공통 엔진이 관리합니다. 일반 추적 상위 이슈는 직속 하위가 모두 완료로 닫힐 때 기존 프로젝트 규칙으로 종료합니다.
 

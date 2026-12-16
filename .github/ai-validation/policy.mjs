@@ -63,6 +63,7 @@ const policy = {
     vercel: { project: 'money-flow', scope: 'han41858' },
   },
   sequential: true,
+  closeParent: true,
   limits: {
     turns: 15,
     reviewTurns: 15,

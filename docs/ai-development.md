@@ -2,6 +2,14 @@
 
 Money Flow의 [AI 자동 개발 워크플로](../.github/workflows/ai-development.yml)는 기본 브랜치인 `main`에서 실행됩니다. 자동화 변경과 이슈 작성은 [AGENTS.md의 공통 지침과 프로젝트 기준](../AGENTS.md#ai-개발-자동화)을 따릅니다. 모델 호출과 편집 검증 모듈은 [Agentopia](https://github.com/han41858/agentopia/tree/39013e0358ab41419c96836cff0eb341aa10f77b/.github/scripts/ai-development)에서 가져와 프로젝트에 맞게 조정했습니다. Videx와 Commit Trail의 이슈 승인, 격리 검사, 상태 관리 방식도 참고했습니다.
 
+## 공통 엔진 v2 운영
+
+현재 호출부와 정책은 [개발 워크플로](../.github/workflows/ai-development.yml), [설정 검사](../.github/workflows/ai-compatibility.yml), [후속 작업 대조](../.github/workflows/ai-reconcile.yml) 및 [저장소 정책](../.github/ai-development.json)에서 관리합니다. 보호 환경 `ai-development`에서 `AI_GITHUB_TOKEN`, `AI_STATE_KEY`, 공급자 API 키와 모델 변수를 사용합니다.
+
+`ai:develop`은 Codex, `ai:develop:claude`는 Claude를 개발자로 선택하며 두 라벨이 함께 있으면 Codex가 우선합니다. 검증이 완료되면 기본적으로 자동 머지합니다. 이슈 `preview`의 사람 확인과 `ai:manual-merge`는 각각 머지를 보류하며, `ai:stop`은 작업을 중단합니다. `ai:sequential` 상위의 GitHub 하위 순서는 공통 엔진이 관리합니다. 일반 추적 상위 이슈는 직속 하위가 모두 완료로 닫힐 때 기존 프로젝트 규칙으로 종료합니다.
+
+본문 선행 작업과 편집 제한, 구형 작업 증빙, 복구 절차는 [전환 문서](ai-development-cutover.md)를 따릅니다. 호환성 검사와 후속 대조는 Actions에서 수동으로 실행할 수 있습니다. 기존 엔진용 상세 절차는 이 문서의 나머지 부분에 과거 운영 및 기록 해석용으로 보관합니다.
+
 ## 활성화
 
 1. 워크플로 PR을 `main`에 머지합니다.
@@ -100,12 +108,11 @@ Actions 실행 요약은 실제 머지 완료, 리뷰·CI 대기, 중복 실행 
 
 다음 이름은 표시용이면서 Ruleset·`workflow_run`·실행기가 참조하는 식별자입니다. 표현을 다듬을 목적으로 바꾸지 않고, 바꿀 때는 참조하는 쪽을 같은 PR에서 함께 갱신합니다. 워크플로 스크립트 테스트가 이 목록과 참조하는 쪽의 일치를 검사합니다.
 
-| 종류      | 이름                     | 정의                                              | 참조                                                                   |
-| --------- | ------------------------ | ------------------------------------------------- | ---------------------------------------------------------------------- |
-| 필수 검사 | `검증`                   | `.github/workflows/ci.yml`의 검증 Job `name`      | `.github/rulesets/main.json`, 실행기 설정 `requiredCheck`, `AGENTS.md` |
-| 워크플로  | `CI`                     | `.github/workflows/ci.yml`                        | `.github/workflows/ai-development.yml`의 `workflow_run`                |
-| 워크플로  | `Vercel 프리뷰 요청`     | `.github/workflows/preview-request.yml`           | `.github/workflows/vercel-preview.yml`의 `workflow_run`                |
-| 워크플로  | `AI 머지 후속 처리 요청` | `.github/workflows/ai-merge-followup-request.yml` | `.github/workflows/ai-merge-followup.yml`의 `workflow_run`             |
+| 종류      | 이름                 | 정의                                         | 참조                                                                   |
+| --------- | -------------------- | -------------------------------------------- | ---------------------------------------------------------------------- |
+| 필수 검사 | `검증`               | `.github/workflows/ci.yml`의 검증 Job `name` | `.github/rulesets/main.json`, 실행기 설정 `requiredCheck`, `AGENTS.md` |
+| 워크플로  | `Vercel 프리뷰 요청` | `.github/workflows/preview-request.yml`      | `.github/workflows/vercel-preview.yml`의 `workflow_run`                |
+| 워크플로  | `AI 자동 개발`       | `.github/workflows/ai-development.yml`       | `.github/workflows/ai-tracking.yml`의 `workflow_run`                   |
 
 필수 검사 이름을 바꿀 때는 새 이름이 PR의 현재 HEAD에 보고된 것을 확인한 뒤 Ruleset을 새 이름으로 다시 적용하고 머지합니다. 열려 있는 다른 PR은 기준 브랜치를 반영해 새 이름으로 다시 보고하게 합니다.
 

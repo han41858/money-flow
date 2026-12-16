@@ -1,260 +1,98 @@
 name: AI 자동 개발
-run-name: >-
-  AI 자동 개발 ·
-  ${{ github.event_name == 'schedule' && '선행 작업 확인' ||
-      (github.event_name == 'issues' && github.event.action == 'closed' && format('선행 작업 확인 · 이슈 #{0}', github.event.issue.number)) ||
-      (github.event_name == 'issues' && github.event.action == 'reopened' && format('상태 동기화 · 이슈 #{0}', github.event.issue.number)) ||
-      (github.event_name == 'workflow_run' && format('CI 후 완료 처리 · {0}', github.event.workflow_run.head_branch)) ||
-      format('{0} · 이슈 #{1}',
-        inputs.phase == 'reconcile' && '누락된 완료 처리' ||
-        inputs.phase == 'complete' && '완료 처리' ||
-        inputs.phase == 'review' && '리뷰 재개' ||
-        inputs.phase == 'restart' && '개발 재시작' ||
-        inputs.phase == 'dependency' && '선행 작업 완료 후 개발 재개' ||
-        inputs.phase == 'refresh' && '기준 브랜치 갱신 및 재검증' ||
-        inputs.phase == 'sync' && '상태 동기화' ||
-        '개발 및 리뷰', github.event.issue.number || inputs.issue) }}
+run-name: 'AI 자동 개발 · 이슈 #${{ github.event.issue.number || inputs.issue }}'
 
 on:
   issues:
-    types: [labeled, closed, reopened]
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: ['ai/issue-*']
-  schedule:
-    - cron: '17,47 * * * *'
+    types: [labeled, unlabeled]
   workflow_dispatch:
     inputs:
       issue:
-        description: '재개할 이슈 번호'
-        required: true
+        description: 이슈 번호
         type: number
-      phase:
-        description: '실행할 자동 개발 단계'
-        type: choice
-        default: complete
-        options:
-          [complete, review, restart, dependency, refresh, sync, reconcile]
-      expected_run:
-        description: '현재 기록의 실행 ID (restart, refresh 또는 reconcile)'
+        required: true
+      resume:
+        description: 사람 확인 후 수동 재개
+        type: boolean
+        default: false
+      development_note:
+        description: 수동 재개 시 개발자가 참고할 메모
         type: string
-      restart_sources:
-        description: '재시작 참고 파일 (최대 6개, 쉼표로 구분한 경로 또는 경로:줄번호)'
+      review_head:
+        description: 실행 한도 소진 후 독립 리뷰를 한 번 더 요청할 전체 HEAD SHA
         type: string
-      expected_head:
-        description: '현재 PR의 정확한 HEAD SHA (review 또는 reconcile)'
+      manual_ci_attempt:
+        description: 추가 수정할 최신 실패 CI의 실행 ID/시도 번호
+        type: string
+      confirm_sequence:
+        description: 다음 하위 작업의 순서 재확정 (상위번호/쉼표로 구분한 전체 하위 번호)
         type: string
 
 permissions: {}
-
 concurrency:
-  group: >-
-    ai-development-${{ github.event_name == 'schedule' && 'dependencies' ||
-      (github.event.workflow_run.head_repository.full_name == github.repository &&
-       github.event.workflow_run.head_branch) ||
-      ((contains(fromJSON('["ai:develop","ai:develop:claude"]'), github.event.label.name) || (github.event_name == 'issues' && (github.event.action == 'closed' || github.event.action == 'reopened')) || inputs.issue) &&
-       format('ai/issue-{0}', github.event.issue.number || inputs.issue)) ||
-      github.run_id }}
-  queue: max
+  group: ai-issue-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
 
 jobs:
   develop:
-    name: 개발 및 리뷰
+    name: 개발 및 독립 리뷰
     if: >-
-      github.repository == 'han41858/money-flow' &&
-      github.event.repository.default_branch == 'main' &&
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'issues' && contains(fromJSON('["ai:develop","ai:develop:claude"]'), github.event.label.name)) ||
-       (github.event_name == 'workflow_dispatch' && (inputs.phase == 'review' || inputs.phase == 'restart' || inputs.phase == 'dependency')))
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.action == 'labeled' && (github.event.label.name == 'ai:develop' || github.event.label.name == 'ai:develop:claude')) ||
+       (github.event.action == 'unlabeled' &&
+        (github.event.label.name == 'preview' || github.event.label.name == 'ai:manual-merge') &&
+        (contains(github.event.issue.labels.*.name, 'ai:develop') || contains(github.event.issue.labels.*.name, 'ai:develop:claude'))))
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     environment: ai-development
-    timeout-minutes: 65
     permissions:
-      actions: read
       contents: read
       issues: write
-      pull-requests: write
+      pull-requests: read
+      actions: read
+      deployments: read
     outputs:
       ready: ${{ steps.develop.outputs.ready }}
-      waiting_issue: ${{ steps.develop.outputs.waiting_issue }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-      - name: 개발 및 리뷰 실행
+      - name: 승인된 이슈 개발
         id: develop
-        run: node .github/scripts/ai-development/run.mjs ${{ inputs.phase == 'review' && 'resume-review' || 'develop' }}
+        uses: han41858/ai-dev-workflows@e39ed67592e6cd819fac58235056436839c944230fe523e0cf31f8a9a0c5bbcc
+        with:
+          stage: develop
         env:
           GH_TOKEN: ${{ github.token }}
-          AI_AUTOMATION_TOKEN: ${{ secrets.AI_AUTOMATION_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AI_STATE_KEY: ${{ secrets.AI_STATE_KEY }}
+          AI_GITHUB_TOKEN: ${{ secrets.AI_GITHUB_TOKEN }}
           AI_CODEX_MODEL: ${{ vars.AI_CODEX_MODEL }}
           AI_CLAUDE_MODEL: ${{ vars.AI_CLAUDE_MODEL }}
-
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   complete:
-    name: CI 확인·머지·이슈 종료
-    concurrency:
-      group: money-flow-ai-main-merge
-      queue: max
+    name: 기준 확인 및 머지
     needs: develop
-    if: >-
-      always() && !cancelled() &&
-      github.repository == 'han41858/money-flow' &&
-      github.event.repository.default_branch == 'main' &&
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && (inputs.phase == 'complete' || inputs.phase == 'refresh' || inputs.phase == 'reconcile')) ||
-       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
-        github.event.workflow_run.head_repository.full_name == github.repository) ||
-       needs.develop.outputs.ready == 'true')
+    if: needs.develop.outputs.ready == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 90
     environment: ai-development
-    permissions:
-      actions: write
-      contents: write
-      issues: write
-      pull-requests: write
-    outputs:
-      completed_issue: ${{ steps.complete.outputs.completed_issue }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-      - name: CI 확인, 머지 및 이슈 종료
-        id: complete
-        run: node .github/scripts/ai-development/run.mjs complete
-        env:
-          GH_TOKEN: ${{ github.token }}
-          AI_AUTOMATION_TOKEN: ${{ secrets.AI_AUTOMATION_TOKEN }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          AI_CODEX_MODEL: ${{ vars.AI_CODEX_MODEL }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          AI_CLAUDE_MODEL: ${{ vars.AI_CLAUDE_MODEL }}
-
-  dependencies:
-    name: 선행 작업 확인 및 재개
-    needs: [develop, complete]
-    if: >-
-      always() && !cancelled() &&
-      github.repository == 'han41858/money-flow' && github.event.repository.default_branch == 'main' &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' || needs.develop.outputs.waiting_issue != '' ||
-       needs.complete.outputs.completed_issue != '' ||
-       (github.event_name == 'issues' && github.event.action == 'closed' &&
-        github.event.issue.state_reason == 'completed'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    permissions:
-      actions: write
-      contents: read
-      issues: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: main
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: 24
-      - run: node .github/scripts/ai-development/run.mjs scan-dependencies
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMPLETED_DEPENDENCY: ${{ needs.complete.outputs.completed_issue }}
-          WAITING_DEPENDENT: ${{ needs.develop.outputs.waiting_issue }}
-
-  sync:
-    name: 이슈 상태 동기화
-    if: >-
-      github.repository == 'han41858/money-flow' && github.event.repository.default_branch == 'main' &&
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.phase == 'sync') ||
-       (github.event_name == 'issues' && (github.event.action == 'reopened' ||
-        (github.event.action == 'closed' && github.event.issue.state_reason == 'completed'))))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: main
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: 24
-      - run: node .github/scripts/ai-development/run.mjs sync
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  find_tracking_parent:
-    name: 상위 추적 이슈 찾기
-    needs: complete
-    if: >-
-      always() && !cancelled() &&
-      github.repository == 'han41858/money-flow' && github.event.repository.default_branch == 'main' &&
-      github.ref == 'refs/heads/main' &&
-      (needs.complete.outputs.completed_issue != '' ||
-       (github.event_name == 'issues' && github.event.action == 'closed' &&
-        github.event.issue.state_reason == 'completed'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: read
-    outputs:
-      parent: ${{ steps.find.outputs.parent }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: main
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: 24
-      - id: find
-        run: node .github/scripts/ai-development/run.mjs find-tracking-parent
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMPLETED_DEPENDENCY: ${{ needs.complete.outputs.completed_issue }}
-
-  close_tracking_issue:
-    name: 상위 추적 이슈 완료 처리
-    needs: [complete, find_tracking_parent]
-    if: >-
-      always() && !cancelled() && needs.find_tracking_parent.result == 'success' &&
-      needs.find_tracking_parent.outputs.parent != ''
     concurrency:
-      group: ai-close-tracking-issue-${{ needs.find_tracking_parent.outputs.parent }}
+      group: ai-merge-${{ github.event.repository.default_branch }}
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
     permissions:
       contents: read
       issues: write
+      pull-requests: read
+      actions: read
+      deployments: read
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: 현재 HEAD의 검증과 승인 재확인
+        uses: han41858/ai-dev-workflows@e39ed67592e6cd819fac58235056436839c944230fe523e0cf31f8a9a0c5bbcc
         with:
-          ref: main
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: 24
-      - run: node .github/scripts/ai-development/run.mjs close-tracking-issue
+          stage: complete
         env:
           GH_TOKEN: ${{ github.token }}
-          COMPLETED_DEPENDENCY: ${{ needs.complete.outputs.completed_issue }}
-          TRACKING_PARENT: ${{ needs.find_tracking_parent.outputs.parent }}
+          AI_STATE_KEY: ${{ secrets.AI_STATE_KEY }}
+          AI_GITHUB_TOKEN: ${{ secrets.AI_GITHUB_TOKEN }}
+          AI_CODEX_MODEL: ${{ vars.AI_CODEX_MODEL }}
+          AI_CLAUDE_MODEL: ${{ vars.AI_CLAUDE_MODEL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

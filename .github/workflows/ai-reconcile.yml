@@ -1,39 +1,30 @@
 name: AI 후속 작업 대조
-run-name: AI 후속 작업 대조
-
+run-name: AI 후속 실행과 실제 이슈 대조
 on:
   schedule:
-    - cron: '23,53 * * * *'
+    - cron: '17,47 * * * *'
   workflow_dispatch:
-
 permissions: {}
-
 concurrency:
-  group: ai-completion-reconcile
+  group: ai-reconcile
   cancel-in-progress: false
-
 jobs:
   reconcile:
-    name: 누락된 완료 처리 확인
-    if: >-
-      github.repository == 'han41858/money-flow' &&
-      github.event.repository.default_branch == 'main' &&
-      github.ref == 'refs/heads/main'
+    name: 누락된 실행 찾기
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
+    environment: ai-development
     permissions:
       actions: write
-      contents: read
-      issues: read
+      issues: write
       pull-requests: read
+      contents: read
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: 대기 또는 중단된 이슈 재확인
+        uses: han41858/ai-dev-workflows@e39ed67592e6cd819fac58235056436839c944230fe523e0cf31f8a9a0c5bbcc
         with:
-          ref: main
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: 24
-      - run: node .github/scripts/ai-development/reconcile.mjs
+          stage: reconcile
         env:
           GH_TOKEN: ${{ github.token }}
+          AI_STATE_KEY: ${{ secrets.AI_STATE_KEY }}

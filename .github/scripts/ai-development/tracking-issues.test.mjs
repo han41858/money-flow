@@ -147,3 +147,40 @@ test('관계 또는 완료 조건이 바뀌면 상위 이슈를 닫지 않는다
   assert.equal(await closeTrackingIssue(gh, 141, 140), false);
   assert.deepEqual(writes, []);
 });
+
+test('공통 엔진의 기본 브랜치 완료 실행에서 하위 이슈를 찾는다', () => {
+  const run = {
+    path: '.github/workflows/ai-development.yml',
+    head_branch: 'main',
+    head_repository: { full_name: repository },
+    conclusion: 'success',
+    display_title: 'AI 자동 개발 · 이슈 #141',
+  };
+  const event = { repository: { full_name: repository } };
+  assert.equal(
+    trackingChild('workflow_run', { ...event, workflow_run: run }),
+    141,
+  );
+  for (const change of [
+    { path: '.github/workflows/ci.yml' },
+    { head_branch: 'work' },
+    { conclusion: 'failure' },
+    { display_title: '이슈 #141' },
+  ]) {
+    assert.equal(
+      trackingChild('workflow_run', {
+        ...event,
+        workflow_run: { ...run, ...change },
+      }),
+      null,
+    );
+  }
+});
+
+test('순차 상위 이슈 종료는 공통 엔진에 맡긴다', async () => {
+  const { gh, data, writes } = fakeGitHub();
+  data.parent = { ...parent, labels: [{ name: 'ai:sequential' }] };
+  assert.equal(await findTrackingParent(gh, 141), null);
+  assert.equal(await closeTrackingIssue(gh, 141, 140), false);
+  assert.deepEqual(writes, []);
+});

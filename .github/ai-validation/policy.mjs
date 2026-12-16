@@ -14,6 +14,19 @@ const policy = {
   repository: 'han41858/money-flow',
   base: 'main',
   allow: ['src/', 'tests/', 'docs/', 'README.md'],
+  dependencies: {
+    body: true,
+    githubCompletion: true,
+    previousBases: ['dev'],
+  },
+  edits: {
+    extensions: ['.md', '.ts', '.tsx', '.css'],
+    extraFiles: ['tests/firestoreRules.mjs'],
+    excludeHidden: true,
+    excludePatterns: ['*.config', '*.config.*'],
+    strictNames: true,
+    maxPathLength: 250,
+  },
   protect: [
     '.github/',
     'AGENTS.md',

@@ -16,6 +16,20 @@ export function trackingChild(eventName, event, completed) {
   if (event.repository?.full_name !== repository) return null;
   const number = Number(completed);
   if (validNumber(number)) return number;
+  if (eventName === 'workflow_run') {
+    const run = event.workflow_run;
+    if (
+      run?.path !== '.github/workflows/ai-development.yml' ||
+      run.head_branch !== 'main' ||
+      run.head_repository?.full_name !== repository ||
+      run.conclusion !== 'success'
+    )
+      return null;
+    const issue = Number(
+      /^AI 자동 개발 · 이슈 #([1-9]\d*)$/.exec(run.display_title)?.[1],
+    );
+    return validNumber(issue) ? issue : null;
+  }
   if (
     eventName === 'issues' &&
     event.action === 'closed' &&
@@ -32,7 +46,9 @@ export async function findTrackingParent(gh, childNumber) {
   if (!completedIssue(child)) return null;
   try {
     const parent = await gh.repo(`/issues/${childNumber}/parent`);
-    return openLocalIssue(parent) && validNumber(parent.number)
+    return openLocalIssue(parent) &&
+      validNumber(parent.number) &&
+      !parent.labels?.some(({ name }) => name === 'ai:sequential')
       ? parent.number
       : null;
   } catch (error) {

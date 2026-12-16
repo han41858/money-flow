@@ -1,0 +1,42 @@
+name: AI 상위 추적 이슈 처리
+on:
+  issues:
+    types: [closed]
+  workflow_run:
+    workflows: [AI 자동 개발]
+    types: [completed]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: ai-tracking
+  queue: max
+jobs:
+  tracking:
+    name: 상위 추적 이슈 완료 확인
+    if: >-
+      github.repository == 'han41858/money-flow' && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'issues' && github.event.issue.state_reason == 'completed') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.path == '.github/workflows/ai-development.yml'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - id: find
+        run: node .github/scripts/ai-development/run.mjs find-tracking-parent
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.find.outputs.parent != ''
+        run: node .github/scripts/ai-development/run.mjs close-tracking-issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRACKING_PARENT: ${{ steps.find.outputs.parent }}

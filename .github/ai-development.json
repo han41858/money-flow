@@ -1,0 +1,81 @@
+{
+  "version": 2,
+  "repository": "han41858/money-flow",
+  "base": "main",
+  "allow": ["src/", "tests/", "docs/", "README.md"],
+  "dependencies": {
+    "body": true,
+    "githubCompletion": true,
+    "previousBases": ["dev"]
+  },
+  "edits": {
+    "extensions": [".md", ".ts", ".tsx", ".css"],
+    "extraFiles": ["tests/firestoreRules.mjs"],
+    "excludeHidden": true,
+    "excludePatterns": ["*.config", "*.config.*"],
+    "strictNames": true,
+    "maxPathLength": 250
+  },
+  "protect": [
+    ".github/",
+    "AGENTS.md",
+    "firebase.json",
+    "firestore.rules",
+    "firestore.indexes.json",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "vercel.json"
+  ],
+  "image": "ghcr.io/han41858/money-flow-ai-validation@sha256:90062e570fdb94aa31df75939f99d1f3a3a6e13d824fa71b5aff37d4bf8911d1",
+  "format": {
+    "name": "format",
+    "command": "money-flow-check format \"$@\"",
+    "timeoutSeconds": 60
+  },
+  "checks": [
+    {
+      "name": "static",
+      "command": "money-flow-check static",
+      "timeoutSeconds": 240
+    },
+    {
+      "name": "firestore",
+      "command": "money-flow-check firestore",
+      "timeoutSeconds": 240
+    },
+    {
+      "name": "browser",
+      "command": "money-flow-check browser",
+      "timeoutSeconds": 720
+    }
+  ],
+  "ci": {
+    "workflow": "ci.yml",
+    "jobs": ["검증"]
+  },
+  "preview": {
+    "environment": "Preview",
+    "vercel": {
+      "project": "money-flow",
+      "scope": "han41858"
+    }
+  },
+  "sequential": true,
+  "closeParent": true,
+  "limits": {
+    "turns": 15,
+    "reviewTurns": 15,
+    "outputTokens": 12000,
+    "inputBytes": 350000,
+    "edits": 25,
+    "idleTimeout": 120000,
+    "requestTimeout": 180000,
+    "requests": 55,
+    "repairs": 4,
+    "stageRepairs": 2,
+    "refreshes": 2,
+    "attempts": 10,
+    "minutes": 65
+  }
+}

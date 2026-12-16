@@ -63,7 +63,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
-      deployments: write
+      deployments: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -82,7 +82,6 @@ jobs:
             const { pathToFileURL } = require('node:url');
             const {
               confirmedVercelUrl, eligiblePreview, findVercelProject, publishedPreview,
-              previewEnvironment: environment, previewDescription: description,
             } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/vercel-preview.mjs`).href);
             const pr = await eligiblePreview(github, context.repo, number, sha);
             if (!pr) return;
@@ -106,46 +105,36 @@ jobs:
             );
             const vercel = (path, body) => request(path, { body, teamId });
 
-            const existing = await publishedPreview(github, context.repo, sha, project.id);
+            const expected = { projectId: project.id, repoId: pr.base.repo.id, sha };
+            const publishLink = async (url) => {
+              if (await eligiblePreview(github, context.repo, number, sha)) {
+                await core.summary.addLink('Vercel preview', url).write();
+              }
+            };
+            const existing = await publishedPreview(github, context.repo, sha);
             if (existing) {
-              await core.summary.addLink('Vercel preview', existing).write();
+              const result = await vercel(`/v13/deployments/${new URL(existing).hostname}`);
+              if (confirmedVercelUrl(result, expected) !== existing)
+                throw new Error('GitHub Preview URL does not match the Vercel deployment.');
+              await publishLink(existing);
               return;
             }
 
-            const { data: deployment } = await github.rest.repos.createDeployment({
-              owner, repo, ref: sha, environment, description,
-              payload: { vercelProjectId: project.id },
-              auto_merge: false, required_contexts: [], transient_environment: true,
+            const preview = await vercel('/v13/deployments', {
+              name: project.name, project: project.id,
+              gitSource: { type: 'github', repoId: pr.base.repo.id, ref: pr.head.ref, sha },
             });
-            const status = (state, url) => github.rest.repos.createDeploymentStatus({
-              owner, repo, deployment_id: deployment.id, state, environment_url: url,
-              auto_inactive: false,
-            });
-
-            try {
-              const preview = await vercel('/v13/deployments', {
-                name: project.name, project: project.id,
-                gitSource: { type: 'github', repoId: pr.base.repo.id, ref: pr.head.ref, sha },
-              });
-              await status('in_progress');
-              for (let attempt = 0; attempt < 60; attempt++) {
-                const result = await vercel(`/v13/deployments/${preview.id}`);
-                if (result.readyState === 'READY') {
-                  const url = confirmedVercelUrl(result, {
-                    projectId: project.id, repoId: pr.base.repo.id, sha,
-                  });
-                  await status('success', url);
-                  if (await eligiblePreview(github, context.repo, number, sha)) {
-                    await core.summary.addLink('Vercel preview', url).write();
-                  }
+            for (let attempt = 0; attempt < 60; attempt++) {
+              const result = await vercel(`/v13/deployments/${preview.id}`);
+              if (result.readyState === 'READY') {
+                const url = confirmedVercelUrl(result, expected);
+                if (await publishedPreview(github, context.repo, sha) === url) {
+                  await publishLink(url);
                   return;
                 }
-                if (['ERROR', 'CANCELED'].includes(result.readyState))
-                  throw new Error(`Vercel deployment ended with ${result.readyState}`);
-                await new Promise((resolve) => setTimeout(resolve, 10000));
               }
-              throw new Error('Timed out waiting for Vercel preview.');
-            } catch (error) {
-              await status('failure');
-              throw error;
+              if (['ERROR', 'CANCELED'].includes(result.readyState))
+                throw new Error(`Vercel deployment ended with ${result.readyState}`);
+              await new Promise((resolve) => setTimeout(resolve, 10000));
             }
+            throw new Error('Timed out waiting for the Vercel GitHub Preview deployment.');

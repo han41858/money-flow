@@ -6,7 +6,6 @@ import {
   findVercelProject,
   previewCandidates,
   publishedPreview,
-  previewDescription,
   previewEnvironment,
 } from './vercel-preview.mjs';
 
@@ -171,17 +170,14 @@ test('VERCEL_TOKEN이 접근할 수 있는 범위에서 저장소에 연결된 �
 test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 재사용한다', async () => {
   const deployment = {
     id: 3,
-    creator: { login: 'github-actions[bot]' },
-    payload: { vercelProjectId: 'prj_flow' },
+    creator: { login: 'vercel[bot]', id: 35613825, type: 'Bot' },
     sha: 'current',
-    description: previewDescription,
     environment: previewEnvironment,
   };
   const url = 'https://money-flow-preview.vercel.app/';
   let deployments = [
     { ...deployment, id: 1, sha: 'obsolete' },
     { ...deployment, id: 2, environment: 'Production' },
-    { ...deployment, id: 5, payload: { vercelProjectId: 'prj_other' } },
     { ...deployment, id: 6, creator: { login: 'someone' } },
   ];
   let status;
@@ -216,34 +212,19 @@ test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 
     },
   };
 
-  assert.equal(
-    await publishedPreview(github, repo, 'current', 'prj_flow'),
-    null,
-  );
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
   deployments = [deployment, ...deployments];
-  assert.equal(
-    await publishedPreview(github, repo, 'current', 'prj_flow'),
-    null,
-  );
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
   status = { state: 'failure' };
-  assert.equal(
-    await publishedPreview(github, repo, 'current', 'prj_flow'),
-    null,
-  );
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
   status = {
     state: 'success',
     creator: deployment.creator,
     environment_url: 'http://example.com/',
   };
-  assert.equal(
-    await publishedPreview(github, repo, 'current', 'prj_flow'),
-    null,
-  );
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
   status.environment_url = url;
-  assert.equal(
-    await publishedPreview(github, repo, 'current', 'prj_flow'),
-    url,
-  );
+  assert.equal(await publishedPreview(github, repo, 'current'), url);
 
   // A failed redeployment of this HEAD supersedes its earlier success.
   const newer = { ...deployment, id: 4 };
@@ -263,10 +244,7 @@ test('현재 HEAD의 Money Flow Deployment 최신 성공 상태만 프리뷰로 
       ],
     };
   };
-  assert.equal(
-    await publishedPreview(github, repo, 'current', 'prj_flow'),
-    null,
-  );
+  assert.equal(await publishedPreview(github, repo, 'current'), null);
   assert.deepEqual(checked, [newer.id]);
 });
 

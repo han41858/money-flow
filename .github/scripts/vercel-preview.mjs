@@ -1,6 +1,5 @@
 const label = 'preview';
 export const previewEnvironment = 'Preview';
-export const previewDescription = 'Money Flow label-gated Vercel preview';
 
 const vercelHostname = /^[a-z0-9-]+\.vercel\.app$/i;
 
@@ -22,21 +21,24 @@ export function confirmedVercelUrl(deployment, { projectId, repoId, sha }) {
   return new URL(`https://${deployment.url}`).href;
 }
 
-export async function publishedPreview(github, repo, sha, projectId) {
+function isVercelBot(author) {
+  return (
+    author?.id === 35613825 &&
+    author.login === 'vercel[bot]' &&
+    author.type === 'Bot'
+  );
+}
+
+export async function publishedPreview(github, repo, sha) {
   const deployments = await github.paginate(github.rest.repos.listDeployments, {
     ...repo,
     sha,
     environment: previewEnvironment,
   });
   const deployment = deployments.find(
-    (item) =>
-      item.sha === sha &&
-      item.environment === previewEnvironment &&
-      item.description === previewDescription &&
-      item.creator?.login === 'github-actions[bot]' &&
-      item.payload?.vercelProjectId === projectId,
+    (item) => item.sha === sha && item.environment === previewEnvironment,
   );
-  if (!deployment) return null;
+  if (!isVercelBot(deployment?.creator)) return null;
 
   const {
     data: [status],
@@ -47,7 +49,7 @@ export async function publishedPreview(github, repo, sha, projectId) {
   });
   if (
     status?.state !== 'success' ||
-    status.creator?.login !== 'github-actions[bot]' ||
+    !isVercelBot(status.creator) ||
     !status.environment_url
   )
     return null;

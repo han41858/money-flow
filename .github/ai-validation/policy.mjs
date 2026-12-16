@@ -3,21 +3,12 @@ import process from 'node:process';
 import { requiredCheck } from '../scripts/ai-development/config.mjs';
 import { previewEnvironment } from '../scripts/vercel-preview.mjs';
 
-const [image, host] = process.argv.slice(2);
+const [image] = process.argv.slice(2);
 if (!/^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$/.test(image ?? '')) {
   throw new Error(
     'Supply the published validation image with its manifest digest.',
   );
 }
-if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host ?? '')) {
-  throw new Error(
-    'Supply the DNS hostname reserved for this project’s previews.',
-  );
-}
-if (host === 'vercel.app') {
-  throw new Error('Use a project-scoped preview hostname.');
-}
-
 const policy = {
   version: 2,
   repository: 'han41858/money-flow',
@@ -54,7 +45,10 @@ const policy = {
     },
   ],
   ci: { workflow: 'ci.yml', jobs: [requiredCheck] },
-  preview: { environment: previewEnvironment, host },
+  preview: {
+    environment: previewEnvironment,
+    vercel: { project: 'money-flow', scope: 'han41858' },
+  },
   sequential: true,
   limits: {
     turns: 15,

@@ -4,7 +4,7 @@ Money Flow의 [AI 자동 개발 워크플로](../.github/workflows/ai-developmen
 
 ## 공통 엔진 v2 운영
 
-현재 호출부와 정책은 [개발 워크플로](../.github/workflows/ai-development.yml), [설정 검사](../.github/workflows/ai-compatibility.yml), [후속 작업 대조](../.github/workflows/ai-reconcile.yml) 및 [저장소 정책](../.github/ai-development.json)에서 관리합니다. 세 호출부는 공통 엔진 [ai-dev-workflows `7636bcc`](https://github.com/han41858/ai-dev-workflows/tree/7636bccad6e5dd6768481540ec4150d2ec94562bae103f306852e652d52e431e)([PR #16](https://github.com/han41858/ai-dev-workflows/pull/16) 머지 커밋)의 같은 전체 SHA로 고정합니다. 이 버전의 선택 기능인 리뷰 전용 보호 파일(`reviewReadOnly`)은 설정하지 않습니다. 보호 환경 `ai-development`에서 `AI_GITHUB_TOKEN`, `AI_STATE_KEY`, 공급자 API 키와 모델 변수를 사용합니다.
+현재 호출부와 정책은 [개발 워크플로](../.github/workflows/ai-development.yml), [설정 검사](../.github/workflows/ai-compatibility.yml), [후속 작업 대조](../.github/workflows/ai-reconcile.yml) 및 [저장소 정책](../.github/ai-development.json)에서 관리합니다. 세 호출부는 공통 엔진 [ai-dev-workflows `9397517`](https://github.com/han41858/ai-dev-workflows/tree/9397517118c2a782c440b1800d04b3b60359573f9a2b9f4b4ec23c6b4ba069a5)([PR #36](https://github.com/han41858/ai-dev-workflows/pull/36) 머지 커밋)의 같은 전체 SHA로 고정합니다. 이 버전의 선택 기능인 리뷰 전용 보호 파일(`reviewReadOnly`)은 설정하지 않습니다. 보호 환경 `ai-development`에서 `AI_GITHUB_TOKEN`, `AI_STATE_KEY`, 공급자 API 키와 모델 변수를 사용합니다.
 
 공통 엔진의 개발·리뷰 요청은 한 건당 최대 480초이며 응답당 출력 상한은 20,000토큰입니다. 입력 상한은 350,000바이트입니다.
 
@@ -115,6 +115,7 @@ Actions 실행 요약은 실제 머지 완료, 리뷰·CI 대기, 중복 실행 
 | 필수 검사 | `검증`               | `.github/workflows/ci.yml`의 검증 Job `name` | `.github/rulesets/main.json`, 실행기 설정 `requiredCheck`, `AGENTS.md` |
 | 워크플로  | `Vercel 프리뷰 요청` | `.github/workflows/preview-request.yml`      | `.github/workflows/vercel-preview.yml`의 `workflow_run`                |
 | 워크플로  | `AI 자동 개발`       | `.github/workflows/ai-development.yml`       | `.github/workflows/ai-tracking.yml`의 `workflow_run`                   |
+| 워크플로  | `CI`                 | `.github/workflows/ci.yml`                   | `.github/workflows/ai-reconcile.yml`의 `workflow_run`                  |
 
 필수 검사 이름을 바꿀 때는 새 이름이 PR의 현재 HEAD에 보고된 것을 확인한 뒤 Ruleset을 새 이름으로 다시 적용하고 머지합니다. 열려 있는 다른 PR은 기준 브랜치를 반영해 새 이름으로 다시 보고하게 합니다.
 
@@ -173,11 +174,10 @@ Claude 리뷰의 각 요청에는 이전 읽기 결과와 판정 교정 지시�
 
 ### 후속 완료 독립 대조
 
-`AI 후속 작업 대조`(`.github/workflows/ai-reconcile.yml`)는 매시 23분·53분과 수동 실행으로, 기존 개발 워크플로의 CI 완료 이벤트가 누락된 작업을 확인합니다. 보호된 `main`에서만 실행하며 모델·게시·머지 자격 증명을 받지 않습니다. 열린 개발 승인 이슈와 최근 24시간에 갱신된 닫힌 승인 이슈의 구조화 기록을 조회합니다.
+`AI 후속 작업 대조`(`.github/workflows/ai-reconcile.yml`)는 같은 저장소의 `ai/issue-*` PR에서 `CI` 실행이 끝나면 시작합니다. 매시 17분·47분 예약과 기본 브랜치에서의 수동 실행도 지원합니다. 대조에는 모델·게시·머지 자격 증명을 전달하지 않습니다.
 
-- `waiting_ci` 또는 `merged`에서 기존 교차 리뷰의 정확한 HEAD, 승인 이벤트, 변경되지 않은 이슈·PR 제목과 본문, 필수 CI `검증` 성공을 확인했을 때만 기존 완료 워크플로에 `phase: reconcile`, `expected_run`, `expected_head`를 전달합니다. 머지되지 않은 PR은 최신 main과 작업 HEAD도 일치해야 합니다. 이미 머지된 PR은 main에 포함된 커밋인지 확인합니다.
-- 진행 중이거나 최근 3분 내 실행한 이슈, 누락된 완료 재요청 한도(2회)에 도달한 이슈는 건너뜁니다. 실제 완료 복구 시도 수는 기존 상태 기록의 `reconcileAttempts`에 누적합니다. 상태를 남기지 못한 시작 실패도 실행 목록에서 확인합니다. 목록 조회가 불완전하면 요청하지 않습니다.
-- 기존 이슈별 직렬화와 main 머지 대기열을 사용하며, 실행 시 동일 조건을 다시 확인합니다. 모델 호출·기준 갱신·개발 재시작은 하지 않습니다. `needs_human`, `failed`, `ci_failed`는 자동 복구하지 않고, 기준 변경이나 검증 미확인 작업은 기존 재개 절차를 따릅니다. 대조 뒤 완료 처리 전에 `main`이 바뀌면 상태를 유지한 채 중단 사유와 `phase: complete` 수동 재개 경로를 이슈 진행 기록에 남깁니다. 이후 예약 대조는 기준 불일치로 다시 요청하지 않습니다.
+CI 완료 이벤트를 계기로 저장소의 후속 작업을 조회하고, 각 작업의 기록과 현재 PR·HEAD·필수 CI를 대조합니다. 진행 중이거나 최근 3분 안에 요청한 이슈는 다음 대조에서 다시 확인합니다. CI 성공만으로 사람 확인, 중단 또는 실패 상태를 해제하지 않습니다. 자세한 재개 조건은 [공통 엔진 운영 절차](https://github.com/han41858/ai-dev-workflows/blob/9397517118c2a782c440b1800d04b3b60359573f9a2b9f4b4ec23c6b4ba069a5/docs/operations.md#후속-작업-대조)를 따릅니다.
+
 - 게시 토큰은 신규 개발 및 리뷰 재개에서 유료 모델 호출 전 대상 저장소, 기본 브랜치, 조회 가능한 쓰기 권한, PR 조회 권한을 확인합니다. 이는 실제 브랜치 게시나 PR 작성 성공을 보장하지 않으므로 기존 보호 규칙과 게시 결과 확인을 유지합니다.
 
 ### 공통 엔진 적용 기준

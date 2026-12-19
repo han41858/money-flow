@@ -275,8 +275,10 @@ async function checkCloudUpdate(
     }
     if (role === 'viewer' && state().cloudRole === 'editor') {
       retainDraft();
+      const viewport = view;
       deactivate();
-      activate(await current.openDiagram(id));
+      const row = await current.openDiagram(id);
+      activate({ ...row, diagram: { ...row.diagram, viewport }, fit: false });
       return;
     }
     update({ cloudRole: role });
@@ -299,7 +301,7 @@ async function checkCloudUpdate(
   if (state().dirty) {
     retainDraft();
     update({ conflict: { revision: row.revision } });
-  } else activate(row);
+  } else activate(row, true);
 }
 
 function changed() {
@@ -355,29 +357,34 @@ async function flush() {
   }));
 }
 
-function activate(row: {
-  diagram: Diagram;
-  revision: number;
-  fit: boolean;
-  key?: string;
-  role?: CloudRole;
-}) {
+function activate(
+  row: {
+    diagram: Diagram;
+    revision: number;
+    fit: boolean;
+    key?: string;
+    role?: CloudRole;
+  },
+  preserveViewport = false,
+) {
   clearTimeout(timer);
   revision = row.revision;
-  view = row.diagram.viewport;
+  if (!preserveViewport) view = row.diagram.viewport;
   modifiedAt = row.diagram.updatedAt;
   loading = true;
   try {
-    editor.load(row.diagram);
+    editor.load(
+      preserveViewport ? { ...row.diagram, viewport: view } : row.diagram,
+    );
   } finally {
     loading = false;
   }
   update({
-    session: ++sessionCounter,
+    session: preserveViewport ? state().session : ++sessionCounter,
     flowKey: row.key ?? row.diagram.id,
     cloudRole: row.role ?? 'owner',
     dirty: false,
-    fit: row.fit,
+    fit: preserveViewport ? state().fit : row.fit,
     conflict: null,
     error: null,
   });
@@ -554,7 +561,7 @@ export function reloadLatest() {
     } else {
       const latest = await storage().openDiagram(id);
       clearDraft();
-      activate(latest);
+      activate(latest, true);
     }
     await refresh();
   });

@@ -247,6 +247,7 @@ export function cloudStorage(app: FirebaseApp, uid: string) {
       const role: CloudRole = access?.role ?? 'owner';
       return {
         ...decodeCloudDocument(row.id, data),
+        fit: true,
         key: id,
         role,
       };

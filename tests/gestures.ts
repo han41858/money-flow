@@ -34,3 +34,12 @@ export async function selectNode(
   if (!rect) throw Error('캔버스 요소의 위치를 찾을 수 없습니다.');
   await node.click({ ...options, position: { x: rect.width / 2, y: 2 } });
 }
+
+export async function zoomToNode(page: Page, node: Locator) {
+  const target = await point(node);
+  await page.mouse.move(target.x, target.y);
+  await page.mouse.wheel(0, -700);
+  await expect
+    .poll(async () => (await node.boundingBox())?.height ?? 0)
+    .toBeGreaterThan(24);
+}

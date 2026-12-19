@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { example } from '../src/app/example';
 import { chooseSavedFlow, openExample } from './exampleFixture';
-import { selectNode } from './gestures';
+import { selectNode, zoomToNode } from './gestures';
 
 for (const width of [1280, 390]) {
   test.describe(`금융사 선택 (${width}px)`, () => {
@@ -17,9 +17,9 @@ for (const width of [1280, 390]) {
           node.id === 'joint' ? { ...node, institutionId: 'kb' } : node,
         ),
       });
-      await selectNode(
-        page.locator('.react-flow__node-money[data-id="joint"]'),
-      );
+      const account = page.locator('.react-flow__node-money[data-id="joint"]');
+      if (width === 390) await zoomToNode(page, account);
+      await selectNode(account);
       const panel =
         width === 390
           ? page.getByRole('dialog', { name: '선택한 객체 속성' })

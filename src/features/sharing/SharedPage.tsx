@@ -108,6 +108,7 @@ function Viewer({ diagram, copyEnabled, headerAction }: SharedDiagramProps) {
         setSelected={setSelected}
         openInspector={() => {}}
         readOnly
+        fitOnOpen
       />
       <section
         className="shared-info"

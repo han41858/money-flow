@@ -1,7 +1,14 @@
 import { example } from '../src/app/example';
 import { addNode } from './addNode';
-import { openBlank, openExample } from './exampleFixture';
-import { test, expect, type Locator } from '@playwright/test';
+import {
+  chooseSavedFlow,
+  openAuthenticated,
+  openBlank,
+  openExample,
+  seedExample,
+} from './exampleFixture';
+import { encodeShare } from '../src/features/sharing/codec';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { connect } from './gestures';
 
 const arrangeViewport = { x: 32, y: 120, zoom: 1 };
@@ -460,3 +467,133 @@ test('노드 없이 그룹만 있어도 전체 보기가 그룹을 화면으로 
   expect(group.x + group.width).toBeLessThan(canvas.x + canvas.width);
   expect(group.y + group.height).toBeLessThan(canvas.y + canvas.height);
 });
+
+const wideFlow = {
+  ...example,
+  name: '멀리 떨어진 노드와 그룹',
+  viewport: { x: 500, y: 200, zoom: 1.5 },
+};
+const otherFlow = {
+  ...wideFlow,
+  id: 'other-wide-flow',
+  name: '두 번째 저장 흐름',
+  viewport: { x: -600, y: -400, zoom: 1.25 },
+};
+
+async function expectInitialFit(page: Page) {
+  const nodes = page.locator(
+    '.react-flow__node-money, .react-flow__node-region',
+  );
+  await expect(nodes).toHaveCount(example.nodes.length + example.groups.length);
+  await expect
+    .poll(async () => {
+      const area = (await page.locator('.flow-area').boundingBox())!;
+      const controls = (await page.locator('.canvas-controls').boundingBox())!;
+      const metrics = page.locator('.metrics');
+      const summary = (await metrics.count())
+        ? await metrics.boundingBox()
+        : null;
+      const top = Math.max(0, area.y, summary ? summary.y + summary.height : 0);
+      const bottom = Math.min(
+        controls.y,
+        area.y + area.height,
+        page.viewportSize()!.height,
+      );
+      const boxes = await Promise.all(
+        (await nodes.all()).map((node) => node.boundingBox()),
+      );
+      const left = Math.min(...boxes.map((box) => box!.x));
+      const right = Math.max(...boxes.map((box) => box!.x + box!.width));
+      const upper = Math.min(...boxes.map((box) => box!.y));
+      const lower = Math.max(...boxes.map((box) => box!.y + box!.height));
+      return Math.max(
+        area.x - left,
+        right - area.x - area.width,
+        top - upper,
+        lower - bottom,
+        Math.abs((left + right) / 2 - (area.x + area.width / 2)),
+        Math.abs((upper + lower) / 2 - (top + bottom) / 2),
+      );
+    })
+    .toBeLessThan(2);
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`저장 흐름을 열거나 전환할 때 전체를 맞춘다 (${viewport.width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await seedExample(page, wideFlow, [otherFlow]);
+    await openAuthenticated(page);
+    await chooseSavedFlow(page, wideFlow.name);
+    await expectInitialFit(page);
+    await page
+      .getByRole('button', { name: '내 자금 흐름', exact: true })
+      .click();
+    await page.getByRole('button', { name: /두 번째 저장 흐름/ }).click();
+    await expect(page.locator('#editor-main')).toHaveAttribute(
+      'aria-label',
+      otherFlow.name,
+    );
+    await expectInitialFit(page);
+
+    if (viewport.width > 720) {
+      const canvasViewport = page.locator('.react-flow__viewport');
+      const initial = await canvasViewport.getAttribute('style');
+      const area = (await page.locator('.flow-area').boundingBox())!;
+      const controls = (await page.locator('.canvas-controls').boundingBox())!;
+      await page.mouse.move(area.x + 4, controls.y - 6);
+      await page.mouse.down();
+      await page.mouse.move(area.x + 36, controls.y - 26, { steps: 4 });
+      await page.mouse.up();
+      await expect(canvasViewport).not.toHaveAttribute('style', initial!);
+      await page.getByRole('button', { name: '확대', exact: true }).click();
+      const transform = await canvasViewport.getAttribute('style');
+      await addNode(page, '수입');
+      await page
+        .getByRole('button', { name: '실행 취소', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: '다시 실행', exact: true })
+        .click();
+      await expect(canvasViewport).toHaveAttribute('style', transform!);
+      await expect(
+        page.getByText('클라우드에 저장됨', { exact: true }),
+      ).toBeVisible();
+      await page.evaluate(() => {
+        const key = 'test-cloud-documents:test-user';
+        const rows = JSON.parse(localStorage.getItem(key)!);
+        const row = rows.find(
+          (entry: { diagram: { id: string } }) =>
+            entry.diagram.id === 'other-wide-flow',
+        );
+        row.revision++;
+        row.diagram.name = '다른 기기에서 변경';
+        row.diagram.viewport = { x: -300, y: 400, zoom: 0.7 };
+        localStorage.setItem(key, JSON.stringify(rows));
+        window.dispatchEvent(new StorageEvent('storage', { key }));
+      });
+      await expect(page.locator('#editor-main')).toHaveAttribute(
+        'aria-label',
+        '다른 기기에서 변경',
+      );
+      await expect(canvasViewport).toHaveAttribute('style', transform!);
+    }
+  });
+
+  test(`읽기 전용 공유 링크는 첫 화면에 노드와 그룹을 모두 맞춘다 (${viewport.width}px)`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize(viewport);
+    const shared = await encodeShare(wideFlow, baseURL!);
+    await page.goto(shared);
+    await expect(
+      page.getByRole('heading', { name: wideFlow.name }),
+    ).toBeVisible();
+    await expectInitialFit(page);
+  });
+}

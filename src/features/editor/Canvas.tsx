@@ -4,6 +4,7 @@ import { centeredViewport } from './viewport';
 import { useCanvasNodeInteractions } from './useCanvasNodeInteractions';
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useMemo,
   useState,
@@ -15,6 +16,7 @@ import {
   Background,
   Panel,
   useReactFlow,
+  useNodesInitialized,
   useStore,
   BackgroundVariant,
   type EdgeChange,
@@ -43,7 +45,6 @@ import { measuredSizes, type NodeSizes } from '../groups/geometry';
 type CanvasNode = FlowNode | RegionNode;
 const nodeTypes = { money: MoneyNodeCard, region: GroupRegion };
 const edgeTypes = { transfer: TransferEdge };
-const fitOptions = { padding: 0.13, maxZoom: 1.25 };
 const maxZoom = 2;
 const minInputZoom = 0.15;
 
@@ -134,18 +135,37 @@ export function Canvas({
       (fit || readOnly) &&
       Boolean(diagram.nodes.length || diagram.groups.length),
   );
-  const [initialFit] = useState(() =>
-    !readOnly && window.matchMedia('(max-width:720px)').matches
-      ? {
-          ...fitOptions,
-          nodes: graph.nodes.filter((n) =>
-            ['income', 'account'].includes(n.data.node.type),
-          ),
-        }
-      : fitOptions,
-  );
-  const { zoomIn, zoomOut, zoomTo, getInternalNode, getViewport, setViewport } =
-    useReactFlow();
+  const initialFitApplied = useRef(false);
+  const nodesInitialized = useNodesInitialized();
+  const canvasWidth = useStore((s) => s.width);
+  const canvasHeight = useStore((s) => s.height);
+  const {
+    zoomIn,
+    zoomOut,
+    zoomTo,
+    getInternalNode,
+    getViewport,
+    setViewport,
+    viewportInitialized,
+  } = useReactFlow();
+
+  useLayoutEffect(() => {
+    if (
+      !shouldFit ||
+      initialFitApplied.current ||
+      interacted.current ||
+      !nodesInitialized ||
+      !viewportInitialized ||
+      canvasWidth <= 0 ||
+      canvasHeight <= 0
+    )
+      return;
+    initialFitApplied.current = centerDiagram(
+      diagram,
+      measuredSizes(diagram.nodes, getInternalNode),
+      maxZoom,
+    );
+  });
   // React Flow reports a dragged group, not the children carried with it.
   const movingGroups = new Set<string>();
   for (const { id, parentId } of graph.groupNodes) {
@@ -230,11 +250,13 @@ export function Canvas({
   }
 
   function fitVisibleArea() {
+    trackView();
     const sizes = measuredSizes(diagram.nodes, getInternalNode);
     centerDiagram(diagram, sizes, maxZoom);
   }
 
   function arrange() {
+    trackView();
     const sizes = measuredSizes(diagram.nodes, getInternalNode);
     editor.autoArrange(sizes);
     centerDiagram(editor.current(), sizes);
@@ -245,9 +267,8 @@ export function Canvas({
     sizes: NodeSizes,
     fitMaxZoom?: number,
   ) {
-    if (!nodes.length && !groups.length) return;
-    trackView();
-    const area = areaRef.current!;
+    const area = areaRef.current;
+    if (!area || (!nodes.length && !groups.length)) return false;
     const canvas = area.getBoundingClientRect();
     const visible = visibleArea(area);
     const screenTop = Math.max(0, visible.top);
@@ -265,7 +286,9 @@ export function Canvas({
       getViewport().zoom,
       fitMaxZoom,
     );
-    if (viewport) void setViewport(viewport);
+    if (!viewport) return false;
+    void setViewport(viewport);
+    return true;
   }
 
   function selectionChanges(
@@ -382,8 +405,6 @@ export function Canvas({
             onViewportChange={(vp) =>
               !readOnly && recordViewport(diagram.id, vp, interacted.current)
             }
-            fitView={shouldFit}
-            fitViewOptions={initialFit}
             minZoom={Math.min(minInputZoom, zoom, diagram.viewport.zoom)}
             maxZoom={maxZoom}
             aria-label="월간 자금 흐름도"

@@ -34,7 +34,11 @@ function workflowName(path) {
 
 function workflowRunTargets(path) {
   const match = /workflow_run:\n\s+workflows: \[([^\]]+)\]/.exec(read(path));
-  return match ? match[1].split(',').map((name) => name.trim()) : [];
+  return match
+    ? match[1]
+        .split(',')
+        .map((name) => name.trim().replace(/^(['"])(.*)\1$/, '$2'))
+    : [];
 }
 
 test('필수 검사 이름이 Job·Ruleset·실행기 설정·AGENTS.md에서 일치한다', () => {

@@ -122,13 +122,15 @@ test('금액 레이블과 겹친 출발·도착 포트가 연결 조작을 먼�
         position: { x: 286, y: 100 },
       },
     ],
-    edges: [{ ...example.edges[0], min: 0, max: 0 }],
+    edges: [{ ...example.edges[0], min: 1_200_000, max: 1_500_000 }],
   });
   const outgoing = page.locator('[data-id="second-income"]');
   const incoming = page.locator('[data-id="second-account"]');
   const source = await port(page, outgoing, 'source');
   const target = await port(page, incoming, 'target');
-  const label = page.getByRole('button', { name: '0원 금액 수정' });
+  const label = page.getByRole('button', {
+    name: '1,200,000원 ~ 1,500,000원 금액 수정',
+  });
   await expect(label).toBeVisible();
   const from = await point(source);
   const to = await point(target);
@@ -199,17 +201,30 @@ for (const [direction, y] of [
       name: '1,200,000원 ~ 1,500,000원 금액 수정',
     });
     await expect(label).toBeVisible();
-    const arrow = (await page.locator('.transfer-arrow').boundingBox())!;
-    const box = (await label.boundingBox())!;
-    const gap = arrow.x + arrow.width - (box.x + box.width);
-    expect(gap).toBeGreaterThanOrEqual(0);
-    expect(gap).toBeLessThan(25);
-    if (direction === '내리막') {
+    const card = page.locator(`[data-id="${target.id}"] .money-node > svg`);
+    async function expectPortAlignment() {
+      const arrowPath = page.locator('.transfer-arrow');
+      const zoom = await arrowPath.evaluate(
+        (arrow: SVGPathElement) => arrow.getScreenCTM()!.a,
+      );
+      const arrow = (await arrowPath.boundingBox())!;
+      const box = (await label.boundingBox())!;
       expect(
-        box.y + box.height <= arrow.y || box.y >= arrow.y + arrow.height,
-      ).toBe(true);
-    } else {
-      expect(box.y + box.height).toBeLessThan(arrow.y);
+        ((await card.boundingBox())!.x - box.x - box.width) / zoom,
+      ).toBeCloseTo(40, 1);
+      expect(box.y + box.height / 2).toBeCloseTo(arrow.y + arrow.height / 2, 1);
+    }
+    await expectPortAlignment();
+    if (direction === '수평') {
+      const { x, y, width } = (await card.boundingBox())!;
+      await page.mouse.move(x + width / 2, y + 2);
+      await page.mouse.down();
+      await page.mouse.move(x + width / 2 + 60, y + 52, { steps: 10 });
+      await page.mouse.up();
+      await expect
+        .poll(async () => (await card.boundingBox())!.y)
+        .toBeGreaterThan(y + 30);
+      await expectPortAlignment();
     }
     await expect(label).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   });
@@ -282,7 +297,7 @@ test('노드 위를 지나는 연결선이 카드 드래그를 가로채지 않�
         ...target,
         name: '계좌',
         groupId: undefined,
-        position: { x: 310, y: 0 },
+        position: { x: 390, y: 0 },
       },
     ],
     edges: [example.edges[0]],

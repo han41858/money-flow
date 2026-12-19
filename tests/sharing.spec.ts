@@ -33,6 +33,23 @@ test('카드 사용 우선순위가 있는 스냅샷과 기존 스냅샷을 읽�
   const amount = page.locator('span.edge-label[title="3,200,000원"]');
   await expect(amount).toBeVisible();
   await expect(amount).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(amount).toHaveCSS('-webkit-text-stroke-width', '1.5px');
+  const gap = await amount.evaluate((element) => {
+    const target = document.querySelector(
+      '[aria-label="공동 생활비 통장"].react-flow__node-money .money-node > svg',
+    )!;
+    const arrow =
+      element.previousElementSibling!.querySelector<SVGPathElement>(
+        '.transfer-arrow',
+      )!;
+    return (
+      (target.getBoundingClientRect().left -
+        element.getBoundingClientRect().right) /
+      arrow.getScreenCTM()!.a
+    );
+  });
+  expect(gap).toBeCloseTo(40, 1);
+  await expect(page.locator('.transfer-label-leader')).toHaveCount(0);
 
   await page.goto(v2Link(example, base));
   await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();

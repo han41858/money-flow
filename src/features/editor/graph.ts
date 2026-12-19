@@ -3,13 +3,7 @@ import { type Node, type Edge } from '@xyflow/react';
 import { exactAmount, sum } from '../edges/money';
 import { portFraction } from '../edges/geometry';
 import type { transferRoute, TransferRouteInput } from '../edges/route';
-import {
-  cardSize,
-  estimatedTextWidth,
-  layoutTotals,
-  maxCardWidth,
-  totalLineHeight,
-} from '../nodes/sizing';
+import { cardSize, maxCardWidth } from '../nodes/sizing';
 import { strokeColor, tint } from '../../lib/brands/palette';
 import type { Diagram, MoneyEdge, MoneyNode } from '../../types/diagram';
 import { describe } from '../nodes/presentation';
@@ -42,23 +36,11 @@ export type FlowEdge = Edge<
 export function transferInputs(
   graph: ReturnType<typeof buildGraph>,
   cards = graph.cards,
-  measure: MeasureText = estimatedTextWidth,
 ): TransferRouteInput[] {
-  const totals = graph.nodes.flatMap(({ id, data }) => {
-    const card = cards.get(id)!;
-    return layoutTotals(data.totals, card.width, measure).map((total) => ({
-      x: card.x + total.x - (total.side === 'right' ? total.labelWidth : 0),
-      y: card.y + card.height,
-      width: total.labelWidth,
-      height: totalLineHeight,
-    }));
-  });
-  const obstacles = [...cards.values(), ...totals];
   return graph.edges.map((edge) => ({
     ...edge.data!,
     sourceCard: cards.get(edge.source)!,
     targetCard: cards.get(edge.target)!,
-    obstacles,
   }));
 }
 
@@ -168,7 +150,6 @@ export function buildGraph(
       ];
     }),
   );
-  const obstacles = [...cards.values()];
   const edges: FlowEdge[] = diagram.edges.map((edge) => {
     const color = strokeColor(
       tint(byNodeId.get(edge.source)!.appearance.color, 0.82),
@@ -189,7 +170,6 @@ export function buildGraph(
         targetPortCount: inputs.length,
         sourceCard: cards.get(edge.source)!,
         targetCard: cards.get(edge.target)!,
-        obstacles,
       },
       ariaLabel:
         byId.get(edge.source)!.name + ' → ' + byId.get(edge.target)!.name,

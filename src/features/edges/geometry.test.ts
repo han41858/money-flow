@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { nodeHeight } from '../nodes/sizing';
-import { labelBlocker, portFraction, transferGeometry } from './geometry';
+import { portFraction, transferGeometry } from './geometry';
 import { edgeWidth } from './money';
 
 test('짧은 노드에 도착하는 굵은 화살촉은 서로 겹치지 않는다', () => {
@@ -16,15 +16,6 @@ test('짧은 노드에 도착하는 굵은 화살촉은 서로 겹치지 않는�
     if (i > 0) expect(top).toBeGreaterThan(heads[i - 1][5]);
     expect(bottom).toBeGreaterThan(top);
   }
-});
-
-test('짧은 연결의 금액 레이블은 화살촉 위에서 읽을 수 있다', () => {
-  const blocked = labelBlocker('500만', [
-    { x: -100, y: 10, width: 100, height: 40 },
-    { x: 64, y: 10, width: 100, height: 40 },
-  ]);
-  const { y } = transferGeometry(0, 30, 64, 30, 14, 1, blocked);
-  expect(y).toBeLessThan(14);
 });
 
 test.each([
@@ -56,18 +47,4 @@ test('500만 원 연결선은 화살촉 앞의 충분한 구간에서 가늘어�
   expect(tipX - joinX).toBeGreaterThan(width * 2);
   expect(Math.hypot(x1 - x0, y1 - y0)).toBeCloseTo(width);
   expect(tipBottom - tipTop).toBeLessThan(width);
-});
-
-test('건너뛰는 연결의 금액은 사이에 있는 카드를 피해 놓는다', () => {
-  const card = { x: 160, y: 0, width: 100, height: 40 };
-  const blocked = labelBlocker('500만', [card]);
-  const free = transferGeometry(0, 20, 420, 20, 8, 1);
-  expect(free.x).toBeCloseTo(free.arrowBounds.x / 2);
-  expect(blocked(free.x, free.y)).toBe(true);
-  const moved = transferGeometry(0, 20, 420, 20, 8, 1, blocked);
-  expect(blocked(moved.x, moved.y)).toBe(false);
-  expect(moved.y).toBe(20);
-  expect(moved.x).toBeLessThan(card.x);
-  expect(free.x - moved.x).toBeLessThan(75);
-  expect(moved.body).toBe(free.body);
 });

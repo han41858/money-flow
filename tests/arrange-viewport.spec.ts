@@ -290,6 +290,7 @@ for (const width of [1440, 390])
           const style = getComputedStyle(element);
           return {
             gap: (target.getBoundingClientRect().left - box.right) / zoom,
+            arrowClearance: (port.left - box.right) / zoom,
             offset:
               (box.top + box.height / 2 - port.top - port.height / 2) / zoom,
             y: (box.top + box.height / 2) / zoom,
@@ -298,7 +299,8 @@ for (const width of [1440, 390])
             zIndex: style.zIndex,
           };
         }, edge.target);
-        expect(bounds.gap, edge.id).toBeCloseTo(12, 1);
+        expect(bounds.gap, edge.id).toBeCloseTo(40, 1);
+        expect(bounds.arrowClearance, edge.id).toBeGreaterThan(2.9);
         expect(bounds.outline).toBe('1.5px');
         expect(bounds.background).toBe('rgba(0, 0, 0, 0)');
         expect(Number(bounds.zIndex)).toBeGreaterThan(0);

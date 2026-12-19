@@ -137,7 +137,7 @@ test('역방향 연결의 금액을 SVG와 썸네일에서 도착 포트에 정�
   const sizes = new Map([['blocker', { width: 240, height: 360 }]]);
   const artwork = (svg: string) => svg.match(/<text[^>]*>500만<\/text>/)?.[0];
   const original = artwork(renderSvg(diagram, sizes));
-  expect(original).toContain('x="498" y="0"');
+  expect(original).toContain('x="470" y="0"');
   expect(original).toContain('dominant-baseline="central"');
   expect(original).toContain('text-anchor="end"');
   expect(artwork(renderSvg(diagram, sizes, undefined, 480))).toBe(original);

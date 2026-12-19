@@ -126,8 +126,8 @@ describe('편집 이력', () => {
     };
     const short = example.edges.map((edge) => ({
       ...edge,
-      min: 5_000_000,
-      max: 5_000_000,
+      min: 0,
+      max: 0,
     }));
     const compact = arrange(short);
     expect(compact[0]).toBe(64);

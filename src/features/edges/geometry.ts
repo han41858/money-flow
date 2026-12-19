@@ -3,7 +3,11 @@ import { estimatedTextWidth, nodeHeight } from '../nodes/sizing';
 
 const labelFontSize = 13;
 export const amountLabelHeight = 22;
-export const amountLabelGap = 12;
+const arrowTipGap = 7;
+const maxArrowLength = 30;
+const arrowLabelClearance = 3;
+export const amountLabelGap =
+  arrowTipGap + maxArrowLength + arrowLabelClearance;
 
 export function portFraction(index: number, count: number) {
   return (index + 0.5) / count;
@@ -119,12 +123,12 @@ export function transferGeometry(
   width: number,
   targetPortCount: number,
 ) {
-  const tip = targetX - 7;
+  const tip = targetX - arrowTipGap;
   const pitch = nodeHeight / targetPortCount;
   const half = Math.max(2, Math.min(width / 2 + 4, pitch / 2 - 1));
   const distance = Math.hypot(targetX - sourceX, targetY - sourceY);
   const desiredLength = Math.min(
-    30,
+    maxArrowLength,
     Math.max(19, width * 1.75, distance * 0.04),
   );
   const gap = tip - sourceX;

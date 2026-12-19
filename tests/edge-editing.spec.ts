@@ -211,7 +211,7 @@ for (const [direction, y] of [
       const box = (await label.boundingBox())!;
       expect(
         ((await card.boundingBox())!.x - box.x - box.width) / zoom,
-      ).toBeCloseTo(12, 1);
+      ).toBeCloseTo(40, 1);
       expect(box.y + box.height / 2).toBeCloseTo(arrow.y + arrow.height / 2, 1);
     }
     await expectPortAlignment();
@@ -297,7 +297,7 @@ test('노드 위를 지나는 연결선이 카드 드래그를 가로채지 않�
         ...target,
         name: '계좌',
         groupId: undefined,
-        position: { x: 310, y: 0 },
+        position: { x: 390, y: 0 },
       },
     ],
     edges: [example.edges[0]],

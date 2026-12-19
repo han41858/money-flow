@@ -48,7 +48,7 @@ test('카드 사용 우선순위가 있는 스냅샷과 기존 스냅샷을 읽�
       arrow.getScreenCTM()!.a
     );
   });
-  expect(gap).toBeCloseTo(12, 1);
+  expect(gap).toBeCloseTo(40, 1);
   await expect(page.locator('.transfer-label-leader')).toHaveCount(0);
 
   await page.goto(v2Link(example, base));

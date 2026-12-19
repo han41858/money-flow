@@ -36,9 +36,12 @@ test('급경사, 굵은 선, 범위 금액과 역방향 연결이 같은 도착 
   for (const entry of inputs) {
     const route = routes.get(entry.edge.id)!;
     expect(route.labelPosition).toEqual({
-      x: card.x - 12,
+      x: card.x - 40,
       y: entry.targetCard.y + 20,
     });
+    expect(
+      route.geometry.arrowBounds.x - route.labelPosition.x,
+    ).toBeGreaterThanOrEqual(3);
     expect(route.geometry).toEqual(transferRoute(entry).geometry);
   }
 });
@@ -52,11 +55,11 @@ test('한 노드의 겹치는 금액만 포트 순서대로 최소 간격을 확
   const inputs = [group[2], adjacent, group[0], group[1]];
   const routes = layoutTransfers(inputs);
   expect(group.map(({ edge }) => routes.get(edge.id)!.labelPosition)).toEqual([
-    { x: 488, y: -4 },
-    { x: 488, y: 20 },
-    { x: 488, y: 44 },
+    { x: 460, y: -4 },
+    { x: 460, y: 20 },
+    { x: 460, y: 44 },
   ]);
-  expect(routes.get('adjacent')!.labelPosition).toEqual({ x: 488, y: 44 });
+  expect(routes.get('adjacent')!.labelPosition).toEqual({ x: 460, y: 44 });
   expect(layoutTransfers([...inputs].reverse())).toEqual(routes);
 });
 

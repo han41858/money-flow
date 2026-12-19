@@ -68,6 +68,7 @@ type Props = {
   openTools?: () => void;
   toolsOpen?: boolean;
   readOnly?: boolean;
+  fitOnOpen?: boolean;
 };
 
 export function Canvas({
@@ -78,6 +79,7 @@ export function Canvas({
   openTools,
   toolsOpen = false,
   readOnly = false,
+  fitOnOpen,
 }: Props) {
   const areaRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -132,7 +134,7 @@ export function Canvas({
   );
   const [shouldFit] = useState(
     () =>
-      (fit || readOnly) &&
+      (fitOnOpen ?? fit) &&
       Boolean(diagram.nodes.length || diagram.groups.length),
   );
   const initialFitApplied = useRef(false);

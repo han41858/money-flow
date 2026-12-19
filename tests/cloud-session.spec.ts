@@ -632,7 +632,7 @@ for (const scenario of [
 test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시한다', async ({
   page,
 }) => {
-  await openCloud(page);
+  await openConfiguredApp(page, '', { styles: true });
   await page.evaluate((diagram) => {
     localStorage.setItem(
       'test-cloud-documents:test-user',
@@ -684,6 +684,26 @@ test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시
   await expect(
     page.getByRole('button', { name: '삭제', exact: true }),
   ).toHaveCount(0);
+  await page.getByRole('button', { name: '목록 닫기', exact: true }).click();
+  const canvasViewport = page.locator('.react-flow__viewport');
+  await page.getByRole('button', { name: '확대', exact: true }).click();
+  const transform = await canvasViewport.getAttribute('style');
+  await expect(
+    page.getByText('클라우드에 저장됨', { exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    const key = 'test-cloud-documents:test-user';
+    const rows = JSON.parse(localStorage.getItem(key)!);
+    const row = rows.find((item: { role: string }) => item.role === 'editor');
+    row.role = 'viewer';
+    localStorage.setItem(key, JSON.stringify(rows));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  await expect(page.getByRole('main', { name: '공유 편집' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '노드 추가', exact: true }),
+  ).toHaveCount(0);
+  await expect(canvasViewport).toHaveAttribute('style', transform!);
 });
 
 test('소유자가 이메일 초대를 만들고 역할을 변경한 뒤 취소한다', async ({
@@ -849,7 +869,7 @@ test('로그인 전에 연 링크로 모바일 Viewer가 상세와 최신 저장
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openCloud(page, protectedHash);
+  await openConfiguredApp(page, protectedHash, { styles: true });
   await seedViewerFlow(page, example.name);
   await restoreSession(page);
   const heading = page.getByRole('heading', {
@@ -860,6 +880,34 @@ test('로그인 전에 연 링크로 모바일 Viewer가 상세와 최신 저장
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
   await expect(heading).toBeVisible();
+  await expect
+    .poll(() =>
+      page.locator('.flow-area').evaluate((area) => {
+        const canvas = area.getBoundingClientRect();
+        const controls = area
+          .querySelector('.canvas-controls')
+          ?.getBoundingClientRect();
+        if (!controls) return Infinity;
+        const boxes = [...area.querySelectorAll('.react-flow__node')].map(
+          (node) => node.getBoundingClientRect(),
+        );
+        if (!boxes.length) return Infinity;
+        const minX = Math.min(...boxes.map((box) => box.left));
+        const maxX = Math.max(...boxes.map((box) => box.right));
+        const minY = Math.min(...boxes.map((box) => box.top));
+        const maxY = Math.max(...boxes.map((box) => box.bottom));
+        const bottom = Math.min(controls.top, canvas.bottom, innerHeight);
+        return Math.max(
+          canvas.left - minX,
+          maxX - canvas.right,
+          canvas.top - minY,
+          maxY - bottom,
+          Math.abs((minX + maxX - canvas.left - canvas.right) / 2),
+          Math.abs((minY + maxY - canvas.top - bottom) / 2),
+        );
+      }),
+    )
+    .toBeLessThan(2);
   const address = page.url();
   expect(new URL(address).hash).toBe(protectedHash);
   await expect(page.getByText('Money Flow · 읽기 전용')).toBeVisible();
@@ -1491,12 +1539,20 @@ test('오프라인 편집은 임시 저장되고 연결이 돌아오면 클라�
 test('재연결 시 다른 기기의 저장본을 덮어쓰지 않고 임시본을 보존한다', async ({
   page,
 }) => {
-  await openCloud(page);
+  await openConfiguredApp(page, '', { styles: true });
   await restoreSession(page);
   await page.getByRole('button', { name: 'Google로 로그인' }).click();
   await authEvent(page, 'test-auth-success');
   await page.getByRole('button', { name: '새로 만들기' }).click();
   await expect(page.getByRole('main', { name: '새 자금 흐름' })).toBeVisible();
+
+  await addNode(page, '수입');
+  const canvasViewport = page.locator('.react-flow__viewport');
+  await page.getByRole('button', { name: '확대', exact: true }).click();
+  const transform = await canvasViewport.getAttribute('style');
+  await expect(
+    page.getByText('클라우드에 저장됨', { exact: true }),
+  ).toBeVisible();
 
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'onLine', {
@@ -1544,4 +1600,9 @@ test('재연결 시 다른 기기의 저장본을 덮어쓰지 않고 임시본�
       localStorage.getItem('test-cloud-documents:test-user'),
     ),
   ).toBe(server);
+  await page.getByRole('button', { name: '최신 내용 불러오기' }).click();
+  await expect(title.getByRole('button')).toHaveText(
+    '다른 기기에서 저장한 수정',
+  );
+  await expect(canvasViewport).toHaveAttribute('style', transform!);
 });

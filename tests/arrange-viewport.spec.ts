@@ -540,18 +540,19 @@ for (const viewport of [
     );
     await expectInitialFit(page);
 
+    const canvasViewport = page.locator('.react-flow__viewport');
+    const initial = await canvasViewport.getAttribute('style');
+    const area = (await page.locator('.flow-area').boundingBox())!;
+    const controls = (await page.locator('.canvas-controls').boundingBox())!;
+    await page.mouse.move(area.x + 4, controls.y - 6);
+    await page.mouse.down();
+    await page.mouse.move(area.x + 36, controls.y - 26, { steps: 4 });
+    await page.mouse.up();
+    await expect(canvasViewport).not.toHaveAttribute('style', initial!);
+    let transform = await canvasViewport.getAttribute('style');
     if (viewport.width > 720) {
-      const canvasViewport = page.locator('.react-flow__viewport');
-      const initial = await canvasViewport.getAttribute('style');
-      const area = (await page.locator('.flow-area').boundingBox())!;
-      const controls = (await page.locator('.canvas-controls').boundingBox())!;
-      await page.mouse.move(area.x + 4, controls.y - 6);
-      await page.mouse.down();
-      await page.mouse.move(area.x + 36, controls.y - 26, { steps: 4 });
-      await page.mouse.up();
-      await expect(canvasViewport).not.toHaveAttribute('style', initial!);
       await page.getByRole('button', { name: '확대', exact: true }).click();
-      const transform = await canvasViewport.getAttribute('style');
+      transform = await canvasViewport.getAttribute('style');
       await addNode(page, '수입');
       await page
         .getByRole('button', { name: '실행 취소', exact: true })
@@ -563,25 +564,40 @@ for (const viewport of [
       await expect(
         page.getByText('클라우드에 저장됨', { exact: true }),
       ).toBeVisible();
-      await page.evaluate(() => {
-        const key = 'test-cloud-documents:test-user';
-        const rows = JSON.parse(localStorage.getItem(key)!);
-        const row = rows.find(
-          (entry: { diagram: { id: string } }) =>
-            entry.diagram.id === 'other-wide-flow',
-        );
-        row.revision++;
-        row.diagram.name = '다른 기기에서 변경';
-        row.diagram.viewport = { x: -300, y: 400, zoom: 0.7 };
-        localStorage.setItem(key, JSON.stringify(rows));
-        window.dispatchEvent(new StorageEvent('storage', { key }));
-      });
-      await expect(page.locator('#editor-main')).toHaveAttribute(
-        'aria-label',
-        '다른 기기에서 변경',
-      );
-      await expect(canvasViewport).toHaveAttribute('style', transform!);
     }
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const rows = JSON.parse(
+            localStorage.getItem('test-cloud-documents:test-user') ?? '[]',
+          );
+          return (
+            rows.find(
+              (entry: { diagram: { id: string } }) =>
+                entry.diagram.id === 'other-wide-flow',
+            )?.revision ?? 0
+          );
+        }),
+      )
+      .toBeGreaterThan(1);
+    await page.evaluate(() => {
+      const key = 'test-cloud-documents:test-user';
+      const rows = JSON.parse(localStorage.getItem(key)!);
+      const row = rows.find(
+        (entry: { diagram: { id: string } }) =>
+          entry.diagram.id === 'other-wide-flow',
+      );
+      row.revision++;
+      row.diagram.name = '다른 기기에서 변경';
+      row.diagram.viewport = { x: -300, y: 400, zoom: 0.7 };
+      localStorage.setItem(key, JSON.stringify(rows));
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    });
+    await expect(page.locator('#editor-main')).toHaveAttribute(
+      'aria-label',
+      '다른 기기에서 변경',
+    );
+    await expect(canvasViewport).toHaveAttribute('style', transform!);
   });
 
   test(`읽기 전용 공유 링크는 첫 화면에 노드와 그룹을 모두 맞춘다 (${viewport.width}px)`, async ({

@@ -1,7 +1,7 @@
 import { addNode } from './addNode';
 import { openExample } from './exampleFixture';
 import { test, expect } from '@playwright/test';
-import { selectNode } from './gestures';
+import { selectNode, zoomToNode } from './gestures';
 test('예제의 월간 자금 흐름을 탐색한다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -130,6 +130,7 @@ test('좁은 화면에서도 예제와 노드 속성을 조회한다', async ({ 
     .locator('.react-flow__node-money')
     .filter({ hasText: '공동 생활비 통장' });
   await expect(account).toBeInViewport();
+  await zoomToNode(page, account);
   await selectNode(account);
   await expect(
     page.getByRole('heading', { name: '공동 생활비 통장' }),

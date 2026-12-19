@@ -231,7 +231,7 @@ export function Canvas({
         return [id, { ...card, x: card.x + delta.x, y: card.y + delta.y }];
       }),
     );
-    return layoutTransfers(transferInputs(graph, cards, browserTextWidth));
+    return layoutTransfers(transferInputs(graph, cards));
   }, [graph, positions]);
   const flowEdges = useStableItems<FlowEdge>(
     graph.edges.map((e) => ({

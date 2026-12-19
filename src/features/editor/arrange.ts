@@ -10,14 +10,10 @@ import {
 } from '../groups/geometry';
 import { groupsInLayerOrder } from '../groups/hierarchy';
 import { amountLabel } from '../edges/money';
-import { amountLabelBox } from '../edges/geometry';
+import { amountLabelBox, amountLabelGap } from '../edges/geometry';
 import { cardSize } from '../nodes/sizing';
-import { amountConflicts } from './amountSpacing';
 
 const columnGap = 64;
-const labelClearance = 8;
-const gapStep = 12;
-const maxGapSteps = 6;
 const rowGap = 24;
 const regionGap = 24;
 
@@ -422,53 +418,23 @@ function arrangeContent(diagram: Diagram, sizes: NodeSizes) {
     const { width } = amountLabelBox(amountLabel(min, max), { x: 0, y: 0 });
     gaps[rank] = Math.max(
       gaps[rank] ?? columnGap,
-      Math.ceil(width) + labelClearance,
+      Math.ceil(width) + amountLabelGap,
     );
   }
-  const pack = () => {
-    const columns = [0];
-    for (const rank of ranks.values())
-      for (let next = columns.length; next <= rank; next++)
-        columns[next] =
-          columns[next - 1] + columnWidth + (gaps[next - 1] ?? columnGap);
-    return packDiagram(
-      diagram,
-      ordered,
-      nodeSizes,
-      ranks,
-      outgoing,
-      soleParent,
-      columns,
-    );
-  };
-
-  let layout = pack();
-  const bestGaps = [...gaps];
-  const bestConflicts = new Map<number, number>();
-  // Changing a column gap can change packing within groups. Recheck against
-  // the resulting coordinates, keeping the narrowest gap giving a better result.
-  for (let attempt = 0; attempt <= maxGapSteps; attempt++) {
-    const conflicts = amountConflicts(
-      { ...diagram, ...layout },
-      nodeSizes,
-      ranks,
-    );
-    for (const [rank, count] of conflicts) {
-      if (count < (bestConflicts.get(rank) ?? Infinity)) {
-        bestConflicts.set(rank, count);
-        bestGaps[rank] = gaps[rank];
-      }
-    }
-    if (![...conflicts.values()].some(Boolean)) return layout;
-    if (attempt === maxGapSteps) break;
-    for (const [rank, count] of conflicts)
-      if (count) gaps[rank] = (gaps[rank] ?? columnGap) + gapStep;
-    layout = pack();
-  }
-  // A crossing may remain even with more space. Keep the narrowest result
-  // that improves readability instead of widening for a collision we cannot fix.
-  for (const rank of bestConflicts.keys()) gaps[rank] = bestGaps[rank];
-  return pack();
+  const columns = [0];
+  for (const rank of ranks.values())
+    for (let next = columns.length; next <= rank; next++)
+      columns[next] =
+        columns[next - 1] + columnWidth + (gaps[next - 1] ?? columnGap);
+  return packDiagram(
+    diagram,
+    ordered,
+    nodeSizes,
+    ranks,
+    outgoing,
+    soleParent,
+    columns,
+  );
 }
 
 function packDiagram(

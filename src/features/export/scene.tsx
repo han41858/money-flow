@@ -130,15 +130,14 @@ function edgeShape(
   const {
     label: value,
     stroke,
-    labelLeader,
-    geometry: { body, shaft, arrow, x, y },
+    labelPosition: { x, y },
+    geometry: { body, shaft, arrow },
   } = route;
   bounds.path(body, stroke / 2);
   bounds.path(shaft, 0);
   bounds.path(arrow, 0);
-  if (labelLeader) bounds.path(labelLeader, 0.5);
   const width = measure(value, 13, true) + 4;
-  bounds.include(x - width / 2, y - 12, width, 24);
+  bounds.include(x - width + 2, y - 12, width, 24);
   return {
     line: (
       <g key={flow.id}>
@@ -155,18 +154,10 @@ function edgeShape(
     ),
     label: (
       <g key={flow.id}>
-        {labelLeader && (
-          <path
-            className="transfer-label-leader"
-            d={labelLeader}
-            fill="none"
-            stroke={color}
-            strokeDasharray="2 2"
-          />
-        )}
         <text
-          x={x + (width - 4) / 2}
-          y={y + 4}
+          x={x}
+          y={y}
+          dominantBaseline="central"
           textAnchor="end"
           fontSize={13}
           fontWeight={650}
@@ -194,7 +185,7 @@ export function renderSvg(
   const groups = graph.groupNodes.map(({ data }) =>
     groupShape(data.group, bounds, measure),
   );
-  const routes = layoutTransfers(transferInputs(graph, graph.cards, measure));
+  const routes = layoutTransfers(transferInputs(graph));
   const edges = graph.edges.map((e) =>
     edgeShape(e, routes.get(e.id)!, bounds, measure),
   );

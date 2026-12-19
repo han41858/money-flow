@@ -110,7 +110,7 @@ describe('편집 이력', () => {
       before.groups.map((group) => group.id),
     );
   });
-  it('자동 정렬은 금액이 겹치거나 긴 금액이 놓이는 단계만 넓힌다', () => {
+  it('자동 정렬은 긴 금액이 놓이는 단계만 넓힌다', () => {
     const arrange = (edges = example.edges) => {
       const { nodes } = arrangeDiagram({ ...example, edges }, new Map());
       const x = (id: string) =>
@@ -131,7 +131,7 @@ describe('편집 이력', () => {
     }));
     const compact = arrange(short);
     expect(compact[0]).toBe(64);
-    expect(compact[1]).toBeGreaterThan(64);
+    expect(compact[1]).toBe(64);
     expect(compact[2]).toBe(64);
     const withRange = arrange(
       short.map((edge) =>
@@ -141,7 +141,7 @@ describe('편집 이력', () => {
       ),
     );
     expect(withRange.slice(0, 2)).toEqual(compact.slice(0, 2));
-    expect(withRange[2]).toBeGreaterThanOrEqual(97);
+    expect(withRange[2]).toBeGreaterThan(64);
   });
   it.each([true, false])(
     '분기에서 하위 노드의 중심과 형제 간격을 맞춘다 (그룹: %s)',

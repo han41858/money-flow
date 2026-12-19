@@ -1,19 +1,19 @@
 import type { Diagram } from '../../types/diagram';
 import { amountLabelBox, type Box } from '../edges/geometry';
-import { transferRoute } from '../edges/route';
+import { layoutTransfers } from '../edges/route';
 import {
   enclosingBounds,
   rectsOverlap,
   type NodeSizes,
 } from '../groups/geometry';
 import { cardSize, totalLineHeight, type MeasureText } from '../nodes/sizing';
-import { transferClearance } from './amountSpacing';
 import type { NodeClipboard } from './clipboard';
-import { buildGraph } from './graph';
+import { buildGraph, transferInputs } from './graph';
 
 type Point = Pick<Box, 'x' | 'y'>;
 type Limits = { left: number; top: number; right: number; bottom: number };
 type Obstacle = { box: Box; gap: number };
+export const transferClearance = 2;
 const unbounded = {
   left: -Infinity,
   top: -Infinity,
@@ -63,18 +63,17 @@ function targetGeometry(
   const obstacles: Obstacle[] = [...groups.values(), ...nodes.values()].map(
     (box) => ({ box, gap: transferClearance }),
   );
-  for (const { data } of graph.edges) {
-    if (!data) continue;
-    const { geometry, label, stroke } = transferRoute(data);
+  const routes = layoutTransfers(transferInputs(graph));
+  for (const { geometry, label, labelPosition, stroke } of routes.values()) {
     obstacles.push(
-      { box: amountLabelBox(label, geometry), gap: transferClearance },
+      { box: amountLabelBox(label, labelPosition), gap: transferClearance },
       { box: geometry.arrowBounds, gap: transferClearance },
     );
     // Use the routed centerline, not a bounding box around the whole edge.
     const { centerline } = geometry;
     for (let i = 1; i < centerline.length; i++) {
-      const from = centerline[i - 1].point;
-      const to = centerline[i].point;
+      const from = centerline[i - 1];
+      const to = centerline[i];
       obstacles.push({
         box: {
           x: Math.min(from.x, to.x) - stroke / 2,

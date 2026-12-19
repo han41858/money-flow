@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest';
 import { example } from '../../app/example';
 import { cardSize } from '../nodes/sizing';
-import { transferClearance } from './amountSpacing';
 import { copyNodes, pasteNodes } from './clipboard';
-import { planNodePaste } from './pastePlacement';
+import { planNodePaste, transferClearance } from './pastePlacement';
 
 const measure = (name: string) => name.length * 8;
 const [sample] = example.nodes;

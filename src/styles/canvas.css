@@ -299,7 +299,8 @@
   position: absolute;
   background: transparent;
   border: 0;
-  padding: 2px 6px;
+  padding: 2px 0 2px 6px;
+  line-height: 18px;
   border-radius: 4px;
   text-align: right;
   white-space: nowrap;

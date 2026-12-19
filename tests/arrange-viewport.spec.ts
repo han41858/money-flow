@@ -186,7 +186,7 @@ test('자동 정렬과 전체 보기를 번갈아 눌러도 같은 뷰포트를 
 });
 
 for (const width of [1440, 390])
-  test(`자동 정렬 후 합류·분기 금액이 겹치지 않는다 (${width}px)`, async ({
+  test(`자동 정렬과 축소 후 합류·분기 금액을 도착 포트에 맞춘다 (${width}px)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -270,89 +270,60 @@ for (const width of [1440, 390])
     await expect(
       canvas.getByRole('button', { name: '10,000원 금액 수정' }),
     ).toHaveCount(2);
-    for (const edge of links) {
-      const label = canvas.locator(
-        `.transfer-visual[data-edge-id="${edge.id}"] + .edge-label`,
-      );
-      await expect(label).toHaveCount(1);
-      const distance = await label.evaluate((element) => {
-        const arrow =
-          element.previousElementSibling!.querySelector<SVGPathElement>(
-            '.transfer-arrow',
-          )!;
-        const tip = arrow.getBoundingClientRect();
-        const box = element.getBoundingClientRect();
-        return (
-          Math.hypot(
-            tip.right - box.right,
-            tip.top + tip.height / 2 - box.top - box.height / 2,
-          ) / arrow.getScreenCTM()!.a
+    async function expectAnchoredAmounts() {
+      const byTarget = new Map<string, { offset: number; y: number }[]>();
+      for (const edge of links) {
+        const label = canvas.locator(
+          `.transfer-visual[data-edge-id="${edge.id}"] + .edge-label`,
         );
-      });
-      // Allow for the difference between the layout box and the browser text box.
-      expect(distance, edge.id).toBeLessThanOrEqual(110);
+        const bounds = await label.evaluate((element, targetId) => {
+          const arrow =
+            element.previousElementSibling!.querySelector<SVGPathElement>(
+              '.transfer-arrow',
+            )!;
+          const target = document.querySelector(
+            `[data-id="${targetId}"] .money-node > svg`,
+          )!;
+          const port = arrow.getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          const zoom = arrow.getScreenCTM()!.a;
+          const style = getComputedStyle(element);
+          return {
+            gap: (target.getBoundingClientRect().left - box.right) / zoom,
+            offset:
+              (box.top + box.height / 2 - port.top - port.height / 2) / zoom,
+            y: (box.top + box.height / 2) / zoom,
+            outline: style.webkitTextStrokeWidth,
+            background: style.backgroundColor,
+            zIndex: style.zIndex,
+          };
+        }, edge.target);
+        expect(bounds.gap, edge.id).toBeCloseTo(12, 1);
+        expect(bounds.outline).toBe('1.5px');
+        expect(bounds.background).toBe('rgba(0, 0, 0, 0)');
+        expect(Number(bounds.zIndex)).toBeGreaterThan(0);
+        byTarget.set(edge.target, [
+          ...(byTarget.get(edge.target) ?? []),
+          bounds,
+        ]);
+      }
+      for (const rows of byTarget.values()) {
+        expect(rows.reduce((total, row) => total + row.offset, 0)).toBeCloseTo(
+          0,
+          1,
+        );
+        const sorted = rows.map(({ y }) => y).sort((a, b) => a - b);
+        for (let index = 1; index < sorted.length; index++)
+          expect(sorted[index] - sorted[index - 1]).toBeGreaterThan(23.9);
+      }
+      await expect(canvas.locator('.transfer-label-leader')).toHaveCount(0);
     }
 
-    const conflicts = await canvas
-      .locator('.react-flow__edgelabel-renderer')
-      .evaluate((renderer) => {
-        const labels = [...renderer.querySelectorAll('.edge-label')];
-        const arrows = [
-          ...renderer.querySelectorAll<SVGGeometryElement>('.transfer-arrow'),
-        ];
-        const obstacles = [
-          ...renderer.parentElement!.querySelectorAll(
-            '.money-node > svg, .node-totals text',
-          ),
-        ];
-        const overlaps = (a: DOMRect, b: DOMRect) =>
-          a.left < b.right &&
-          a.right > b.left &&
-          a.top < b.bottom &&
-          a.bottom > b.top;
-        return labels.flatMap((label) => {
-          const box = label.getBoundingClientRect();
-          const otherLabels = labels.filter((other) => other !== label);
-          const occupied = [...otherLabels, ...obstacles, ...arrows];
-          const intersecting = occupied.filter((el) =>
-            overlaps(box, el.getBoundingClientRect()),
-          );
-          const strokes = [
-            ...renderer.querySelectorAll<SVGElement>('.transfer-visual'),
-          ];
-          for (const edge of strokes) {
-            for (const shape of edge.querySelectorAll<SVGGeometryElement>(
-              '.transfer-body, .transfer-shaft',
-            )) {
-              const inverse = shape.getScreenCTM()!.inverse();
-              for (const x of [
-                box.left + 1,
-                (box.left + box.right) / 2,
-                box.right - 1,
-              ])
-                for (const y of [
-                  box.top + 1,
-                  (box.top + box.bottom) / 2,
-                  box.bottom - 1,
-                ]) {
-                  const p = new DOMPoint(x, y).matrixTransform(inverse);
-                  if (
-                    shape.matches('.transfer-shaft')
-                      ? shape.isPointInFill(p)
-                      : shape.isPointInStroke(p)
-                  )
-                    intersecting.push(shape);
-                }
-            }
-          }
-          return intersecting.map((el) => [
-            label.textContent,
-            el.textContent || el.getAttribute('class'),
-          ]);
-        });
-      });
-    expect(conflicts).toEqual([]);
-
+    await expectAnchoredAmounts();
+    const originalZoom = await canvas.getByLabel('확대 비율').textContent();
+    await canvas.getByRole('button', { name: '축소', exact: true }).click();
+    await expect(canvas.getByLabel('확대 비율')).not.toHaveText(originalZoom!);
+    await expectAnchoredAmounts();
     await canvas.getByRole('button', { name: '8,000,000원 금액 수정' }).click();
     const input = canvas.getByRole('textbox', { name: '연결선 금액 (원)' });
     await input.fill('7900000');

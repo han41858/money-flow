@@ -84,10 +84,14 @@ test('SVG와 썸네일의 연결선 금액에는 배경 없이 글자 윤곽만 
     const svg = renderSvg(example, new Map(), undefined, target);
     const labels = [
       ...svg.matchAll(
-        /<g>(?:<path class="transfer-label-leader"[^>]*><\/path>)?(<rect[^>]*>)?(<text[^>]*fill="#353a47"[^>]*>[^<]+<\/text>)<\/g>/g,
+        /<g>(<rect[^>]*>)?(<text[^>]*fill="#353a47"[^>]*>[^<]+<\/text>)<\/g>/g,
       ),
     ];
     expect(labels).toHaveLength(example.edges.length);
+    expect(svg).not.toContain('transfer-label-leader');
+    expect(svg.lastIndexOf('transfer-arrow')).toBeLessThan(
+      svg.indexOf('fill="#353a47"'),
+    );
     for (const [, background, text] of labels) {
       expect(background).toBeUndefined();
       expect(text).toContain('stroke="white"');
@@ -96,7 +100,7 @@ test('SVG와 썸네일의 연결선 금액에는 배경 없이 글자 윤곽만 
   }
 });
 
-test('공간이 부족한 역방향 연결의 금액과 안내선을 SVG와 썸네일에 함께 표시한다', () => {
+test('역방향 연결의 금액을 SVG와 썸네일에서 도착 포트에 정렬한다', () => {
   const diagram = {
     ...example,
     groups: [],
@@ -131,15 +135,11 @@ test('공간이 부족한 역방향 연결의 금액과 안내선을 SVG와 썸�
     ],
   } satisfies typeof example;
   const sizes = new Map([['blocker', { width: 240, height: 360 }]]);
-  const artwork = (svg: string) =>
-    svg.match(
-      /<path class="transfer-label-leader"[^>]*><\/path><text[^>]*>500만<\/text>/,
-    )?.[0];
+  const artwork = (svg: string) => svg.match(/<text[^>]*>500만<\/text>/)?.[0];
   const original = artwork(renderSvg(diagram, sizes));
-  expect(original).toContain('d="M503,0 L');
-  expect(original).toContain('stroke-dasharray="2 2"');
-  const y = Number(original?.match(/<text[^>]*\sy="([^"]+)"/)?.[1]);
-  expect(Math.abs(y)).toBeGreaterThan(180);
+  expect(original).toContain('x="498" y="0"');
+  expect(original).toContain('dominant-baseline="central"');
+  expect(original).toContain('text-anchor="end"');
   expect(artwork(renderSvg(diagram, sizes, undefined, 480))).toBe(original);
 });
 

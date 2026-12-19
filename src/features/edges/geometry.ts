@@ -2,7 +2,8 @@ import { getBezierPath, Position } from '@xyflow/react';
 import { estimatedTextWidth, nodeHeight } from '../nodes/sizing';
 
 const labelFontSize = 13;
-const labelHalfHeight = 14;
+export const amountLabelHeight = 22;
+export const amountLabelGap = 12;
 
 export function portFraction(index: number, count: number) {
   return (index + 0.5) / count;
@@ -82,35 +83,20 @@ function taper(
 export type Box = { x: number; y: number; width: number; height: number };
 
 export function amountLabelBox(text: string, { x, y }: Point): Box {
-  const width = estimatedTextWidth(text, labelFontSize) + 16;
+  const width = estimatedTextWidth(text, labelFontSize) + 8;
   return {
-    x: x - width / 2,
-    y: y - labelHalfHeight,
+    x: x - width,
+    y: y - amountLabelHeight / 2,
     width,
-    height: labelHalfHeight * 2,
+    height: amountLabelHeight,
   };
 }
 
-// Checks the centered label against cards and the bounds of the arrowhead.
-export function labelBlocker(text: string, cards: Box[]) {
-  const { width, height } = amountLabelBox(text, { x: 0, y: 0 });
-  return (x: number, y: number, arrow?: Box) => {
-    const overlaps = (box: Box) =>
-      x + width / 2 > box.x &&
-      x - width / 2 < box.x + box.width &&
-      y + height / 2 > box.y &&
-      y - height / 2 < box.y + box.height;
-    return Boolean(arrow && overlaps(arrow)) || cards.some(overlaps);
-  };
-}
-
-function curveDistances([start, control1, control2, finish]: Cubic) {
-  const segments = 64;
-  const samples = [{ point: start, length: 0 }];
-  for (let i = 1; i <= segments; i++) {
-    const t = i / segments;
+function sampleCurve([start, control1, control2, finish]: Cubic) {
+  return Array.from({ length: 65 }, (_, i) => {
+    const t = i / 64;
     const u = 1 - t;
-    const point = {
+    return {
       x:
         u ** 3 * start.x +
         3 * u ** 2 * t * control1.x +
@@ -122,61 +108,7 @@ function curveDistances([start, control1, control2, finish]: Cubic) {
         3 * u * t ** 2 * control2.y +
         t ** 3 * finish.y,
     };
-    const previous = samples[i - 1];
-    const length =
-      previous.length +
-      Math.hypot(point.x - previous.point.x, point.y - previous.point.y);
-    samples.push({ point, length });
-  }
-
-  return {
-    length: samples[segments].length,
-    samples,
-    at(distance: number) {
-      let low = 0;
-      let high = segments;
-      while (high - low > 1) {
-        const mid = (low + high) >> 1;
-        if (samples[mid].length < distance) low = mid;
-        else high = mid;
-      }
-      const from = samples[low];
-      const to = samples[high];
-      const span = to.length - from.length;
-      return span
-        ? interpolate(from.point, to.point, (distance - from.length) / span)
-        : from.point;
-    },
-  };
-}
-
-function placeLabel(
-  distances: ReturnType<typeof curveDistances>,
-  arrow: Box,
-  sourceX: number,
-  blocked: ReturnType<typeof labelBlocker>,
-  targetX: number,
-) {
-  const middle = distances.length / 2;
-  const center = distances.at(middle);
-  if (!blocked(center.x, center.y, arrow)) return center;
-
-  // Either direction can have a closer clear spot, including on backward edges.
-  const step = Math.max(1, middle / 128);
-  for (let shift = step; shift <= middle; shift += step) {
-    const before = distances.at(middle - shift);
-    const after = distances.at(middle + shift);
-    if (!blocked(before.x, before.y, arrow)) return before;
-    if (!blocked(after.x, after.y, arrow)) return after;
-  }
-
-  // In a tight gap the label may not fit anywhere on the shaft. Keep it
-  // between the cards and clear of the arrow where possible.
-  const fallbackX = (sourceX + targetX) / 2;
-  const fallbackY = Math.min(center.y, arrow.y - labelHalfHeight);
-  if (!blocked(fallbackX, fallbackY, arrow))
-    return { x: fallbackX, y: fallbackY };
-  return center;
+  });
 }
 
 export function transferGeometry(
@@ -186,7 +118,6 @@ export function transferGeometry(
   targetY: number,
   width: number,
   targetPortCount: number,
-  blocked = labelBlocker('', []),
 ) {
   const tip = targetX - 7;
   const pitch = nodeHeight / targetPortCount;
@@ -236,15 +167,12 @@ export function transferGeometry(
     width: length,
     height: half * 2,
   };
-  const distances = curveDistances(cubic);
-  const label = placeLabel(distances, arrowBounds, sourceX, blocked, targetX);
   return {
     path,
     body,
     shaft,
     arrow,
     arrowBounds,
-    centerline: distances.samples,
-    ...label,
+    centerline: sampleCurve(cubic),
   };
 }

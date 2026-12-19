@@ -84,7 +84,7 @@ test('SVG와 썸네일의 연결선 금액에는 배경 없이 글자 윤곽만 
     const svg = renderSvg(example, new Map(), undefined, target);
     const labels = [
       ...svg.matchAll(
-        /<g>(<rect[^>]*>)?(<text[^>]*fill="#353a47"[^>]*>[^<]+<\/text>)<\/g>/g,
+        /<g>(?:<path class="transfer-label-leader"[^>]*><\/path>)?(<rect[^>]*>)?(<text[^>]*fill="#353a47"[^>]*>[^<]+<\/text>)<\/g>/g,
       ),
     ];
     expect(labels).toHaveLength(example.edges.length);
@@ -94,6 +94,53 @@ test('SVG와 썸네일의 연결선 금액에는 배경 없이 글자 윤곽만 
       expect(text).toContain('paint-order="stroke"');
     }
   }
+});
+
+test('공간이 부족한 역방향 연결의 금액과 안내선을 SVG와 썸네일에 함께 표시한다', () => {
+  const diagram = {
+    ...example,
+    groups: [],
+    nodes: [
+      {
+        id: 'source',
+        type: 'income',
+        name: '합성 수입',
+        position: { x: 615, y: -20 },
+      },
+      {
+        id: 'target',
+        type: 'account',
+        name: '합성 계좌',
+        position: { x: 510, y: -20 },
+      },
+      {
+        id: 'blocker',
+        type: 'card',
+        name: '가림 카드',
+        position: { x: 240, y: -180 },
+      },
+    ],
+    edges: [
+      {
+        id: 'transfer',
+        source: 'source',
+        target: 'target',
+        min: 5_000_000,
+        max: 5_000_000,
+      },
+    ],
+  } satisfies typeof example;
+  const sizes = new Map([['blocker', { width: 240, height: 360 }]]);
+  const artwork = (svg: string) =>
+    svg.match(
+      /<path class="transfer-label-leader"[^>]*><\/path><text[^>]*>500만<\/text>/,
+    )?.[0];
+  const original = artwork(renderSvg(diagram, sizes));
+  expect(original).toContain('d="M503,0 L');
+  expect(original).toContain('stroke-dasharray="2 2"');
+  const y = Number(original?.match(/<text[^>]*\sy="([^"]+)"/)?.[1]);
+  expect(Math.abs(y)).toBeGreaterThan(180);
+  expect(artwork(renderSvg(diagram, sizes, undefined, 480))).toBe(original);
 });
 
 test('테두리 없는 우선순위 배지를 SVG와 썸네일 경계에 포함한다', () => {

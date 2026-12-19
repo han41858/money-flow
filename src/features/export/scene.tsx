@@ -130,11 +130,13 @@ function edgeShape(
   const {
     label: value,
     stroke,
+    labelLeader,
     geometry: { body, shaft, arrow, x, y },
   } = route;
   bounds.path(body, stroke / 2);
   bounds.path(shaft, 0);
   bounds.path(arrow, 0);
+  if (labelLeader) bounds.path(labelLeader, 0.5);
   const width = measure(value, 13, true) + 4;
   bounds.include(x - width / 2, y - 12, width, 24);
   return {
@@ -153,6 +155,15 @@ function edgeShape(
     ),
     label: (
       <g key={flow.id}>
+        {labelLeader && (
+          <path
+            className="transfer-label-leader"
+            d={labelLeader}
+            fill="none"
+            stroke={color}
+            strokeDasharray="2 2"
+          />
+        )}
         <text
           x={x + (width - 4) / 2}
           y={y + 4}

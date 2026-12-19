@@ -264,11 +264,26 @@ for (const width of [1440, 390])
       canvas.getByRole('button', { name: '10,000원 금액 수정' }),
     ).toHaveCount(2);
     for (const edge of links) {
-      await expect(
-        canvas.locator(
-          `.transfer-visual[data-edge-id="${edge.id}"] + .edge-label`,
-        ),
-      ).toHaveCount(1);
+      const label = canvas.locator(
+        `.transfer-visual[data-edge-id="${edge.id}"] + .edge-label`,
+      );
+      await expect(label).toHaveCount(1);
+      const distance = await label.evaluate((element) => {
+        const arrow =
+          element.previousElementSibling!.querySelector<SVGPathElement>(
+            '.transfer-arrow',
+          )!;
+        const tip = arrow.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        return (
+          Math.hypot(
+            tip.right - box.right,
+            tip.top + tip.height / 2 - box.top - box.height / 2,
+          ) / arrow.getScreenCTM()!.a
+        );
+      });
+      // Allow for the difference between the layout box and the browser text box.
+      expect(distance, edge.id).toBeLessThanOrEqual(110);
     }
 
     const conflicts = await canvas
@@ -288,7 +303,7 @@ for (const width of [1440, 390])
           a.right > b.left &&
           a.top < b.bottom &&
           a.bottom > b.top;
-        return labels.flatMap((label, index) => {
+        return labels.flatMap((label) => {
           const box = label.getBoundingClientRect();
           const otherLabels = labels.filter((other) => other !== label);
           const occupied = [...otherLabels, ...obstacles, ...arrows];
@@ -297,7 +312,7 @@ for (const width of [1440, 390])
           );
           const strokes = [
             ...renderer.querySelectorAll<SVGElement>('.transfer-visual'),
-          ].filter((_, i) => i !== index);
+          ];
           for (const edge of strokes) {
             for (const shape of edge.querySelectorAll<SVGGeometryElement>(
               '.transfer-body, .transfer-shaft',

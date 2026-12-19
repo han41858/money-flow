@@ -15,13 +15,13 @@ export const TransferEdge = memo(function TransferEdge({
   const { color, edge } = data;
   const {
     stroke,
+    labelLeader,
     geometry: { path, body, shaft, arrow, x, y },
-  } =
-    data.route ??
-    transferRoute(data, {
-      source: { x: coords.sourceX, y: coords.sourceY },
-      target: { x: coords.targetX, y: coords.targetY },
-    });
+  } = data.route ??
+  transferRoute(data, {
+    source: { x: coords.sourceX, y: coords.sourceY },
+    target: { x: coords.targetX, y: coords.targetY },
+  });
   const title = exactAmount(edge);
   return (
     <>
@@ -66,6 +66,16 @@ export const TransferEdge = memo(function TransferEdge({
             fill={color}
             pointerEvents="none"
           />
+          {labelLeader && (
+            <path
+              className="transfer-label-leader"
+              d={labelLeader}
+              fill="none"
+              stroke={color}
+              strokeDasharray="2 2"
+              pointerEvents="none"
+            />
+          )}
         </svg>
         <TransferAmount
           edge={edge}

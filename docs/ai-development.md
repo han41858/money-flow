@@ -110,12 +110,12 @@ Actions 실행 요약은 실제 머지 완료, 리뷰·CI 대기, 중복 실행 
 
 다음 이름은 표시용이면서 Ruleset·`workflow_run`·실행기가 참조하는 식별자입니다. 표현을 다듬을 목적으로 바꾸지 않고, 바꿀 때는 참조하는 쪽을 같은 PR에서 함께 갱신합니다. 워크플로 스크립트 테스트가 이 목록과 참조하는 쪽의 일치를 검사합니다.
 
-| 종류      | 이름                 | 정의                                         | 참조                                                                   |
-| --------- | -------------------- | -------------------------------------------- | ---------------------------------------------------------------------- |
-| 필수 검사 | `검증`               | `.github/workflows/ci.yml`의 검증 Job `name` | `.github/rulesets/main.json`, 실행기 설정 `requiredCheck`, `AGENTS.md` |
-| 워크플로  | `Vercel 프리뷰 요청` | `.github/workflows/preview-request.yml`      | `.github/workflows/vercel-preview.yml`의 `workflow_run`                |
-| 워크플로  | `AI 자동 개발`       | `.github/workflows/ai-development.yml`       | `.github/workflows/ai-tracking.yml`의 `workflow_run`                   |
-| 워크플로  | `CI`                 | `.github/workflows/ci.yml`                   | `.github/workflows/ai-reconcile.yml`의 `workflow_run`                  |
+| 종류      | 이름                 | 정의                                         | 참조                                                                                       |
+| --------- | -------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 필수 검사 | `검증`               | `.github/workflows/ci.yml`의 검증 Job `name` | `.github/rulesets/main.json`, 실행기 설정 `requiredCheck`, `AGENTS.md`                     |
+| 워크플로  | `Vercel 프리뷰 요청` | `.github/workflows/preview-request.yml`      | `.github/workflows/vercel-preview.yml`의 `workflow_run`                                    |
+| 워크플로  | `AI 자동 개발`       | `.github/workflows/ai-development.yml`       | `.github/workflows/ai-tracking.yml`, `.github/workflows/ai-reconcile.yml`의 `workflow_run` |
+| 워크플로  | `CI`                 | `.github/workflows/ci.yml`                   | `.github/workflows/ai-reconcile.yml`의 `workflow_run`                                      |
 
 필수 검사 이름을 바꿀 때는 새 이름이 PR의 현재 HEAD에 보고된 것을 확인한 뒤 Ruleset을 새 이름으로 다시 적용하고 머지합니다. 열려 있는 다른 PR은 기준 브랜치를 반영해 새 이름으로 다시 보고하게 합니다.
 
@@ -174,9 +174,9 @@ Claude 리뷰의 각 요청에는 이전 읽기 결과와 판정 교정 지시�
 
 ### 후속 완료 독립 대조
 
-`AI 후속 작업 대조`(`.github/workflows/ai-reconcile.yml`)는 같은 저장소의 `ai/issue-*` PR에서 `CI` 실행이 끝나면 시작합니다. 매시 17분·47분 예약과 기본 브랜치에서의 수동 실행도 지원합니다. 대조에는 모델·게시·머지 자격 증명을 전달하지 않습니다.
+`AI 후속 작업 대조`(`.github/workflows/ai-reconcile.yml`)는 같은 저장소의 `ai/issue-*` PR에서 `CI` 실행이 끝나거나 기본 브랜치의 `AI 자동 개발`이 성공하면 시작합니다. 이슈 변경과 기본 브랜치 대상 PR 머지도 시작 신호입니다. 예약은 사용하지 않으며, 누락이 의심되면 기본 브랜치에서 수동 실행합니다. 대조에는 모델·게시·머지 자격 증명을 전달하지 않습니다.
 
-CI 완료 이벤트를 계기로 저장소의 후속 작업을 조회하고, 각 작업의 기록과 현재 PR·HEAD·필수 CI를 대조합니다. 진행 중이거나 최근 3분 안에 요청한 이슈는 다음 대조에서 다시 확인합니다. CI 성공만으로 사람 확인, 중단 또는 실패 상태를 해제하지 않습니다. 자세한 재개 조건은 [공통 엔진 운영 절차](https://github.com/han41858/ai-dev-workflows/blob/5b9c2efb7b2384e36e582f171d3c87df4284d3d1f6e8af96886731c8f7743586/docs/operations.md#후속-작업-대조)를 따릅니다.
+CI 완료 이벤트를 계기로 저장소의 후속 작업을 조회하고, 각 작업의 기록과 현재 PR·HEAD·필수 CI를 대조합니다. 진행 중이거나 최근 3분 안에 요청한 이슈는 다음 대조에서 다시 확인합니다. CI 성공만으로 사람 확인, 중단 또는 실패 상태를 해제하지 않습니다. 자세한 재개 조건은 [공통 엔진 운영 절차](https://github.com/han41858/ai-dev-workflows/blob/0ced3a5d9729ef980be60102c8bc5972d5ef88cec393a68c4bb0adeb50f3e12d/docs/operations.md#후속-작업-대조)를 따릅니다.
 
 - 게시 토큰은 신규 개발 및 리뷰 재개에서 유료 모델 호출 전 대상 저장소, 기본 브랜치, 조회 가능한 쓰기 권한, PR 조회 권한을 확인합니다. 이는 실제 브랜치 게시나 PR 작성 성공을 보장하지 않으므로 기존 보호 규칙과 게시 결과 확인을 유지합니다.
 

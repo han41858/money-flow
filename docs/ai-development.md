@@ -121,7 +121,7 @@ Actions 실행 요약은 실제 머지 완료, 리뷰·CI 대기, 중복 실행 
 
 ### 상태 기록 공통 필드
 
-진행 댓글 끝의 상태 표식 `<!-- money-flow-ai-state:<Base64 JSON> -->`에는 엔진 내부 상태와 함께 외부 관측 도구가 읽는 `common` 객체를 기록합니다. 필드의 이름과 형식은 [상태 기록 공통 필드](https://github.com/han41858/ai-native/blob/bcb3ebc6a85bf89d3711658ea6ac612229f13725/docs/ai-automation-state.md)를 따릅니다. 엔진은 `common`을 내부 상태로 읽지 않으며, 내부 필드의 이름과 값은 바꾸지 않습니다. `common`이 없는 이전 기록도 그대로 읽어 재개와 상태 확인에 사용합니다.
+진행 댓글 끝의 상태 표식 `<!-- money-flow-ai-state:<Base64 JSON> -->`에는 엔진 내부 상태와 함께 외부 관측 도구가 읽는 `common` 객체를 기록합니다. 필드의 이름과 형식은 [상태 기록 공통 필드](https://github.com/han41858/ai-native/blob/af70553d4e065e8401fc8749cf58259eed73bc88/docs/ai-automation-state.md)를 따릅니다. 엔진은 `common`을 내부 상태로 읽지 않으며, 내부 필드의 이름과 값은 바꾸지 않습니다. `common`이 없는 이전 기록도 그대로 읽어 재개와 상태 확인에 사용합니다.
 
 - `version`은 `1`이고, `runId`와 `attempt`는 기록을 쓴 Actions 실행 ID와 시도 번호, `updatedAt`은 내부 상태의 기록 시각입니다. 이 값을 채울 수 없으면 `common`을 기록하지 않습니다.
 - `pullNumber`, `base`, `head`는 내부 상태의 PR 번호와 40자 커밋 SHA가 있을 때만 기록합니다.
@@ -176,7 +176,7 @@ Claude 리뷰의 각 요청에는 이전 읽기 결과와 판정 교정 지시�
 
 `AI 후속 작업 대조`(`.github/workflows/ai-reconcile.yml`)는 같은 저장소의 `ai/issue-*` PR에서 `CI` 실행이 끝나거나 기본 브랜치의 `AI 자동 개발`이 성공하면 시작합니다. 이슈 변경과 기본 브랜치 대상 PR 머지도 시작 신호입니다. 예약은 사용하지 않으며, 누락이 의심되면 기본 브랜치에서 수동 실행합니다. 대조에는 모델·게시·머지 자격 증명을 전달하지 않습니다.
 
-CI 완료 이벤트를 계기로 저장소의 후속 작업을 조회하고, 각 작업의 기록과 현재 PR·HEAD·필수 CI를 대조합니다. 진행 중이거나 최근 3분 안에 요청한 이슈는 다음 대조에서 다시 확인합니다. CI 성공만으로 사람 확인, 중단 또는 실패 상태를 해제하지 않습니다. 자세한 재개 조건은 [공통 엔진 운영 절차](https://github.com/han41858/ai-dev-workflows/blob/0ced3a5d9729ef980be60102c8bc5972d5ef88cec393a68c4bb0adeb50f3e12d/docs/operations.md#후속-작업-대조)를 따릅니다.
+CI 완료 이벤트를 계기로 저장소의 후속 작업을 조회하고, 각 작업의 기록과 현재 PR·HEAD·필수 CI를 대조합니다. 진행 중이거나 최근 3분 안에 요청한 이슈는 다음 대조에서 다시 확인합니다. CI 성공만으로 사람 확인, 중단 또는 실패 상태를 해제하지 않습니다. 자세한 재개 조건은 [공통 엔진 운영 절차](https://github.com/han41858/ai-dev-workflows/blob/4523c04dc9ad3bca96a4b2c15b18e21a935fe61e1c19795aa7ff6d9662afc8b2/docs/operations.md#후속-작업-대조)를 따릅니다.
 
 - 게시 토큰은 신규 개발 및 리뷰 재개에서 유료 모델 호출 전 대상 저장소, 기본 브랜치, 조회 가능한 쓰기 권한, PR 조회 권한을 확인합니다. 이는 실제 브랜치 게시나 PR 작성 성공을 보장하지 않으므로 기존 보호 규칙과 게시 결과 확인을 유지합니다.
 

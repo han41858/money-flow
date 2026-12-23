@@ -121,7 +121,7 @@ Actions 실행 요약은 실제 머지 완료, 리뷰·CI 대기, 중복 실행 
 
 ### 상태 기록 공통 필드
 
-진행 댓글 끝의 상태 표식 `<!-- money-flow-ai-state:<Base64 JSON> -->`에는 엔진 내부 상태와 함께 외부 관측 도구가 읽는 `common` 객체를 기록합니다. 필드의 이름과 형식은 [상태 기록 공통 필드](https://github.com/han41858/ai-native/blob/af70553d4e065e8401fc8749cf58259eed73bc88/docs/ai-automation-state.md)를 따릅니다. 엔진은 `common`을 내부 상태로 읽지 않으며, 내부 필드의 이름과 값은 바꾸지 않습니다. `common`이 없는 이전 기록도 그대로 읽어 재개와 상태 확인에 사용합니다.
+진행 댓글 끝의 상태 표식 `<!-- money-flow-ai-state:<Base64 JSON> -->`에는 엔진 내부 상태와 함께 외부 관측 도구가 읽는 `common` 객체를 기록합니다. 필드의 이름과 형식은 [상태 기록 공통 필드](https://github.com/han41858/ai-native/blob/5714891f1f872a57c15341dc65dac8112b000670/docs/ai-automation-state.md)를 따릅니다. 엔진은 `common`을 내부 상태로 읽지 않으며, 내부 필드의 이름과 값은 바꾸지 않습니다. `common`이 없는 이전 기록도 그대로 읽어 재개와 상태 확인에 사용합니다.
 
 - `version`은 `1`이고, `runId`와 `attempt`는 기록을 쓴 Actions 실행 ID와 시도 번호, `updatedAt`은 내부 상태의 기록 시각입니다. 이 값을 채울 수 없으면 `common`을 기록하지 않습니다.
 - `pullNumber`, `base`, `head`는 내부 상태의 PR 번호와 40자 커밋 SHA가 있을 때만 기록합니다.

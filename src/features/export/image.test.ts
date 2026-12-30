@@ -191,3 +191,77 @@ test('썸네일용 SVG는 긴 변을 480px로 줄이고 원래 viewBox와 비율
     viewBox: original.viewBox,
   });
 });
+
+test('월간 요약은 좁은 흐름을 넓히고 긴 범위와 음수 잔액, 상환 0원을 표시한다', () => {
+  const diagram = {
+    ...example,
+    groups: [],
+    nodes: [
+      {
+        id: 'income',
+        type: 'income',
+        name: '수입',
+        position: { x: -20, y: 0 },
+      },
+      {
+        id: 'spending',
+        type: 'expense',
+        category: 'consumption',
+        name: '지출',
+        position: { x: 150, y: 0 },
+      },
+    ],
+    edges: [
+      {
+        id: 'range',
+        source: 'income',
+        target: 'spending',
+        min: 800_000_000_000,
+        max: 900_000_000_000,
+      },
+    ],
+  } satisfies typeof example;
+  const frame = (svg: string) =>
+    /viewBox="([^"]+)"/.exec(svg)![1].split(' ').map(Number);
+  const base = renderSvg(diagram, undefined);
+  const svg = renderSvg(diagram, undefined, undefined, undefined, true);
+  expect(svg.match(/class="summary-card"/g)).toHaveLength(4);
+  expect(svg).toContain('800,000,000,000~900,000,000,000<tspan');
+  expect(svg).toContain('-100,000,000,000~100,000,000,000<tspan');
+  expect(svg).toMatch(/월 대출 상환<\/text><text[^>]*>0<tspan/);
+  expect(svg.indexOf('monthly-summary')).toBeLessThan(
+    svg.indexOf('transfer-body'),
+  );
+  expect(frame(svg)[2]).toBeGreaterThan(frame(base)[2]);
+  const summaryRects = [
+    ...svg.matchAll(
+      /class="summary-card"><rect[^>]* y="([^"]+)"[^>]* height="([^"]+)"/g,
+    ),
+  ];
+  expect(summaryRects).toHaveLength(4);
+  expect(
+    svg.match(/<text[^>]*text-anchor="end"[^>]*font-size="22"/g),
+  ).toHaveLength(4);
+  const diagramContentTop = frame(base)[1] + 40;
+  for (const [, y, height] of summaryRects)
+    expect(diagramContentTop - (Number(y) + Number(height))).toBe(40);
+  expect(frame(svg)[3]).toBeGreaterThan(frame(base)[3]);
+  expect(renderSvg(diagram, undefined, undefined, undefined, false)).toBe(base);
+  expect(renderSvg(diagram, undefined, undefined, 480)).not.toContain(
+    'monthly-summary',
+  );
+
+  const wide = {
+    ...diagram,
+    nodes: diagram.nodes.map((node, i) => ({
+      ...node,
+      position: { x: i * 4_000, y: 0 },
+    })),
+  };
+  const wideBase = frame(renderSvg(wide, undefined));
+  const wideSummary = frame(
+    renderSvg(wide, undefined, undefined, undefined, true),
+  );
+  expect(wideSummary[2]).toBeGreaterThanOrEqual(wideBase[2]);
+  expect(wideSummary[2] - wideBase[2]).toBeLessThan(4);
+});

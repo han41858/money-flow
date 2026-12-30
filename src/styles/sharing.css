@@ -124,3 +124,13 @@
   border-radius: 6px;
   padding: 6px 10px;
 }
+
+.share-image-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 8px 0 12px;
+  font-size: 13px;
+  cursor: pointer;
+}

@@ -632,6 +632,7 @@ for (const scenario of [
 test('공유 흐름의 읽기 전용과 편집 권한에 맞춰 도구를 표시한다', async ({
   page,
 }) => {
+  await simulateOnline(page);
   await openConfiguredApp(page, '', { styles: true });
   await page.evaluate((diagram) => {
     localStorage.setItem(
@@ -1539,6 +1540,7 @@ test('오프라인 편집은 임시 저장되고 연결이 돌아오면 클라�
 test('재연결 시 다른 기기의 저장본을 덮어쓰지 않고 임시본을 보존한다', async ({
   page,
 }) => {
+  await simulateOnline(page);
   await openConfiguredApp(page, '', { styles: true });
   await restoreSession(page);
   await page.getByRole('button', { name: 'Google로 로그인' }).click();

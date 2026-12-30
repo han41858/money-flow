@@ -1,3 +1,4 @@
+import { exportSummary } from './summary';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Diagram } from '../../types/diagram';
 import {
@@ -179,6 +180,7 @@ export function renderSvg(
   sizes: NodeSizes | undefined,
   measure: MeasureText = estimatedTextWidth,
   maxSide?: number,
+  includeSummary = false,
 ) {
   const graph = buildGraph(diagram, measure, sizes);
   const bounds = new Bounds();
@@ -192,7 +194,11 @@ export function renderSvg(
   const cards = graph.nodes.map((n) =>
     nodeShape(n, graph.cards.get(n.id)!, bounds, measure),
   );
-  const frame = bounds.frame();
+  const diagramFrame = bounds.frame();
+  const summary = includeSummary
+    ? exportSummary(diagram, diagramFrame, measure)
+    : undefined;
+  const frame = summary?.frame ?? diagramFrame;
   const scale = maxSide
     ? Math.min(1, maxSide / Math.max(frame.width, frame.height))
     : 1;
@@ -213,6 +219,7 @@ export function renderSvg(
     >
       <title>{diagram.name}</title>
       <rect {...frame} fill="white" />
+      {summary?.artwork}
       {groups}
       {edges.map((e) => e.line)}
       {cards}

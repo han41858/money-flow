@@ -8,11 +8,15 @@ async function sceneBlob(
   diagram: Diagram,
   sizes?: NodeSizes,
   maxSide?: number,
+  includeSummary = false,
 ) {
   const { renderSvg } = await import('./scene');
-  return new Blob([renderSvg(diagram, sizes, browserTextWidth, maxSide)], {
-    type: 'image/svg+xml;charset=utf-8',
-  });
+  return new Blob(
+    [renderSvg(diagram, sizes, browserTextWidth, maxSide, includeSummary)],
+    {
+      type: 'image/svg+xml;charset=utf-8',
+    },
+  );
 }
 
 async function rasterize(svg: Blob, scale: number) {
@@ -41,8 +45,9 @@ export async function exportImage(
   diagram: Diagram,
   sizes: NodeSizes,
   format: 'svg' | 'png',
+  includeSummary: boolean,
 ) {
-  const svg = await sceneBlob(diagram, sizes);
+  const svg = await sceneBlob(diagram, sizes, undefined, includeSummary);
   if (format === 'svg') {
     downloadBlob(svg, diagram.name + '.svg');
     return;

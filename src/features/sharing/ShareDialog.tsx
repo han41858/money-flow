@@ -8,9 +8,20 @@ import { exportImage } from '../export/image';
 import { exactAmount } from '../edges/money';
 import { useModalDialog } from '../../lib/editing';
 
+const summaryPreference = 'money-flow:export-monthly-summary';
+
+function readSummaryPreference() {
+  try {
+    return localStorage.getItem(summaryPreference) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 export function ShareDialog({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [diagram] = useState(snapshot);
+  const [includeSummary, setIncludeSummary] = useState(readSummaryPreference);
   const cloudUid = useLibrary((s) => s.cloudUid);
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
@@ -114,6 +125,21 @@ export function ShareDialog({ close }: { close: () => void }) {
       <section>
         <h3>파일 다운로드</h3>
         <p>이미지는 화면 밖의 영역을 포함한 전체 흐름을 담습니다.</p>
+        <label className="share-image-option">
+          <input
+            type="checkbox"
+            checked={includeSummary}
+            onChange={({ target }) => {
+              setIncludeSummary(target.checked);
+              try {
+                localStorage.setItem(summaryPreference, String(target.checked));
+              } catch {
+                // The current dialog still works when browser storage is unavailable.
+              }
+            }}
+          />
+          월간 요약 정보 포함
+        </label>
         <div className="library-actions">
           {(['svg', 'png'] as const).map((format) => (
             <button
@@ -125,6 +151,7 @@ export function ShareDialog({ close }: { close: () => void }) {
                     diagram,
                     measuredSizes(diagram.nodes, getInternalNode),
                     format,
+                    includeSummary,
                   ),
                 )
               }

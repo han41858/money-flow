@@ -338,25 +338,47 @@ test('손상된 공유 링크에서도 편집기를 열거나 로컬 데이터�
     expect(await page.evaluate(() => indexedDB.databases())).toEqual([]);
   }
 });
-test('화면 밖의 데이터까지 SVG와 두 배 크기 PNG로 내려받는다', async ({
+test('SVG와 두 배 크기 PNG에 요약 옵션을 공통 적용하고 선택을 기억한다', async ({
   page,
-}, info) => {
+}) => {
   await openExample(page);
   await page.getByRole('button', { name: '확대', exact: true }).click();
-  await page.getByRole('button', { name: '공유', exact: true }).click();
-  const svgDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'SVG 저장' }).click();
-  const svgPath = info.outputPath('diagram.svg');
-  await (await svgDownload).saveAs(svgPath);
-  const svg = await readFile(svgPath, 'utf8');
-  expect(svg).toContain('통신비');
-  const [, width, height] = /<svg[^>]* width="(\d+)" height="(\d+)"/.exec(svg)!;
-  const pngDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'PNG 저장' }).click();
-  const png = await readFile((await (await pngDownload).path())!);
-  expect(png.subarray(1, 4).toString()).toBe('PNG');
-  expect(png.readUInt32BE(16)).toBe(Number(width) * 2);
-  expect(png.readUInt32BE(20)).toBe(Number(height) * 2);
+  const openShare = () =>
+    page.getByRole('button', { name: '공유', exact: true }).click();
+  const summary = page.getByRole('checkbox', { name: '월간 요약 정보 포함' });
+  await openShare();
+  await expect(summary).toBeChecked();
+
+  async function downloadImages(includeSummary: boolean) {
+    const svgDownload = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'SVG 저장' }).click();
+    const svg = await readFile((await (await svgDownload).path())!, 'utf8');
+    expect(svg).toContain('통신비');
+    expect(svg.includes('class="monthly-summary"')).toBe(includeSummary);
+    if (includeSummary) expect(svg).toContain('월 대출 상환');
+    const [, width, height] = /<svg[^>]* width="(\d+)" height="(\d+)"/.exec(
+      svg,
+    )!;
+    const pngDownload = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'PNG 저장' }).click();
+    const png = await readFile((await (await pngDownload).path())!);
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(png.readUInt32BE(16)).toBe(Number(width) * 2);
+    expect(png.readUInt32BE(20)).toBe(Number(height) * 2);
+    return Number(height);
+  }
+
+  const withSummary = await downloadImages(true);
+  await summary.uncheck();
+  await page.getByRole('button', { name: '공유 창 닫기' }).click();
+  await openShare();
+  await expect(summary).not.toBeChecked();
+  expect(await downloadImages(false)).toBeLessThan(withSummary);
+
+  await page.reload();
+  await chooseSavedFlow(page, example.name);
+  await openShare();
+  await expect(summary).not.toBeChecked();
 });
 
 test('이름에 맞춘 노드 너비·브랜드 배경·유형 아이콘과 화살촉이 캔버스와 SVG에서 일치한다', async ({

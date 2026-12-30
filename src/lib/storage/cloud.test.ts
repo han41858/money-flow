@@ -24,7 +24,7 @@ test('valid PNG metadata is omitted when the flow already fills the payload limi
   const original = encodeCloudDocument(diagram, 1).payload.toUint8Array();
   const saved = encodeCloudDocument(diagram, 1, thumbnail).payload;
   expect(original.length).toBe(cloudPayloadLimit);
-  expect(Buffer.from(saved.toUint8Array()).equals(original)).toBe(true);
+  expect(saved.toUint8Array()).toEqual(original);
   expect(decode(saved)).not.toHaveProperty('thumbnail');
   expect(decodeDiagram(decode(saved))).toEqual(diagram);
 });

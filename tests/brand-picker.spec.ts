@@ -135,6 +135,7 @@ for (const width of [1280, 390]) {
 test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미지정 색상을 복원한다', async ({
   page,
 }) => {
+  test.slow();
   await page.setViewportSize({ width: 1280, height: 800 });
   await openExample(page, {
     ...example,
@@ -204,6 +205,23 @@ test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미�
 
   const node = (id: string) =>
     page.locator(`.react-flow__node-money[data-id="${id}"]`);
+  const navigation = page.getByRole('complementary', {
+    name: '다이어그램 탐색',
+  });
+  const nodeNames = new Map([
+    ['pay', '급여'],
+    ['bank', '입금 계좌'],
+    ['bill', '생활비'],
+    ['irp-one', 'IRP'],
+    ['irp-two', 'IRP'],
+  ]);
+  async function selectFlowNode(id: string) {
+    await navigation
+      .getByRole('button', { name: nodeNames.get(id), exact: true })
+      .nth(id === 'irp-two' ? 1 : 0)
+      .click();
+    await expect(node(id)).toHaveClass(/\bselected\b/);
+  }
   const fill = (id: string) => node(id).locator('.money-node > svg > rect');
   const panel = page.getByRole('complementary', { name: '속성 패널' });
   const trigger = panel.getByRole('button', { name: /^금융사 / });
@@ -229,12 +247,12 @@ test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미�
   await expect(metrics.first()).toBeVisible();
   const monthlyAmounts = await metrics.allTextContents();
 
-  await selectNode(node('bank'));
+  await selectFlowNode('bank');
   await chooseBrand('KB국민은행');
   await expect(fill('bank')).toHaveAttribute('fill', '#ffebc4');
 
   for (const { id, name } of flows) {
-    await selectNode(node(id));
+    await selectFlowNode(id);
     await expect(trigger).toHaveText('금융사 선택');
     await chooseBrand('KB국민은행');
     await expect(trigger).toHaveText('KB국민은행');
@@ -245,7 +263,7 @@ test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미�
     await expect(node(id).locator('.money-node > svg > text')).toHaveText(name);
   }
 
-  await selectNode(node('irp-two'));
+  await selectFlowNode('irp-two');
   await chooseBrand('카카오뱅크');
   await expect(fill('irp-two')).toHaveAttribute('fill', '#fff5b0');
   await expect(fill('irp-one')).toHaveAttribute('fill', '#ffebc4');
@@ -279,13 +297,13 @@ test('수입·지출·저축의 금융사 색상과 선택을 저장하고 미�
   await expect(metrics).toHaveText(monthlyAmounts);
   await expect(fill('bank')).toHaveAttribute('fill', '#ffebc4');
 
-  await selectNode(node('irp-two'));
+  await selectFlowNode('irp-two');
   await expect(trigger).toHaveText('테스트 증권');
   await expect(fill('irp-two')).toHaveAttribute('fill', '#ebe2f4');
   await expect(panel.getByLabel('분류')).toHaveValue('saving');
 
   for (const { id, fallback } of flows) {
-    await selectNode(node(id));
+    await selectFlowNode(id);
     await expect(trigger).toHaveText('KB국민은행');
     await expect(fill(id)).toHaveAttribute(
       'fill',

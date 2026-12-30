@@ -239,6 +239,9 @@ test('월간 요약은 좁은 흐름을 넓히고 긴 범위와 음수 잔액, �
     ),
   ];
   expect(summaryRects).toHaveLength(4);
+  expect(
+    svg.match(/<text[^>]*text-anchor="end"[^>]*font-size="22"/g),
+  ).toHaveLength(4);
   const diagramContentTop = frame(base)[1] + 40;
   for (const [, y, height] of summaryRects)
     expect(diagramContentTop - (Number(y) + Number(height))).toBe(40);

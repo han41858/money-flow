@@ -77,8 +77,9 @@ export function exportSummary(
                   {label}
                 </text>
                 <text
-                  x={x + textInset}
+                  x={x + cardWidth - padding}
                   y={y + 51}
+                  textAnchor="end"
                   fontSize={valueSize}
                   fontWeight={700}
                 >

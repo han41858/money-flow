@@ -1,6 +1,6 @@
 import { ArrowDownLeft, ArrowUpRight, Coins, Wallet } from 'lucide-react';
-import type { Diagram } from '../types/diagram';
-import { difference, sum } from '../features/edges/money';
+import type { Diagram } from '../../types/diagram';
+import { difference, sum } from '../edges/money';
 
 const wonNumber = new Intl.NumberFormat('ko-KR', {
   maximumFractionDigits: 20,

@@ -1,14 +1,14 @@
 import type { Diagram } from '../types/diagram';
-import { monthlySummary } from './monthlySummary';
+import { monthlySummary } from '../features/summary/monthlySummary';
 
 export function Metrics({ diagram }: { diagram: Diagram }) {
   return (
     <div className="metrics">
       {monthlySummary(diagram)
         .filter(({ visible }) => visible)
-        .map(({ icon: Icon, theme, label, start, end }) => (
+        .map(({ icon: Icon, theme, label, start, end, background, color }) => (
           <div className={'metric ' + theme} key={theme}>
-            <span className="metric-icon">
+            <span className="metric-icon" style={{ background, color }}>
               <Icon size={21} />
             </span>
             <div>

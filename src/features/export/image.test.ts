@@ -233,6 +233,15 @@ test('월간 요약은 좁은 흐름을 넓히고 긴 범위와 음수 잔액, �
     svg.indexOf('transfer-body'),
   );
   expect(frame(svg)[2]).toBeGreaterThan(frame(base)[2]);
+  const summaryRects = [
+    ...svg.matchAll(
+      /class="summary-card"><rect[^>]* y="([^"]+)"[^>]* height="([^"]+)"/g,
+    ),
+  ];
+  expect(summaryRects).toHaveLength(4);
+  const diagramContentTop = frame(base)[1] + 40;
+  for (const [, y, height] of summaryRects)
+    expect(diagramContentTop - (Number(y) + Number(height))).toBe(40);
   expect(frame(svg)[3]).toBeGreaterThan(frame(base)[3]);
   expect(renderSvg(diagram, undefined, undefined, undefined, false)).toBe(base);
   expect(renderSvg(diagram, undefined, undefined, 480)).not.toContain(

@@ -299,10 +299,6 @@ h1 {
 .metrics:has(.loan) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.loan .metric-icon {
-  background: #e7edf6;
-  color: #3f628a;
-}
 @media (max-width: 900px) {
   .metrics:has(.loan) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -322,17 +318,7 @@ h1 {
   border-radius: 11px;
   display: grid;
   place-items: center;
-  background: #e2f2e9;
-  color: #297052;
   flex-shrink: 0;
-}
-.spend .metric-icon {
-  background: #fbebe3;
-  color: #a85334;
-}
-.balance .metric-icon {
-  background: #edf1da;
-  color: #667429;
 }
 .metric > div {
   flex: 1;

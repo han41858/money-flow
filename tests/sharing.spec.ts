@@ -515,9 +515,10 @@ test('중첩 그룹을 공유 화면과 SVG에 부모부터 렌더링한다', as
   const url = await share(page);
   await page.goto(url);
   const groups = page.locator('.react-flow__node-region');
-  await expect(groups).toHaveCount(4);
-  const names = await groups.allTextContents();
-  expect(names.indexOf('개인 A')).toBeLessThan(names.indexOf('급여 하위 그룹'));
+  await expect(groups).toHaveText([
+    ...example.groups.map(({ name }) => name),
+    '급여 하위 그룹',
+  ]);
   const parentGroup = groups.filter({ hasText: '개인 A' });
   const childGroup = groups.filter({ hasText: '급여 하위 그룹' });
   await expect(parentGroup).toBeVisible();

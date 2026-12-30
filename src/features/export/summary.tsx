@@ -1,10 +1,11 @@
-import { monthlySummary } from '../../app/monthlySummary';
+import { monthlySummary } from '../summary/monthlySummary';
 import type { Diagram } from '../../types/diagram';
 import type { MeasureText } from '../nodes/sizing';
 import type { Box } from '../edges/geometry';
 
 const margin = 40;
 const gap = 12;
+const diagramGap = 40;
 const height = 70;
 const padding = 12;
 const valueSize = 22;
@@ -34,9 +35,9 @@ export function exportSummary(
   const width = metrics.length * cardWidth + gutters + 2 * margin;
   const frame = {
     x: diagramFrame.x - Math.floor((width - diagramFrame.width) / 2),
-    y: diagramFrame.y - height - gap,
+    y: diagramFrame.y - height - diagramGap,
     width,
-    height: diagramFrame.height + height + gap,
+    height: diagramFrame.height + height + diagramGap,
   };
 
   return {
@@ -76,9 +77,8 @@ export function exportSummary(
                   {label}
                 </text>
                 <text
-                  x={x + cardWidth - padding}
+                  x={x + textInset}
                   y={y + 51}
-                  textAnchor="end"
                   fontSize={valueSize}
                   fontWeight={700}
                 >

@@ -2,15 +2,13 @@
 
 Money Flow의 [AI 자동 개발 워크플로](../.github/workflows/ai-development.yml)는 기본 브랜치인 `main`에서 실행됩니다. 자동화 변경과 이슈 작성은 [AGENTS.md의 공통 지침과 프로젝트 기준](../AGENTS.md#ai-개발-자동화)을 따릅니다. 모델 호출과 편집 검증 모듈은 [Agentopia](https://github.com/han41858/agentopia/tree/39013e0358ab41419c96836cff0eb341aa10f77b/.github/scripts/ai-development)에서 가져와 프로젝트에 맞게 조정했습니다. Videx와 Commit Trail의 이슈 승인, 격리 검사, 상태 관리 방식도 참고했습니다.
 
-## 공통 엔진 v2 운영
+## 공통 엔진 v3 운영
 
-현재 호출부와 정책은 [개발 워크플로](../.github/workflows/ai-development.yml), [설정 검사](../.github/workflows/ai-compatibility.yml), [후속 작업 대조](../.github/workflows/ai-reconcile.yml) 및 [저장소 정책](../.github/ai-development.json)에서 관리합니다. 세 호출부는 공통 엔진 [ai-dev-workflows `9397517`](https://github.com/han41858/ai-dev-workflows/tree/9397517118c2a782c440b1800d04b3b60359573f9a2b9f4b4ec23c6b4ba069a5)([PR #36](https://github.com/han41858/ai-dev-workflows/pull/36) 머지 커밋)의 같은 전체 SHA로 고정합니다. 이 버전의 선택 기능인 리뷰 전용 보호 파일(`reviewReadOnly`)은 설정하지 않습니다. 보호 환경 `ai-development`에서 `AI_GITHUB_TOKEN`, `AI_STATE_KEY`, 공급자 API 키와 모델 변수를 사용합니다.
+[개발 워크플로](../.github/workflows/ai-development.yml), [설정 검사](../.github/workflows/ai-compatibility.yml), [후속 작업 대조](../.github/workflows/ai-reconcile.yml)는 [공통 엔진 v3.0.0](https://github.com/han41858/ai-dev-workflows/tree/91b6ec35bac4a7b86968983b9213e622449b0801723f449a14987941b81df7e0)에 고정합니다. 개발·독립 리뷰(`v3-issue`), 기준 확인·머지(`v3-merge`), 머지 차례 반환 후 처리(`v3-followup`)를 분리하고, `v3-reconcile`로 CI 완료와 기본 브랜치 변경 등 후속 이벤트를 대조합니다.
 
-공통 엔진의 개발·리뷰 요청은 한 건당 최대 900초이며 응답당 출력 상한은 32,000토큰입니다. 입력 상한은 900,000바이트입니다.
+신규 승인 라벨은 `ai:develop`이며, 프로필을 생략한 신규 승인은 `adaptive`를 적용합니다. 저장소의 요청 한도 55회와 기존 승인·보류·필수 검사 정책은 유지합니다. `preview` 확인과 `ai:manual-merge`는 머지를 보류하고 `ai:stop`은 실행을 중단합니다. 보호 환경 `ai-development`의 기존 자격 증명과 모델 변수는 이전 기록 및 복귀를 위해 보존합니다.
 
-`ai:develop`은 Codex, `ai:develop:claude`는 Claude를 개발자로 선택하며 두 라벨이 함께 있으면 Codex가 우선합니다. 검증이 완료되면 기본적으로 자동 머지합니다. 이슈 `preview`의 사람 확인과 `ai:manual-merge`는 각각 머지를 보류하며, `ai:stop`은 작업을 중단합니다. `ai:sequential` 상위의 GitHub 하위 순서는 공통 엔진이 관리합니다. 일반 추적 상위 이슈는 직속 하위가 모두 완료로 닫힐 때 기존 프로젝트 규칙으로 종료합니다.
-
-본문 선행 작업과 편집 제한, 구형 작업 증빙, 복구 절차는 [전환 문서](ai-development-cutover.md)를 따릅니다. 호환성 검사와 후속 대조는 Actions에서 수동으로 실행할 수 있습니다. 기존 엔진용 상세 절차는 이 문서의 나머지 부분에 과거 운영 및 기록 해석용으로 보관합니다.
+현행 입력과 복구는 [공통 엔진 운영 절차](https://github.com/han41858/ai-dev-workflows/blob/91b6ec35bac4a7b86968983b9213e622449b0801723f449a14987941b81df7e0/docs/operations.md)와 [전환·복귀 절차](https://github.com/han41858/ai-dev-workflows/blob/91b6ec35bac4a7b86968983b9213e622449b0801723f449a14987941b81df7e0/docs/updates.md)를 따릅니다. Money Flow의 [전환·복귀 점검](ai-development-cutover.md#v300-전환과-복귀)도 함께 확인합니다. 아래 상세 절차는 이전 운영 기록을 해석할 때 참고합니다.
 
 ## 활성화
 
@@ -121,7 +119,7 @@ Actions 실행 요약은 실제 머지 완료, 리뷰·CI 대기, 중복 실행 
 
 ### 상태 기록 공통 필드
 
-진행 댓글 끝의 상태 표식 `<!-- money-flow-ai-state:<Base64 JSON> -->`에는 엔진 내부 상태와 함께 외부 관측 도구가 읽는 `common` 객체를 기록합니다. 필드의 이름과 형식은 [상태 기록 공통 필드](https://github.com/han41858/ai-native/blob/7f5fe53648a897ba7207975532bf85383467ff00/docs/ai-automation-state.md)를 따릅니다. 엔진은 `common`을 내부 상태로 읽지 않으며, 내부 필드의 이름과 값은 바꾸지 않습니다. `common`이 없는 이전 기록도 그대로 읽어 재개와 상태 확인에 사용합니다.
+진행 댓글 끝의 상태 표식 `<!-- money-flow-ai-state:<Base64 JSON> -->`에는 엔진 내부 상태와 함께 외부 관측 도구가 읽는 `common` 객체를 기록합니다. 필드의 이름과 형식은 [상태 기록 공통 필드](https://github.com/han41858/ai-native/blob/ec1fedf3ca9a09a5a31a56974bda0da777a1498b/docs/ai-automation-state.md)를 따릅니다. 엔진은 `common`을 내부 상태로 읽지 않으며, 내부 필드의 이름과 값은 바꾸지 않습니다. `common`이 없는 이전 기록도 그대로 읽어 재개와 상태 확인에 사용합니다.
 
 - `version`은 `1`이고, `runId`와 `attempt`는 기록을 쓴 Actions 실행 ID와 시도 번호, `updatedAt`은 내부 상태의 기록 시각입니다. 이 값을 채울 수 없으면 `common`을 기록하지 않습니다.
 - `pullNumber`, `base`, `head`는 내부 상태의 PR 번호와 40자 커밋 SHA가 있을 때만 기록합니다.
@@ -180,7 +178,7 @@ CI 완료 이벤트를 계기로 저장소의 후속 작업을 조회하고, 각
 
 - 게시 토큰은 신규 개발 및 리뷰 재개에서 유료 모델 호출 전 대상 저장소, 기본 브랜치, 조회 가능한 쓰기 권한, PR 조회 권한을 확인합니다. 이는 실제 브랜치 게시나 PR 작성 성공을 보장하지 않으므로 기존 보호 규칙과 게시 결과 확인을 유지합니다.
 
-### 공통 엔진 적용 기준
+### 이전 공통 엔진 적용 기준
 
 2026-12-15 검토 기준: [ai-native `d9d2c7c`](https://github.com/han41858/ai-native/tree/d9d2c7c77c9a03f5ae0b57bf3fc65f9e3d5656af), [ai-dev-workflows `4556853`](https://github.com/han41858/ai-dev-workflows/tree/455685356c1b764e4b35feebe8ce1eebd7fbbd8300768bc7aa116ead549b3816).
 

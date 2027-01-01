@@ -8,7 +8,7 @@ Money Flow의 [AI 자동 개발 워크플로](../.github/workflows/ai-developmen
 
 신규 승인 라벨은 `ai:develop`이며, 프로필을 생략한 신규 승인은 `adaptive`를 적용합니다. 저장소의 요청 한도 55회와 기존 승인·보류·필수 검사 정책은 유지합니다. `preview` 확인과 `ai:manual-merge`는 머지를 보류하고 `ai:stop`은 실행을 중단합니다. 보호 환경 `ai-development`의 기존 자격 증명과 모델 변수는 이전 기록 및 복귀를 위해 보존합니다.
 
-현행 입력과 복구는 [공통 엔진 운영 절차](https://github.com/han41858/ai-dev-workflows/blob/91b6ec35bac4a7b86968983b9213e622449b0801723f449a14987941b81df7e0/docs/operations.md)와 [전환·복귀 절차](https://github.com/han41858/ai-dev-workflows/blob/91b6ec35bac4a7b86968983b9213e622449b0801723f449a14987941b81df7e0/docs/updates.md)를 따릅니다. Money Flow의 [전환·복귀 점검](ai-development-cutover.md#v300-전환과-복귀)도 함께 확인합니다. 아래 상세 절차는 이전 운영 기록을 해석할 때 참고합니다.
+현행 입력과 복구는 [공통 엔진 운영 절차](https://github.com/han41858/ai-dev-workflows/blob/bf8b79765a2ba76d7cba172822cabb4f6e76c8ad5632585a2c5acc2dd663ed77/docs/operations.md)와 [전환·복귀 절차](https://github.com/han41858/ai-dev-workflows/blob/bf8b79765a2ba76d7cba172822cabb4f6e76c8ad5632585a2c5acc2dd663ed77/docs/updates.md)를 따릅니다. Money Flow의 [전환·복귀 점검](ai-development-cutover.md#v300-전환과-복귀)도 함께 확인합니다. 아래 상세 절차는 이전 운영 기록을 해석할 때 참고합니다.
 
 ## 활성화
 
